@@ -288,6 +288,12 @@ export function extractVendor(text: string): string | null {
     // 3 was too permissive to catch that; every real vendor name this
     // extractor is tested against is 4+ letters (TARGET, IKEA, ACME…).
     if (letters.length < 4) continue;
+    // OCR noise that still reads as mostly letters: "urlington >" (a
+    // stray symbol), "TS Pe TOG 1" (a one-character fragment). A real
+    // business name has no stray symbols and no one-letter words, so
+    // these are rejected rather than saved as the payee.
+    if (/[<>|~^_=\\{}\[\]*#@]/.test(line)) continue;
+    if (line.split(/\s+/).some((token) => token.replace(/[^a-zA-Z]/g, "").length === 1)) continue;
 
     return line; // first line to pass every filter — take it and stop.
   }

@@ -522,6 +522,12 @@ export function createSupabaseInvoiceService(
       changeOrderService.listForEstimate(estimateId),
     ]);
     if (!estimate) throw new Error("Estimate not found.");
+    // A $0 estimate has nothing to bill. Converting it made a $0 invoice
+    // that then sat in the list as "unpaid", which is what happened to
+    // several test estimates. Block it until a price is entered.
+    if (!(estimate.total > 0)) {
+      throw new Error("This estimate totals $0, so there is nothing to invoice. Add line items or a price first.");
+    }
 
     // The estimate's own markup/discount/tax collapse into the
     // invoice's taxedBase + flat tax — reusing calculateDocumentTotal

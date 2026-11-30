@@ -342,12 +342,14 @@ export type DerivedInvoiceStatus = InvoiceLifecycleStatusLike | "partially_paid"
  *  1. `cancelled`/`void` — terminal administrative states. A voided
  *     invoice is not "overdue" no matter how old, and is not "paid"
  *     even if money was received against it before voiding.
- *  2. `paid` / `partially_paid` — real money beats a date. An invoice
+ *  2. `paid` — fully settled (or overpaid) beats a date. An invoice
  *     settled after its due date reads "paid", not "overdue".
- *  3. `overdue` — only for an issued (sent/viewed), unpaid invoice
- *     past its due date. A DRAFT is never overdue: it was never sent,
- *     so nothing is owed yet.
- *  4. The stored lifecycle status as-is.
+ *  3. `overdue` — an issued (sent/viewed) invoice with a balance still
+ *     owed past its due date. This includes PARTIALLY paid invoices:
+ *     money received does not clear an overdue balance. A DRAFT is
+ *     never overdue: it was never sent, so nothing is owed yet.
+ *  4. `partially_paid` — some money received, not yet past due.
+ *  5. The stored lifecycle status as-is.
  */
 export function deriveInvoiceStatus(input: {
   lifecycleStatus: InvoiceLifecycleStatusLike;
@@ -364,10 +366,11 @@ export function deriveInvoiceStatus(input: {
 
   const paymentStatus = derivePaymentStatus(total, amountPaid);
   if (paymentStatus === "paid" || paymentStatus === "overpaid") return "paid";
-  if (paymentStatus === "partial") return "partially_paid";
 
   const isIssued = lifecycleStatus === "sent" || lifecycleStatus === "viewed";
   if (isIssued && dueDate && dueDate < today) return "overdue";
+
+  if (paymentStatus === "partial") return "partially_paid";
 
   return lifecycleStatus;
 }

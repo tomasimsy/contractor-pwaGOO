@@ -169,7 +169,7 @@ export async function getCompanySettingsByCompanyId(
 ): Promise<CompanySettings> {
   if (!companyId) return mergeCompanyDefaults(null);
   const [{ data: settingsRow }, { data: companyRow }] = await Promise.all([
-    supabase.from("company_settings").select("*").eq("company_id", companyId).single(),
+    supabase.from("company_settings").select("*").eq("company_id", companyId).maybeSingle(),
     supabase.from("companies").select("name").eq("id", companyId).single(),
   ]);
   const merged = mergeCompanyDefaults({

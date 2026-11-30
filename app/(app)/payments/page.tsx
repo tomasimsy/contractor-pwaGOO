@@ -142,7 +142,7 @@ function PaymentsListContent() {
         <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{PERIOD_LABEL[p]}</div>
         <div className={`mt-1 text-[15px] font-semibold tabular-nums ${total > 0 ? "text-success" : "text-foreground"}`}>
           {money(total)}
-          <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">{count}</span>
+          <span className="ml-2 text-[12px] font-normal text-muted-foreground">· {count} {count === 1 ? "payment" : "payments"}</span>
         </div>
       </button>
     );
