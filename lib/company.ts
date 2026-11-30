@@ -90,6 +90,6 @@ export async function getCompanySettingsByCompanyId(
     .from("company_settings")
     .select("*")
     .eq("company_id", companyId)
-    .single();
+    .maybeSingle();
   return mergeCompanyDefaults(data);
 }
