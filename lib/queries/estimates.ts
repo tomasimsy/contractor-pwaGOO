@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 
 import { supabase } from "@/lib/supabase/client";
+import { cascadeRevisedTotalToInvoices } from "@/lib/queries/changeOrders";
 import type { EstimateRow, EstimateStatus } from "@/lib/types";
 import { ACTIVE_ESTIMATE_STATUSES, COMPLETED_ESTIMATE_STATUSES, ARCHIVED_ESTIMATE_STATUSES } from "@/lib/types";
 import type { Estimate, Client, LineItem } from "@/types";
@@ -491,24 +492,47 @@ export async function saveEstimate(
   const subtotal = calculateSubtotal(allItems);
   const tax = calculateTax(subtotal, input.taxRate);
 
-  // An edit must never silently zero out an already-approved change
-  // order's contribution to the total just because line items changed.
   let approvedChangeOrderTotal = 0;
+  let oldItemIds: string[] = [];
+  let estimateNumber: string | null = null;
+
   if (mode === "edit") {
-    const { data: approvedCOs, error } = await supabase
+    // Signed or converted estimates are read-only. The UI enforces this too,
+    // but the server must not rely on it.
+    const { data: current, error: currentError } = await supabase
+      .from("estimates")
+      .select("status, signature")
+      .eq("id", estimateId)
+      .eq("company_id", companyId)
+      .single();
+    if (currentError) throw currentError;
+    if (current?.signature || current?.status === "converted" || current?.status === "completed") {
+      throw new Error("This estimate is signed or converted and can't be edited.");
+    }
+
+    // An edit must never silently zero out an already-approved change
+    // order's contribution to the total just because line items changed.
+    const { data: approvedCOs, error: coError } = await supabase
       .from("change_orders")
       .select("total_amount")
       .eq("estimate_id", estimateId)
       .eq("company_id", companyId)
       .eq("status", "approved")
       .is("deleted_at", null);
-    if (error) throw error;
+    if (coError) throw coError;
     approvedChangeOrderTotal = (approvedCOs || []).reduce((sum: number, co: any) => sum + (co.total_amount || 0), 0);
+
+    // Remember the current items; they're removed only after the new ones are saved.
+    const { data: existingItems, error: existingError } = await supabase
+      .from("estimate_items")
+      .select("id")
+      .eq("estimate_id", estimateId)
+      .eq("company_id", companyId);
+    if (existingError) throw existingError;
+    oldItemIds = (existingItems || []).map((i: any) => i.id);
   }
 
   const total = calculateRevisedTotal(subtotal, input.markup, input.discount, tax, approvedChangeOrderTotal);
-
-  let estimateNumber: string | null = null;
 
   if (mode === "create") {
     estimateNumber = await generateEstimateNumber();
@@ -532,7 +556,40 @@ export async function saveEstimate(
       { onConflict: "id" }
     );
     if (error) throw error;
-  } else {
+  }
+
+  // 1. Insert the new items first. If this fails, the old items are still there.
+  const itemsToInsert = allItems.map((item) => ({
+    estimate_id: estimateId,
+    project_name: item.project_name || null,
+    project_description: item.project_description || null,
+    category: item.category,
+    name: item.name,
+    description: item.description || null,
+    quantity: item.quantity,
+    unit_price: item.unit_price,
+    taxable: item.taxable,
+    total: item.quantity * item.unit_price,
+    company_id: companyId,
+  }));
+
+  if (itemsToInsert.length > 0) {
+    const { error: itemsError } = await supabase.from("estimate_items").insert(itemsToInsert);
+    if (itemsError) throw itemsError;
+  }
+
+  if (mode === "edit") {
+    // 2. Remove the old items now that the new ones exist.
+    if (oldItemIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("estimate_items")
+        .delete()
+        .in("id", oldItemIds)
+        .eq("company_id", companyId);
+      if (deleteError) throw deleteError;
+    }
+
+    // 3. Update the estimate totals.
     const { error } = await supabase
       .from("estimates")
       .update({
@@ -551,31 +608,8 @@ export async function saveEstimate(
       .eq("company_id", companyId);
     if (error) throw error;
 
-    const { error: deleteError } = await supabase
-      .from("estimate_items")
-      .delete()
-      .eq("estimate_id", estimateId)
-      .eq("company_id", companyId);
-    if (deleteError) throw deleteError;
-  }
-
-  const itemsToInsert = allItems.map((item) => ({
-    estimate_id: estimateId,
-    project_name: item.project_name || null,
-    project_description: item.project_description || null,
-    category: item.category,
-    name: item.name,
-    description: item.description || null,
-    quantity: item.quantity,
-    unit_price: item.unit_price,
-    taxable: item.taxable,
-    total: item.quantity * item.unit_price,
-    company_id: companyId,
-  }));
-
-  if (itemsToInsert.length > 0) {
-    const { error: itemsError } = await supabase.from("estimate_items").insert(itemsToInsert);
-    if (itemsError) throw itemsError;
+    // 4. Keep any existing contract invoice in step with the new total.
+    await cascadeRevisedTotalToInvoices(estimateId, companyId);
   }
 
   return { id: estimateId, estimateNumber };
