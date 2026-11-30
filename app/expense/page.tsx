@@ -166,9 +166,8 @@ function ProjectExpenseContent() {
     // Auto-select first invoice if only one exists
     if (bundle.invoices.length === 1) {
       const invoice = bundle.invoices[0];
-      // invoice.total/remaining_balance are kept current with approved
-      // change orders baked in (see lib/queries/changeOrders.ts's
-      // cascadeRevisedTotalToInvoices) — no separate addition needed.
+      // A contract invoice's total excludes change orders; each change order
+      // is billed on its own invoice (see lib/queries/changeOrders.ts).
       setSelectedInvoiceForPayment({
         invoiceId: invoice.id,
         invoiceNumber: invoice.invoice_number || "Invoice",

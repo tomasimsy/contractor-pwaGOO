@@ -165,10 +165,9 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   );
 
   // The authoritative current total — items + markup/discount/tax +
-  // approved change orders — already lives on the invoice (if one
-  // exists) or the estimate, kept current by
-  // cascadeRevisedTotalToInvoices()/approveChangeOrder() (see
-  // lib/queries/changeOrders.ts). Recomputing it here as
+  // approved change orders — already lives on the estimate, kept current
+  // by approveChangeOrder() (see lib/queries/changeOrders.ts). Contract
+  // invoices exclude change orders, which are billed on their own invoices. Recomputing it here as
   // originalEstimateTotal + approvedChangeOrderTotal silently dropped
   // markup/discount/tax and could diverge from what every other page
   // (and summarizeFinancials, the Expense page's engine) shows.

@@ -81,14 +81,25 @@ export async function computeRevisedEstimateTotal(
 export async function cascadeRevisedTotalToInvoices(
   estimateId: string,
   companyId: string,
-  newTotal: number,
   client: SupabaseClient = supabase
 ): Promise<void> {
+  // The contract invoice bills the estimate itself (items + markup/discount/
+  // tax). Approved change orders are billed on their own invoices (see
+  // convert-to-invoice), so they are excluded here. Including them in both
+  // would double-bill the customer in the invoice totals.
+  const { revisedTotal, approvedChangeOrderTotal } = await computeRevisedEstimateTotal(
+    estimateId,
+    companyId,
+    client
+  );
+  const newTotal = revisedTotal - approvedChangeOrderTotal;
+
   const { data: invoices, error } = await client
     .from("invoices")
     .select("id, amount_paid")
     .eq("estimate_id", estimateId)
     .eq("company_id", companyId)
+    .is("change_order_id", null)
     .eq("is_deleted", false);
   if (error) throw error;
 
@@ -286,7 +297,7 @@ export async function approveChangeOrder(
     .eq("id", estimateId)
     .eq("company_id", companyId);
 
-  await cascadeRevisedTotalToInvoices(estimateId, companyId, revisedTotal);
+  await cascadeRevisedTotalToInvoices(estimateId, companyId);
 }
 
 export async function rejectChangeOrder(id: string, companyId: string): Promise<void> {

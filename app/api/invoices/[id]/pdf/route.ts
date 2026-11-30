@@ -34,9 +34,17 @@ export async function GET(
       .eq("id", invoice.client_id)
       .single();
 
-    // Original estimate items (source of truth)
+    // Original estimate items (source of truth). A change-order invoice
+    // bills that change order's own line items instead.
     let estimateItems: any[] = [];
-    if (invoice.estimate_id) {
+    if (invoice.change_order_id) {
+      const { data: coItems } = await supabase
+        .from("change_order_line_items")
+        .select("*")
+        .eq("change_order_id", invoice.change_order_id)
+        .is("deleted_at", null);
+      estimateItems = coItems || [];
+    } else if (invoice.estimate_id) {
       const { data: estItems } = await supabase
         .from("estimate_items")
         .select("*")
@@ -47,7 +55,7 @@ export async function GET(
 
     // Approved change orders
     let changeOrders: any[] = [];
-    if (invoice.estimate_id) {
+    if (invoice.estimate_id && !invoice.change_order_id) {
       const { data: cos } = await supabase
         .from("change_orders")
         .select("*")

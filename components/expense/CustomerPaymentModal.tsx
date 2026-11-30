@@ -43,9 +43,8 @@ export default function CustomerPaymentModal({
   if (!isOpen) return null;
 
   const selectedInvoice = invoices.find((inv) => inv.id === selectedInvoiceId);
-  // invoice.total is kept current with approved change orders baked in
-  // (see lib/queries/changeOrders.ts's cascadeRevisedTotalToInvoices) —
-  // no separate addition needed here.
+  // A contract invoice's total excludes change orders; each change order is
+  // billed on its own invoice (see lib/queries/changeOrders.ts).
   const selectedInvoiceRevisedTotal = selectedInvoice ? selectedInvoice.total : 0;
 
   async function handleSubmit(e: React.FormEvent) {

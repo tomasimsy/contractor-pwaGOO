@@ -58,7 +58,7 @@ export async function POST(
       .update({ total: newTotal })
       .eq('id', co.estimate_id)
       .eq('company_id', auth.companyId);
-    await cascadeRevisedTotalToInvoices(co.estimate_id, auth.companyId, newTotal, supabase);
+    await cascadeRevisedTotalToInvoices(co.estimate_id, auth.companyId, supabase);
 
     return NextResponse.json({ success: true });
   } catch (err: any) {
