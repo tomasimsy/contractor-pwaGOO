@@ -124,6 +124,13 @@ export interface DepositValidation {
 /** A requested deposit must be positive and cannot exceed the
  * document's own total — the one rule guarding
  * EstimateService.create/update's depositAmount field. */
+/** A discount may not be negative or exceed what it applies to (subtotal plus markup). */
+export function validateDiscount(subtotal: number, markup: number, discount: number): { valid: boolean; message?: string } {
+  if (discount < 0) return { valid: false, message: "Discount cannot be negative." };
+  if (discount > subtotal + markup) return { valid: false, message: "Discount cannot exceed the subtotal plus markup." };
+  return { valid: true };
+}
+
 export function validateDepositAmount(depositAmount: number, documentTotal: number): DepositValidation {
   if (depositAmount < 0) return { valid: false, message: "Deposit amount cannot be negative." };
   // "No deposit requested" (0) must always be valid regardless of the
@@ -220,6 +227,8 @@ export function calculateRevisedEstimateTotal(estimateTotal: number, approvedCha
  * during the FinancialService consolidation pass. All three now call
  * this. */
 export function derivePaymentStatus(totalAmount: number, amountPaid: number): PaymentStatus {
+  // A $0 document has nothing left to collect, so it reads as paid, not unpaid.
+  if (totalAmount === 0 && amountPaid === 0) return "paid";
   if (totalAmount > 0 && amountPaid > totalAmount) return "overpaid";
   if (amountPaid >= totalAmount && totalAmount > 0) return "paid";
   if (amountPaid > 0) return "partial";

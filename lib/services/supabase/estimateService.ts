@@ -67,7 +67,7 @@ import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope 
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ProjectService } from "../projectService";
-import { calculateLineItemTotal, calculateSubtotal, calculateDocumentTotal, validateDepositAmount, needsTotalRecalculation } from "../financialCalculations";
+import { calculateLineItemTotal, calculateSubtotal, calculateDocumentTotal, validateDepositAmount, validateDiscount, needsTotalRecalculation } from "../financialCalculations";
 import { DEFAULT_ESTIMATE_TERMS_TEMPLATE, type EstimateTermsTemplateKey } from "../../estimateTerms";
 
 interface EstimateRow {
@@ -580,6 +580,9 @@ export function createSupabaseEstimateService(
     const subtotal = calculateSubtotal(lineItemsWithTotal);
     const { total } = calculateDocumentTotal(subtotal, input.markup, input.discount, input.taxRate);
 
+    const discountCheck = validateDiscount(subtotal, input.markup, input.discount);
+    if (!discountCheck.valid) throw new Error(discountCheck.message);
+
     const depositCheck = validateDepositAmount(input.depositAmount ?? 0, total);
     if (!depositCheck.valid) throw new Error(depositCheck.message);
 
@@ -756,6 +759,21 @@ export function createSupabaseEstimateService(
       if (!project) throw new Error("Project not found.");
       const ownership = validationService.validateCompanyOwnership({ payloadCompanyId: project.companyId, sessionCompanyId: (currentRow as { company_id: string }).company_id });
       if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
+    }
+
+    if (changes.markup !== undefined || changes.discount !== undefined) {
+      const { data: currentRow, error } = await supabase
+        .from("estimates").select("markup, discount").eq("id", estimateId).single();
+      if (error) throw new Error(`Failed to load estimate: ${error.message}`);
+      const current = currentRow as { markup: number; discount: number };
+      const scope = await getScopeLines(estimateId);
+      const subtotal = scope.reduce((sum, line) => sum + line.total, 0);
+      const discountCheck = validateDiscount(
+        subtotal,
+        changes.markup ?? current.markup,
+        changes.discount ?? current.discount
+      );
+      if (!discountCheck.valid) throw new Error(discountCheck.message);
     }
 
     const payload: Record<string, unknown> = {};
