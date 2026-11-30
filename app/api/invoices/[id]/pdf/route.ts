@@ -84,7 +84,9 @@ export async function GET(
     // ---------- 2. Calculations (unchanged from prior implementation) ----------
     const originalSubtotal = estimateItems.reduce((sum, i) => sum + (i.total || 0), 0);
     const approvedChangeTotal = changeOrders.reduce((sum, co) => sum + (co.total_amount || 0), 0);
-    const revisedTotal = originalSubtotal + approvedChangeTotal;
+    // Match the invoice record: the invoice total already includes markup,
+    // discount, tax and approved change orders (cascadeRevisedTotalToInvoices).
+    const revisedTotal = Number(invoice.total ?? originalSubtotal + approvedChangeTotal);
     const totalPaid = payments?.reduce((sum, p) => sum + p.amount, 0) || 0;
     const remainingBalance = revisedTotal - totalPaid;
     const depositPct = company.default_deposit_percentage / 100;
