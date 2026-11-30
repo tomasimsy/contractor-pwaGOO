@@ -1,3 +1,4 @@
+import { authedFetch } from "@/lib/supabase/authedFetch";
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
@@ -115,7 +116,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
     setIsSaving(true);
     try {
       console.log('🔄 Completing trip:', { startPhoto, endPhoto });
-      const response = await fetch('/api/directions', {
+      const response = await authedFetch('/api/directions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

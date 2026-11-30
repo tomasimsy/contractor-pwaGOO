@@ -1,4 +1,5 @@
 "use client";
+import { openAuthedPdf } from "@/lib/supabase/authedFetch";
 
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -273,26 +274,10 @@ export default function InvoicePage() {
       });
       if (paymentError) throw paymentError;
 
-      const newPaid = totalPaid + amount;
-      const newRemaining = revisedTotal - newPaid;
-      const nowFullyPaid = newRemaining <= 0;
-      const updateData: any = {
-        amount_paid: newPaid,
-        remaining_balance: newRemaining,
-        status: nowFullyPaid ? "paid" : "partial",
-      };
-      if (nowFullyPaid) updateData.paid_at = new Date().toISOString();
-      const { error: updateError } = await supabase
-        .from("invoices")
-        .update(updateData)
-        .eq("id", id);
-      if (updateError) {
-        // The payment row is already saved at this point — surface the
-        // failure loudly rather than reporting success, since the
-        // invoice's cached totals are now stale until this is retried.
-        throw new Error(`Payment saved, but invoice totals failed to update: ${updateError.message}`);
-      }
-
+      // Invoice totals (amount_paid, remaining_balance, status) are
+      // recomputed by the database trigger on invoice_payments. Writing
+      // them here from client state raced with other payments and could
+      // disagree with the trigger's total, so the client no longer does it.
       await loadInvoice();
       toast.success(`Payment of ${formatCurrency(amount)} recorded`);
       setShowPaymentModal(false);
@@ -408,9 +393,8 @@ export default function InvoicePage() {
                     </Link>
                   )}
                   <button
-                    onClick={async () => {
-                      const { data: { session } } = await supabase.auth.getSession();
-                      window.open(`/api/invoices/${id}/pdf?token=${session?.access_token ?? ""}`, "_blank");
+                    onClick={() => {
+                      openAuthedPdf(`/api/invoices/${id}/pdf`).catch((err) => console.error(err));
                     }}
                     className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-50 rounded-xl border border-slate-200/60 bg-white shadow-3xs transition-all text-[11px] font-bold flex items-center gap-1"
                   >

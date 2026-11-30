@@ -1,4 +1,5 @@
 "use client";
+import { openAuthedPdf } from "@/lib/supabase/authedFetch";
 
 import { useState } from "react";
 import toast from "react-hot-toast";
@@ -145,12 +146,10 @@ export function usePayoutActions(
     }
   }
 
-  // Same localStorage-session -> Bearer-token pattern the estimate/invoice
-  // PDF buttons already use — a plain link would hit the route with no
-  // session and 404.
+  // Sends the session as a Bearer header (see openAuthedPdf); a plain link
+  // would hit the route with no session.
   async function openInvoice(payout: PendingPayout) {
-    const { data: { session } } = await supabase.auth.getSession();
-    window.open(`/api/subcontractor-payouts/${payout.assignmentId}/pdf?token=${session?.access_token ?? ""}`, "_blank");
+    openAuthedPdf(`/api/subcontractor-payouts/${payout.assignmentId}/pdf`).catch((err) => console.error(err));
   }
 
   return {

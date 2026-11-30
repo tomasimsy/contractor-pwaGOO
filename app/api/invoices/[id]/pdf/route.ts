@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createRequestClient } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -15,14 +15,9 @@ export async function GET(
     // (company_id = current_company_id()) can resolve. The app's client
     // (lib/supabase/client.ts) stores the session in localStorage, not
     // cookies, so no cookie-based server client can ever see it here.
-    // Instead the page passes the current access token as a query param,
-    // forwarded as a Bearer header so PostgREST/RLS resolves auth.uid().
-    const token = request.nextUrl.searchParams.get("token");
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : undefined
-    );
+    // The page sends the current access token as an Authorization header.
+    // Caller identity comes from the Authorization header (never a URL param).
+    const supabase = createRequestClient(request);
 
     // ---------- 1. Fetch all data ----------
     const { data: invoice } = await supabase

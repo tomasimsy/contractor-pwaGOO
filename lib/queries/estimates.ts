@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 /**
  * Estimate queries with lifecycle status management
  * Single source of truth for estimate filtering and manipulation
@@ -67,8 +68,8 @@ export async function getAllEstimates(companyId: string) {
 /**
  * Get single estimate by ID
  */
-export async function getEstimateById(estimateId: string, companyId: string) {
-  return supabase
+export async function getEstimateById(estimateId: string, companyId: string, db: SupabaseClient = supabase) {
+  return db
     .from("estimates")
     .select("*")
     .eq("id", estimateId)
@@ -80,9 +81,9 @@ export async function getEstimateById(estimateId: string, companyId: string) {
 /**
  * Check if estimate has financial history (prevent deletion)
  */
-export async function estimateHasFinancialHistory(estimateId: string, companyId: string): Promise<boolean> {
+export async function estimateHasFinancialHistory(estimateId: string, companyId: string, db: SupabaseClient = supabase): Promise<boolean> {
   // Check for invoices
-  const { count: invoiceCount } = await supabase
+  const { count: invoiceCount } = await db
     .from("invoices")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -92,7 +93,7 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
   if ((invoiceCount || 0) > 0) return true;
 
   // Check for expenses
-  const { count: expenseCount } = await supabase
+  const { count: expenseCount } = await db
     .from("estimate_expenses")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -102,7 +103,7 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
   if ((expenseCount || 0) > 0) return true;
 
   // Check for subcontractor assignments
-  const { count: subCount } = await supabase
+  const { count: subCount } = await db
     .from("estimate_subcontractors")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -112,7 +113,7 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
   if ((subCount || 0) > 0) return true;
 
   // Check for agent assignments
-  const { count: agentCount } = await supabase
+  const { count: agentCount } = await db
     .from("estimate_agents")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -122,7 +123,7 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
   if ((agentCount || 0) > 0) return true;
 
   // Check for mileage
-  const { count: mileageCount } = await supabase
+  const { count: mileageCount } = await db
     .from("mileage_trips")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -132,7 +133,7 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
   if ((mileageCount || 0) > 0) return true;
 
   // Check for change orders
-  const { count: coCount } = await supabase
+  const { count: coCount } = await db
     .from("change_orders")
     .select("id", { count: "exact", head: true })
     .eq("estimate_id", estimateId)
@@ -147,16 +148,16 @@ export async function estimateHasFinancialHistory(estimateId: string, companyId:
 /**
  * Delete estimate - only allowed if it has no financial history
  */
-export async function deleteEstimate(estimateId: string, companyId: string) {
+export async function deleteEstimate(estimateId: string, companyId: string, db: SupabaseClient = supabase) {
   // Check if estimate has financial history
-  const hasHistory = await estimateHasFinancialHistory(estimateId, companyId);
+  const hasHistory = await estimateHasFinancialHistory(estimateId, companyId, db);
 
   if (hasHistory) {
     throw new Error("Cannot delete estimate with related financial records. Archive it instead.");
   }
 
   // Only allow deletion of empty draft estimates
-  const { data: estimate, error: fetchError } = await getEstimateById(estimateId, companyId);
+  const { data: estimate, error: fetchError } = await getEstimateById(estimateId, companyId, db);
 
   if (fetchError) throw fetchError;
   if (!estimate) throw new Error("Estimate not found");
@@ -166,7 +167,7 @@ export async function deleteEstimate(estimateId: string, companyId: string) {
     throw new Error("Only draft estimates can be deleted. Archive other estimates instead.");
   }
 
-  return supabase
+  return db
     .from("estimates")
     .delete()
     .eq("id", estimateId)
@@ -176,8 +177,8 @@ export async function deleteEstimate(estimateId: string, companyId: string) {
 /**
  * Archive estimate - moves it to archived status instead of deleting
  */
-export async function archiveEstimate(estimateId: string, companyId: string) {
-  return supabase
+export async function archiveEstimate(estimateId: string, companyId: string, db: SupabaseClient = supabase) {
+  return db
     .from("estimates")
     .update({ status: "archived" as EstimateStatus })
     .eq("id", estimateId)

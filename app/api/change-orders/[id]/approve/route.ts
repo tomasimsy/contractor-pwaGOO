@@ -1,5 +1,3 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { requireCompanyUser } from '@/lib/api/requireCompanyUser';
 import { cascadeRevisedTotalToInvoices, computeRevisedEstimateTotal } from '@/lib/queries/changeOrders';
@@ -10,10 +8,9 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const supabase = createRouteHandlerClient({ cookies });
-
-    const auth = await requireCompanyUser(supabase);
+    const auth = await requireCompanyUser(request);
     if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { signature } = await request.json();
 
@@ -55,13 +52,13 @@ export async function POST(
     // generated invoice, which is exactly what let a customer-signed
     // public change order leave the invoice's total/remaining_balance
     // stale indefinitely.
-    const { revisedTotal: newTotal } = await computeRevisedEstimateTotal(co.estimate_id, auth.companyId, supabase as any);
+    const { revisedTotal: newTotal } = await computeRevisedEstimateTotal(co.estimate_id, auth.companyId, supabase);
     await supabase
       .from('estimates')
       .update({ total: newTotal })
       .eq('id', co.estimate_id)
       .eq('company_id', auth.companyId);
-    await cascadeRevisedTotalToInvoices(co.estimate_id, auth.companyId, newTotal, supabase as any);
+    await cascadeRevisedTotalToInvoices(co.estimate_id, auth.companyId, newTotal, supabase);
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

@@ -1,5 +1,3 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { requireCompanyUser } from '@/lib/api/requireCompanyUser';
 
@@ -9,10 +7,9 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const supabase = createRouteHandlerClient({ cookies });
-
-    const auth = await requireCompanyUser(supabase);
+    const auth = await requireCompanyUser(request);
     if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: co, error: fetchError } = await supabase
       .from('change_orders')

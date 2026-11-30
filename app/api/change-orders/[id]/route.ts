@@ -1,6 +1,5 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { requireCompanyUser } from '@/lib/api/requireCompanyUser';
 
 export async function GET(
   request: Request,
@@ -8,11 +7,14 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const supabase = createRouteHandlerClient({ cookies });
-    const { data, error } = await supabase
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+
+    const { data, error } = await auth.supabase
       .from('change_orders')
       .select('*, change_order_line_items(*)')
       .eq('id', id)
+      .eq('company_id', auth.companyId)
       .is('deleted_at', null)
       .single();
 
@@ -29,7 +31,9 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const supabase = createRouteHandlerClient({ cookies });
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
     const body = await request.json();
     const { title, description, line_items, total_amount } = body;
 
@@ -37,6 +41,7 @@ export async function PUT(
       .from('change_orders')
       .select('status')
       .eq('id', id)
+      .eq('company_id', auth.companyId)
       .is('deleted_at', null)
       .single();
 
@@ -52,12 +57,18 @@ export async function PUT(
         total_amount,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('company_id', auth.companyId);
 
     if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
 
     if (line_items) {
-      await supabase.from('change_order_line_items').delete().eq('change_order_id', id);
+      const { error: deleteError } = await supabase
+        .from('change_order_line_items')
+        .delete()
+        .eq('change_order_id', id);
+      if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 });
+
       const itemsToInsert = line_items.map((item: any) => ({
         change_order_id: id,
         description: item.description,
@@ -84,12 +95,15 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const supabase = createRouteHandlerClient({ cookies });
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: existing } = await supabase
       .from('change_orders')
       .select('status')
       .eq('id', id)
+      .eq('company_id', auth.companyId)
       .is('deleted_at', null)
       .single();
 
@@ -97,7 +111,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Only draft change orders can be deleted' }, { status: 400 });
     }
 
-    const { error } = await supabase.from('change_orders').delete().eq('id', id);
+    const { error } = await supabase
+      .from('change_orders')
+      .delete()
+      .eq('id', id)
+      .eq('company_id', auth.companyId);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ success: true });
   } catch (err: any) {

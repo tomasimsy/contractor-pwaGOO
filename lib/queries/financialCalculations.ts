@@ -16,6 +16,7 @@
 
 import { supabase } from "@/lib/supabase/client";
 import type { ProjectBundle } from "@/lib/types";
+import { parseLedgerDate } from "@/lib/utils/ledgerDate";
 
 /**
  * Complete financial data for a single project/estimate
@@ -171,7 +172,10 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   // originalEstimateTotal + approvedChangeOrderTotal silently dropped
   // markup/discount/tax and could diverge from what every other page
   // (and summarizeFinancials, the Expense page's engine) shows.
-  const revisedTotal = bundle.invoices.length > 0 ? bundle.invoices[0].total : (bundle.project.total || 0);
+  // Use the same revenue figure as getProjectFinancialSnapshot (expenses.ts),
+  // which the Expense page and profit split use. Reading invoices[0] here was
+  // order-dependent and ignored change-order invoices.
+  const revisedTotal = bundle.project.total || 0;
 
   // ========== EXPENSES ==========
   // Subcontractor costs: max(assigned, paid) per assignment
@@ -241,8 +245,9 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   );
 
   // Expense items (materials, labor, other)
+  // Tax on an expense is a cost too; getProjectFinancialSnapshot includes it.
   const expenseItems = bundle.expenses.reduce(
-    (sum, expense) => sum + (expense.amount || 0),
+    (sum, expense) => sum + (expense.amount || 0) + (expense.tax || 0),
     0
   );
 
@@ -460,9 +465,8 @@ export async function calculateCompanyFinancials(
   // own date column (falling back to created_at), not a proxy like the
   // parent estimate's creation date.
   const inRange = (dateStr: string | null | undefined) => {
-    if (!dateStr) return false;
-    const d = new Date(dateStr);
-    return d >= startDate && d < endOfRangeExclusive;
+    const d = parseLedgerDate(dateStr);
+    return d !== null && d >= startDate && d < endOfRangeExclusive;
   };
 
   // REVENUE = payments whose own payment_date (falling back to
@@ -613,9 +617,9 @@ export async function calculateAgentFinancials(
 
   // YTD earnings (current year)
   const currentYear = new Date().getFullYear();
-  const ytdStart = new Date(currentYear, 0, 1).toISOString();
+  const ytdStart = `${currentYear}-01-01`;
   const ytdEarnings = payments
-    .filter((p) => p.payment_date >= ytdStart)
+    .filter((p) => (p.payment_date ?? "") >= ytdStart)
     .reduce((sum, p) => sum + (p.amount || 0), 0);
 
   return {
