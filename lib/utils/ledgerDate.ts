@@ -14,3 +14,9 @@ export function parseLedgerDate(value: string | null | undefined): Date | null {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/** Formats a ledger date for display without the UTC day shift. */
+export function formatLedgerDate(value: string | null | undefined, options?: Intl.DateTimeFormatOptions): string {
+  const d = parseLedgerDate(value);
+  return d ? d.toLocaleDateString(undefined, options) : "";
+}

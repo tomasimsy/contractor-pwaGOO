@@ -1,4 +1,5 @@
 "use client";
+import { formatLedgerDate } from "@/lib/utils/ledgerDate";
 
 import { useState } from "react";
 import { CheckCircle2, Clock, AlertCircle, Trash2 } from "lucide-react";
@@ -183,7 +184,7 @@ export default function CustomerPaymentsCard({
                 {payments.map((p) => (
                   <tr key={p.id} className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-2 py-1.5 text-gray-900">
-                      {p.payment_date ? new Date(p.payment_date).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "-"}
+                      {p.payment_date ? formatLedgerDate(p.payment_date, undefined, { month: "short", day: "numeric" }) : "-"}
                     </td>
                     <td className="px-2 py-1.5 text-gray-600">
                       <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">

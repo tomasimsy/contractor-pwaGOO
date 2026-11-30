@@ -1,4 +1,5 @@
 "use client";
+import { formatLedgerDate } from "@/lib/utils/ledgerDate";
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
@@ -992,7 +993,7 @@ export default function ProjectFinancialsModal({
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-xs text-gray-500">{getCategoryIcon(exp.category)} {getCategoryLabel(exp.category)}</span>
-                            <span className="text-xs text-gray-400">{new Date(exp.expense_date).toLocaleDateString()}</span>
+                            <span className="text-xs text-gray-400">{formatLedgerDate(exp.expense_date)}</span>
                           </div>
                           {editingExpense === exp.id ? (
                             <div className="flex items-center gap-2 mt-1">
@@ -1200,7 +1201,7 @@ export default function ProjectFinancialsModal({
                   {selectedAgentForHistory.payments?.map((payment) => (
                     <div key={payment.id} className="border rounded-lg p-3">
                       <div className="flex justify-between items-start">
-                        <div>{editingAgentPayment === payment.id ? (<div className="flex items-center gap-2"><span>$</span><input type="number" value={editAgentPaymentAmount} onChange={(e) => setEditAgentPaymentAmount(Number(e.target.value))} className="w-28 border rounded p-1 text-sm" step="0.01" autoFocus /><button onClick={() => updateAgentPayment(payment.id, editAgentPaymentAmount, selectedAgentForHistory.agent_id, payment.amount)} className="text-green-600"><Check size={16} /></button><button onClick={() => setEditingAgentPayment(null)} className="text-gray-400"><X size={16} /></button></div>) : (<div className="font-medium">{formatCurrency(payment.amount)} <span className="text-xs font-normal text-gray-500">({payment.payment_type === 'reimbursement' ? 'Reimbursement' : 'Commission'})</span></div>)}<div className="text-xs text-gray-500 mt-1">{payment.payment_method} • {new Date(payment.payment_date).toLocaleDateString()}</div></div>
+                        <div>{editingAgentPayment === payment.id ? (<div className="flex items-center gap-2"><span>$</span><input type="number" value={editAgentPaymentAmount} onChange={(e) => setEditAgentPaymentAmount(Number(e.target.value))} className="w-28 border rounded p-1 text-sm" step="0.01" autoFocus /><button onClick={() => updateAgentPayment(payment.id, editAgentPaymentAmount, selectedAgentForHistory.agent_id, payment.amount)} className="text-green-600"><Check size={16} /></button><button onClick={() => setEditingAgentPayment(null)} className="text-gray-400"><X size={16} /></button></div>) : (<div className="font-medium">{formatCurrency(payment.amount)} <span className="text-xs font-normal text-gray-500">({payment.payment_type === 'reimbursement' ? 'Reimbursement' : 'Commission'})</span></div>)}<div className="text-xs text-gray-500 mt-1">{payment.payment_method} • {formatLedgerDate(payment.payment_date)}</div></div>
                         {editingAgentPayment !== payment.id && (<div className="flex gap-1"><button onClick={() => { setEditingAgentPayment(payment.id); setEditAgentPaymentAmount(payment.amount); }} className="text-gray-400 hover:text-blue-500"><Edit2 size={14} /></button><button onClick={() => deleteAgentPayment(payment.id, selectedAgentForHistory.agent_id)} className="text-gray-400 hover:text-red-500"><Trash2 size={14} /></button></div>)}
                       </div>
                     </div>

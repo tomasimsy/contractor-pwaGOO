@@ -1,4 +1,5 @@
 "use client";
+import { formatLedgerDate } from "@/lib/utils/ledgerDate";
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
@@ -492,7 +493,7 @@ export default function SubcontractorModal({ isOpen, onClose, estimateId, onRefr
                   <div className="space-y-2 max-h-40 overflow-y-auto bg-gray-50 rounded-lg p-2">
                     {payments.map((p) => (
                       <div key={p.id} className="flex justify-between items-center bg-white rounded-lg p-2 border">
-                        <div><div className="font-medium">{formatCurrency(p.amount)}</div><div className="text-xs text-gray-500">{p.payment_method} • {new Date(p.payment_date).toLocaleDateString()}</div></div>
+                        <div><div className="font-medium">{formatCurrency(p.amount)}</div><div className="text-xs text-gray-500">{p.payment_method} • {formatLedgerDate(p.payment_date)}</div></div>
                         <button onClick={() => deletePayment(p.id, p.amount)} className="text-red-500 text-xs">Delete</button>
                       </div>
                     ))}
