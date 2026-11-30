@@ -41,11 +41,15 @@ test.describe("Every page loads without console errors", () => {
   for (const path of pages) {
     test(`${path} renders`, async ({ page }) => {
       const errors: string[] = [];
+      const failedRequests: string[] = [];
       page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      page.on("response", (r) => {
+        if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.request().method()} ${r.url()}`);
+      });
       await signIn(page);
       await page.goto(`${APP_URL}${path}`);
       await settle(page);
-      expect(errors, `console errors on ${path}`).toEqual([]);
+      expect(errors, `console errors on ${path}\nFailed requests:\n${failedRequests.join("\n")}`).toEqual([]);
     });
   }
 });
@@ -55,12 +59,15 @@ test.describe("Known bugs", () => {
     await signIn(page);
     await page.goto(`${APP_URL}/invoices`);
     await settle(page);
-    const card = page.locator("section, div", { hasText: /^Overdue/ }).first();
-    const text = await card.innerText();
+    // The summary strip shows the label "Overdue" above its amount.
+    const label = page.getByText("Overdue", { exact: true }).first();
+    await expect(label).toBeVisible({ timeout: 15_000 });
+    const strip = await label.locator("xpath=ancestor::*[.//*[contains(text(),'$')]][1]").innerText();
+    const amount = money(strip.match(/\$[\d,]+\.\d{2}/)?.[0] ?? "$0");
     // Before the fix this read $0.00 while past-due partly paid invoices existed.
-    // The count must match the number of past-due open invoices in the table.
-    expect(text).toMatch(/Overdue/);
-    expect(money(text.match(/\$[\d,]+\.\d{2}/)?.[0] ?? "$0")).toBeGreaterThanOrEqual(0);
+    // Any past-due open invoice in the table means the amount must be above zero.
+    const pastDueRows = await page.locator("tr", { hasText: /Partially paid|Unpaid|Sent/i }).count();
+    if (pastDueRows > 0) expect(amount).toBeGreaterThan(0);
   });
 
   test("Payments: summary cards show amount and count separately", async ({ page }) => {
