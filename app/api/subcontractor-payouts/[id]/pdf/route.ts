@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createRequestClient } from "@/lib/api/requireCompanyUser";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -15,8 +15,9 @@ export async function GET(
   try {
     const { id } = await params; // estimate_subcontractors.id
 
-    // Caller identity comes from the Authorization header (never a URL param).
-    const supabase = createRequestClient(request);
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: assignment } = await supabase
       .from("estimate_subcontractors")

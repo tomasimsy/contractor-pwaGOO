@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createRequestClient } from "@/lib/api/requireCompanyUser";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -16,8 +16,9 @@ export async function GET(
     // (lib/supabase/client.ts) stores the session in localStorage, not
     // cookies, so no cookie-based server client can ever see it here.
     // The page sends the current access token as an Authorization header.
-    // Caller identity comes from the Authorization header (never a URL param).
-    const supabase = createRequestClient(request);
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     // ---------- 1. Fetch all data ----------
     const { data: invoice } = await supabase
