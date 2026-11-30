@@ -1,4 +1,5 @@
 "use client";
+import { customerLinkUrl } from "@/lib/utils/customerLink";
 import { authedFetch } from "@/lib/supabase/authedFetch";
 
 import { useEffect, useState, useCallback } from "react";
@@ -185,9 +186,9 @@ export default function EstimatesPage() {
     });
   };
 
-  const getEstimateUrl = (id: string) => `${window.location.origin}/public/estimates/${id}`;
+  const getEstimateUrl = (id: string) => customerLinkUrl(supabase, "estimate", id, `/public/estimates/${id}`);
 
-  const sendSMSLink = (estimate: Estimate) => {
+  const sendSMSLink = async (estimate: Estimate) => {
     const phoneNumber = estimate.clients?.phone;
 
     if (!phoneNumber) {
@@ -195,7 +196,7 @@ export default function EstimatesPage() {
       return;
     }
 
-    const documentUrl = getEstimateUrl(estimate.id);
+    const documentUrl = await getEstimateUrl(estimate.id);
     const estIdentifier = estimate.estimate_number || estimate.id.slice(0, 8);
     const totalAmount = estimate.total ? estimate.total.toFixed(2) : "0.00";
 
@@ -209,8 +210,8 @@ export default function EstimatesPage() {
     window.location.href = `sms:${phoneNumber}?body=${message}`;
   };
 
-  const copyLink = (estimate: Estimate) => {
-    const documentUrl = getEstimateUrl(estimate.id);
+  const copyLink = async (estimate: Estimate) => {
+    const documentUrl = await getEstimateUrl(estimate.id);
     navigator.clipboard.writeText(documentUrl);
     toast.success("Link copied to clipboard!", {
       duration: 2000,

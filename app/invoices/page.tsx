@@ -1,5 +1,6 @@
 "use client";
 
+import { customerLinkUrl } from "@/lib/utils/customerLink";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -98,10 +99,10 @@ export default function InvoicesPage() {
     return dueDate < todayString;
   };
 
-  const getInvoiceUrl = (id: string) => `${window.location.origin}/public/invoices/${id}`;
+  const getInvoiceUrl = (id: string) => customerLinkUrl(supabase, "invoice", id, `/public/invoices/${id}`);
 
-  const copyLink = (inv: any) => {
-    const documentUrl = getInvoiceUrl(inv.id);
+  const copyLink = async (inv: any) => {
+    const documentUrl = await getInvoiceUrl(inv.id);
     navigator.clipboard.writeText(documentUrl);
     toast.success("Link copied to clipboard!", {
       duration: 2000,
@@ -118,7 +119,7 @@ export default function InvoicesPage() {
     });
   };
 
-  const sendSMSLink = (inv: any) => {
+  const sendSMSLink = async (inv: any) => {
     const phoneNumber = inv.clients?.phone;
     if (!phoneNumber) {
       toast.error("No phone number on file for this client.", {
@@ -127,7 +128,7 @@ export default function InvoicesPage() {
       });
       return;
     }
-    const documentUrl = getInvoiceUrl(inv.id);
+    const documentUrl = await getInvoiceUrl(inv.id);
     const balance = inv.revisedRemainingBalance ?? inv.remaining_balance ?? inv.total;
     const message = encodeURIComponent(
       `Hello ${inv.clients?.name || "Customer"}! Please find your invoice #${inv.invoice_number || inv.id.slice(0, 8)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { readLinkToken } from "@/lib/utils/customerLink";
 import { computeBreakdown, type Breakdown } from "@/lib/utils/customerBreakdown";
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
@@ -217,6 +218,7 @@ const [estimate, setEstimate] = useState<any>(null);
                       const saveSignature = async (newSignature: Signature) => {
                       const { error } = await supabase.rpc("sign_public_estimate", {
                       p_estimate_id: id,
+                      p_token: readLinkToken(),
                       p_signature: newSignature,
                       });
                       if (!error) {
@@ -247,6 +249,7 @@ const [estimate, setEstimate] = useState<any>(null);
                       try {
                       const { error } = await supabase.rpc("remove_public_estimate_signature", {
                       p_estimate_id: id,
+                      p_token: readLinkToken(),
                       });
                       if (error) throw error;
                       toast.success("Signature removed", {
@@ -285,6 +288,7 @@ const [estimate, setEstimate] = useState<any>(null);
                       try {
                       const { error: coError } = await supabase.rpc("approve_public_change_order", {
                       p_change_order_id: pendingCoId,
+                      p_token: readLinkToken(),
                       });
                       if (coError) throw coError;
 
@@ -327,6 +331,7 @@ const [estimate, setEstimate] = useState<any>(null);
                       try {
                       const { error } = await supabase.rpc("reject_public_change_order", {
                       p_change_order_id: declineCoId,
+                      p_token: readLinkToken(),
                       });
                       if (error) throw error;
                       toast.success("Change order declined.", {
