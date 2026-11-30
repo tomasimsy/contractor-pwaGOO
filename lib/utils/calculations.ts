@@ -5,7 +5,8 @@ export const calculateSubtotal = (items: LineItem[]): number => {
 };
 
 export const calculateTax = (subtotal: number, taxRate: number): number => {
-  return subtotal * (taxRate / 100);
+  // Round to cents so the stored tax and the displayed tax agree.
+  return Math.round((subtotal * (taxRate / 100)) * 100) / 100;
 };
 
 export const calculateTotal = (
