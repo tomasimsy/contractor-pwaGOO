@@ -227,8 +227,9 @@ export async function getSubcontractor1099Summary(companyId: string, taxYear: nu
   // in; a `date` column, or a server/DB timezone offset, can silently
   // shift that instant across the year boundary. `< nextYearStart` is
   // correct either way.
-  const startDate = new Date(taxYear, 0, 1).toISOString();
-  const endDate = new Date(taxYear + 1, 0, 1).toISOString();
+  // payment_date is a date column: compare calendar dates, not UTC timestamps.
+  const startDate = `${taxYear}-01-01`;
+  const endDate = `${taxYear + 1}-01-01`;
 
   // Get all subcontractors for company
   const { data: subcontractors } = await supabase
@@ -275,7 +276,6 @@ export async function getSubcontractor1099Summary(companyId: string, taxYear: nu
       const settings = await getTaxSettings(companyId);
       // Per-company override if set; otherwise the year's IRS threshold, the
       // same rule the subcontractor financials use.
-      const taxYear = Number(String(startDate).slice(0, 4));
       const threshold = settings?.subcontractor_1099_threshold ?? form1099Threshold(taxYear);
       const requires1099 = totalPaid >= threshold;
 
@@ -303,8 +303,9 @@ export async function getSubcontractor1099Summary(companyId: string, taxYear: nu
 export async function getAgentCompensationSummary(companyId: string, taxYear: number) {
   // See the note in getSubcontractor1099Summary above on why this is an
   // exclusive upper bound rather than an inclusive "Dec 31 23:59:59" one.
-  const startDate = new Date(taxYear, 0, 1).toISOString();
-  const endDate = new Date(taxYear + 1, 0, 1).toISOString();
+  // payment_date is a date column: compare calendar dates, not UTC timestamps.
+  const startDate = `${taxYear}-01-01`;
+  const endDate = `${taxYear + 1}-01-01`;
 
   // Get all agents for company
   const { data: agents } = await supabase
