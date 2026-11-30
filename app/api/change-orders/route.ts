@@ -1,14 +1,11 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { requireCompanyUser } from '@/lib/api/requireCompanyUser';
 
 export async function POST(request: Request) {
   try {
-    const supabase = createRouteHandlerClient({ cookies });
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const body = await request.json();
     const { estimate_id, title, description } = body;
@@ -21,6 +18,7 @@ export async function POST(request: Request) {
       .from('estimates')
       .select('total')
       .eq('id', estimate_id)
+      .eq('company_id', auth.companyId)
       .single();
 
     if (estError || !estimate) {
@@ -39,6 +37,7 @@ export async function POST(request: Request) {
       .from('change_orders')
       .insert({
         estimate_id,
+        company_id: auth.companyId,
         change_order_number: coNumber,
         title,
         description: description || null,

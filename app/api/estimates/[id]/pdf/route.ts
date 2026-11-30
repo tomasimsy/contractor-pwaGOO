@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -18,12 +18,9 @@ export async function GET(
     // (auth-helpers-nextjs, @supabase/ssr) can ever see it here. Instead
     // the page passes the current access token as a query param, which
     // we forward as a Bearer header so PostgREST/RLS resolves auth.uid().
-    const token = request.nextUrl.searchParams.get("token");
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : undefined
-    );
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: estimate } = await supabase
       .from("estimates")

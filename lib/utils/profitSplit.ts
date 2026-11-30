@@ -23,12 +23,14 @@ export type ProfitSplit = {
 /** Splits a net amount (revenue after subcontractor and expense costs
  * are deducted) between the company and its sales agents. */
 export function splitProfit(netAfterCosts: number, companyPercentage: CompanyPercentage): ProfitSplit {
-  const companyAmount = (netAfterCosts * companyPercentage) / 100;
+  // Round to cents, and derive the agent share from the rounded total so the
+  // two always add back up to the net amount.
+  const companyAmount = Math.round((netAfterCosts * companyPercentage) / 100 * 100) / 100;
   return {
     companyPercentage,
     agentPercentage: getAgentPercentage(companyPercentage),
     companyAmount,
-    agentAmount: netAfterCosts - companyAmount,
+    agentAmount: Math.round((netAfterCosts - companyAmount) * 100) / 100,
   };
 }
 

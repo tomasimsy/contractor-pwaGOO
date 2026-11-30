@@ -166,9 +166,8 @@ function ProjectExpenseContent() {
     // Auto-select first invoice if only one exists
     if (bundle.invoices.length === 1) {
       const invoice = bundle.invoices[0];
-      // invoice.total/remaining_balance are kept current with approved
-      // change orders baked in (see lib/queries/changeOrders.ts's
-      // cascadeRevisedTotalToInvoices) — no separate addition needed.
+      // A contract invoice's total excludes change orders; each change order
+      // is billed on its own invoice (see lib/queries/changeOrders.ts).
       setSelectedInvoiceForPayment({
         invoiceId: invoice.id,
         invoiceNumber: invoice.invoice_number || "Invoice",
@@ -260,11 +259,10 @@ function ProjectExpenseContent() {
 
   const ledger = bundle ? buildLedger(bundle) : [];
   const amountReceived = bundle ? totalAmountPaid(bundle.invoices) : 0;
-  // Use invoice total if invoices exist (invoices may have different totals than estimate),
-  // otherwise use estimate total
-  const baseTotal = bundle && bundle.invoices.length > 0
-    ? bundle.invoices[0].total
-    : bundle?.project.total || 0;
+  // One revenue figure for profit and status everywhere: the project total
+  // (see getProjectFinancialSnapshot and calculateProjectFinancials). Invoice
+  // totals are only used for per-invoice limits such as the payment cap.
+  const baseTotal = bundle?.project.total || 0;
   const financials = bundle ? summarizeFinancials(baseTotal, bundle, amountReceived) : null;
   // Revised total (original + approved change orders), not the raw
   // estimate total, once change orders can affect the contract value —

@@ -1,4 +1,5 @@
 "use client";
+import { openAuthedPdf } from "@/lib/supabase/authedFetch";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -68,10 +69,7 @@ export default function EstimateForm({
   };
 
   const handleDownloadPdf = async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    window.open(`/api/estimates/${form.formId}/pdf?token=${session?.access_token ?? ""}`, "_blank");
+    openAuthedPdf(`/api/estimates/${form.formId}/pdf`).catch((err) => console.error(err));
   };
 
   const openNewChangeOrder = () => {

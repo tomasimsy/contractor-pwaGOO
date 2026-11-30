@@ -1,4 +1,5 @@
 "use client";
+import { authedFetch } from "@/lib/supabase/authedFetch";
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -126,7 +127,7 @@ export default function EstimatesPage() {
     const previousEstimates = [...estimates];
 
     try {
-      const response = await fetch(`/api/estimates/${targetId}/delete`, {
+      const response = await authedFetch(`/api/estimates/${targetId}/delete`, {
         method: "DELETE",
       });
 
@@ -156,7 +157,7 @@ export default function EstimatesPage() {
 
   const handleArchive = async (estimateId: string) => {
     try {
-      const response = await fetch(`/api/estimates/${estimateId}/delete`, {
+      const response = await authedFetch(`/api/estimates/${estimateId}/delete`, {
         method: "PATCH",
       });
 

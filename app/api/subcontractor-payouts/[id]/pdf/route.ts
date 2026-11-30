@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -15,12 +15,9 @@ export async function GET(
   try {
     const { id } = await params; // estimate_subcontractors.id
 
-    const token = request.nextUrl.searchParams.get("token");
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : undefined
-    );
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     const { data: assignment } = await supabase
       .from("estimate_subcontractors")

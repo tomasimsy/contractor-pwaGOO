@@ -16,6 +16,7 @@
 
 import { supabase } from "@/lib/supabase/client";
 import type { ProjectBundle } from "@/lib/types";
+import { parseLedgerDate } from "@/lib/utils/ledgerDate";
 
 /**
  * Complete financial data for a single project/estimate
@@ -164,14 +165,16 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   );
 
   // The authoritative current total — items + markup/discount/tax +
-  // approved change orders — already lives on the invoice (if one
-  // exists) or the estimate, kept current by
-  // cascadeRevisedTotalToInvoices()/approveChangeOrder() (see
-  // lib/queries/changeOrders.ts). Recomputing it here as
+  // approved change orders — already lives on the estimate, kept current
+  // by approveChangeOrder() (see lib/queries/changeOrders.ts). Contract
+  // invoices exclude change orders, which are billed on their own invoices. Recomputing it here as
   // originalEstimateTotal + approvedChangeOrderTotal silently dropped
   // markup/discount/tax and could diverge from what every other page
   // (and summarizeFinancials, the Expense page's engine) shows.
-  const revisedTotal = bundle.invoices.length > 0 ? bundle.invoices[0].total : (bundle.project.total || 0);
+  // Use the same revenue figure as getProjectFinancialSnapshot (expenses.ts),
+  // which the Expense page and profit split use. Reading invoices[0] here was
+  // order-dependent and ignored change-order invoices.
+  const revisedTotal = bundle.project.total || 0;
 
   // ========== EXPENSES ==========
   // Subcontractor costs: max(assigned, paid) per assignment
@@ -201,11 +204,13 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
       return sum + Math.max(assigned, paid);
     }, 0);
 
+  // Floored per assignment, so an overpayment on one assignment can't hide
+  // an amount still owed on another.
   const outstandingSubcontractor = Array.from(
     subcontractorAssignmentMap.entries()
   ).reduce((sum, [subId, assigned]) => {
     const paid = subcontractorPaymentMap.get(subId) || 0;
-    return sum + (assigned - paid);
+    return sum + Math.max(assigned - paid, 0);
   }, 0);
 
   // Agent costs: max(assigned, paid) per assignment
@@ -235,14 +240,15 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   const outstandingAgent = Array.from(agentAssignmentMap.entries()).reduce(
     (sum, [agentId, assigned]) => {
       const paid = agentPaymentMap.get(agentId) || 0;
-      return sum + (assigned - paid);
+      return sum + Math.max(assigned - paid, 0);
     },
     0
   );
 
   // Expense items (materials, labor, other)
+  // Tax on an expense is a cost too; getProjectFinancialSnapshot includes it.
   const expenseItems = bundle.expenses.reduce(
-    (sum, expense) => sum + (expense.amount || 0),
+    (sum, expense) => sum + (expense.amount || 0) + (expense.tax || 0),
     0
   );
 
@@ -276,7 +282,14 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
   // ========== PAYMENT STATUS ==========
   const paymentStatus = derivePaymentStatus(invoicesTotal, amountPaid);
   const isFullyPaid = amountPaid >= invoicesTotal && invoicesTotal > 0;
-  const isOverdue = false; // TODO: Wire to actual due_date tracking if available
+  // Overdue = an invoice past its due date (before today) that still has a balance.
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const isOverdue = bundle.invoices.some((inv) => {
+    const due = parseLedgerDate(inv.due_date);
+    const balance = (inv.total || 0) - (inv.amount_paid || 0);
+    return due !== null && due < startOfToday && balance > 0.005;
+  });
 
   // ========== COMPILE RESULTS ==========
   return {
@@ -300,7 +313,7 @@ export function calculateProjectFinancials(bundle: ProjectBundle): ProjectFinanc
     outstandingTotal: outstandingSubcontractor + outstandingAgent,
     paymentStatus,
     isFullyPaid,
-    isOverdue: isOverdue || false,
+    isOverdue,
   };
 }
 
@@ -394,7 +407,7 @@ export async function calculateCompanyFinancials(
     estSubIds.length > 0
       ? supabase
           .from("subcontractor_payments")
-          .select("amount, payment_date, created_at")
+          .select("amount, payment_date, created_at, estimate_subcontractor_id")
           .eq("company_id", companyId)
           .is("deleted_at", null)
           .in("estimate_subcontractor_id", estSubIds)
@@ -404,7 +417,7 @@ export async function calculateCompanyFinancials(
     estAgentIds.length > 0
       ? supabase
           .from("agent_payments")
-          .select("amount, payment_date")
+          .select("amount, payment_date, estimate_agent_id")
           .eq("company_id", companyId)
           .is("deleted_at", null)
           .in("estimate_agent_id", estAgentIds)
@@ -460,9 +473,8 @@ export async function calculateCompanyFinancials(
   // own date column (falling back to created_at), not a proxy like the
   // parent estimate's creation date.
   const inRange = (dateStr: string | null | undefined) => {
-    if (!dateStr) return false;
-    const d = new Date(dateStr);
-    return d >= startDate && d < endOfRangeExclusive;
+    const d = parseLedgerDate(dateStr);
+    return d !== null && d >= startDate && d < endOfRangeExclusive;
   };
 
   // REVENUE = payments whose own payment_date (falling back to
@@ -507,10 +519,28 @@ export async function calculateCompanyFinancials(
   // aggregated, so this can't disagree with the Pending Payouts page.
   const subcontractorAssigned = estSubs.reduce((sum, s) => sum + (s.amount || 0), 0);
   const agentAssigned = estAgents.reduce((sum, a) => sum + (a.amount || 0), 0);
-  const subcontractorPaidLifetime = subPayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-  const agentPaidLifetime = agentPayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-  const outstandingSubcontractor = Math.max(0, subcontractorAssigned - subcontractorPaidLifetime);
-  const outstandingAgent = Math.max(0, agentAssigned - agentPaidLifetime);
+
+  // Floored per assignment, then summed. Matches calculateSubcontractorFinancials
+  // and calculateAgentFinancials, so overpaying one assignment can't offset
+  // an amount still owed on another.
+  const subPaidByAssignment = new Map<string, number>();
+  for (const p of subPayments as any[]) {
+    if (!p.estimate_subcontractor_id) continue;
+    subPaidByAssignment.set(p.estimate_subcontractor_id, (subPaidByAssignment.get(p.estimate_subcontractor_id) ?? 0) + (p.amount || 0));
+  }
+  const agentPaidByAssignment = new Map<string, number>();
+  for (const p of agentPayments as any[]) {
+    if (!p.estimate_agent_id) continue;
+    agentPaidByAssignment.set(p.estimate_agent_id, (agentPaidByAssignment.get(p.estimate_agent_id) ?? 0) + (p.amount || 0));
+  }
+  const outstandingSubcontractor = estSubs.reduce(
+    (sum, s) => sum + Math.max((s.amount || 0) - (subPaidByAssignment.get(s.id) ?? 0), 0),
+    0
+  );
+  const outstandingAgent = estAgents.reduce(
+    (sum, a) => sum + Math.max((a.amount || 0) - (agentPaidByAssignment.get(a.id) ?? 0), 0),
+    0
+  );
 
   const totalInvoiced = invoices.reduce((sum, i) => sum + (i.total || 0), 0);
   const totalPaid = invoices.reduce(
@@ -613,9 +643,9 @@ export async function calculateAgentFinancials(
 
   // YTD earnings (current year)
   const currentYear = new Date().getFullYear();
-  const ytdStart = new Date(currentYear, 0, 1).toISOString();
+  const ytdStart = `${currentYear}-01-01`;
   const ytdEarnings = payments
-    .filter((p) => p.payment_date >= ytdStart)
+    .filter((p) => (p.payment_date ?? "") >= ytdStart)
     .reduce((sum, p) => sum + (p.amount || 0), 0);
 
   return {
@@ -626,6 +656,15 @@ export async function calculateAgentFinancials(
     ytdEarnings,
     projectCount: commissions.length,
   };
+}
+
+/**
+ * Payments to a contractor in a calendar year that trigger a Form 1099.
+ * VERIFY against current IRS guidance before relying on this: the threshold
+ * has changed recently and is set per year.
+ */
+export function form1099Threshold(year: number): number {
+  return year >= 2026 ? 2000 : 600;
 }
 
 /**
@@ -655,12 +694,20 @@ export async function calculateSubcontractorFinancials(
     assignmentIds.length > 0
       ? await supabase
           .from("subcontractor_payments")
-          .select("estimate_subcontractor_id, amount")
+          .select("estimate_subcontractor_id, amount, payment_date, created_at")
           .in("estimate_subcontractor_id", assignmentIds)
           .is("deleted_at", null)
-      : { data: [] as { estimate_subcontractor_id: string | null; amount: number }[] };
+      : { data: [] as { estimate_subcontractor_id: string | null; amount: number; payment_date: string | null; created_at: string | null }[] };
 
   const payments = paymentsRes.data || [];
+
+  const taxInfoRes = await supabase
+    .from("subcontractor_tax_info")
+    .select("w9_received")
+    .eq("subcontractor_id", subcontractorId)
+    .eq("company_id", companyId)
+    .maybeSingle();
+  const w9Received = taxInfoRes.data?.w9_received === true;
   const paidByAssignment = new Map<string, number>();
   for (const p of payments) {
     if (!p.estimate_subcontractor_id) continue;
@@ -680,12 +727,19 @@ export async function calculateSubcontractorFinancials(
     return sum + Math.max((a.amount || 0) - paid, 0);
   }, 0);
 
+  // 1099 reporting is per calendar year, so only this year's payments count.
+  const taxYear = new Date().getFullYear();
+  const paidThisYear = payments.reduce((sum: number, p: any) => {
+    const d = parseLedgerDate(p.payment_date || p.created_at);
+    return d !== null && d.getFullYear() === taxYear ? sum + (p.amount || 0) : sum;
+  }, 0);
+
   return {
     totalPaid,
     outstandingPayable,
     projectCount: assignments.length,
-    w9Status: "pending", // TODO: Wire to actual W9 tracking
-    needs1099: totalPaid > 600, // IRS threshold
+    w9Status: w9Received ? "received" : "pending",
+    needs1099: paidThisYear >= form1099Threshold(taxYear),
   };
 }
 

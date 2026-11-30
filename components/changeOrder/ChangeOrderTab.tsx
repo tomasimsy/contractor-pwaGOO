@@ -1,4 +1,5 @@
 "use client";
+import { authedFetch } from "@/lib/supabase/authedFetch";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
@@ -91,7 +92,7 @@ async function submitForApproval(id: string) {
 }
 
   async function convertToInvoice(id: string) {
-    const res = await fetch(`/api/change-orders/${id}/convert-to-invoice`, { method: "POST" });
+    const res = await authedFetch(`/api/change-orders/${id}/convert-to-invoice`, { method: "POST" });
     if (res.ok) {
       const data = await res.json();
       alert(`Invoice created! ID: ${data.invoiceId}`);

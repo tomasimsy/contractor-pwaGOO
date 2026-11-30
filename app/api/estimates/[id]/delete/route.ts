@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase/client";
-import { getCompanyId } from "@/lib/supabase/getCompanyId";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { deleteEstimate, archiveEstimate, estimateHasFinancialHistory } from "@/lib/queries/estimates";
 
 export async function DELETE(
@@ -9,18 +8,15 @@ export async function DELETE(
 ) {
   try {
     const { id: estimateId } = await params;
-    const companyId = await getCompanyId();
-
-    if (!companyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
 
     if (!estimateId) {
       return NextResponse.json({ error: "Estimate ID required" }, { status: 400 });
     }
 
     // Check if estimate has financial history
-    const hasHistory = await estimateHasFinancialHistory(estimateId, companyId);
+    const hasHistory = await estimateHasFinancialHistory(estimateId, auth.companyId, auth.supabase);
 
     if (hasHistory) {
       // If it has financial history, return an error instructing to archive instead
@@ -35,7 +31,7 @@ export async function DELETE(
     }
 
     // If no financial history, proceed with deletion
-    const result = await deleteEstimate(estimateId, companyId);
+    const result = await deleteEstimate(estimateId, auth.companyId, auth.supabase);
 
     if (result.error) {
       return NextResponse.json({ error: result.error.message }, { status: 400 });
@@ -58,17 +54,14 @@ export async function PATCH(
 ) {
   try {
     const { id: estimateId } = await params;
-    const companyId = await getCompanyId();
-
-    if (!companyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
 
     if (!estimateId) {
       return NextResponse.json({ error: "Estimate ID required" }, { status: 400 });
     }
 
-    const result = await archiveEstimate(estimateId, companyId);
+    const result = await archiveEstimate(estimateId, auth.companyId, auth.supabase);
 
     if (result.error) {
       return NextResponse.json({ error: result.error.message }, { status: 400 });

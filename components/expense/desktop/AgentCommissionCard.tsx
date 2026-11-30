@@ -1,4 +1,5 @@
 "use client";
+import { formatLedgerDate } from "@/lib/utils/ledgerDate";
 
 import { useState } from "react";
 import { Plus, ChevronDown, Trash2, X } from "lucide-react";
@@ -120,7 +121,7 @@ export default function AgentCommissionCard({
                               <span className="font-medium">{formatCurrency(expense.amount + (expense.tax ?? 0))}</span>
                             </div>
                             {expense.expense_date && (
-                              <div className="text-[11px] text-gray-500">{new Date(expense.expense_date).toLocaleDateString()}</div>
+                              <div className="text-[11px] text-gray-500">{formatLedgerDate(expense.expense_date)}</div>
                             )}
                             {expense.vendor && <div className="text-[11px] text-gray-500">{expense.vendor}</div>}
                           </div>
@@ -146,7 +147,7 @@ export default function AgentCommissionCard({
                                     )}
                                   </div>
                                   {payment.payment_date && (
-                                    <div className="text-[11px] text-gray-500">{new Date(payment.payment_date).toLocaleDateString()}</div>
+                                    <div className="text-[11px] text-gray-500">{formatLedgerDate(payment.payment_date)}</div>
                                   )}
                                 </div>
                                 <button

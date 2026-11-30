@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-console.log('ORS API Key exists?', !!process.env.OPENROUTESERVICE_API_KEY);
+import { requireCompanyUser } from '@/lib/api/requireCompanyUser';
 
 const ORS_API_KEY = process.env.OPENROUTESERVICE_API_KEY;
 const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-car';
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+
     const { startLng, startLat, endLng, endLat } = await request.json();
 
     if (!startLng || !startLat || !endLng || !endLat) {

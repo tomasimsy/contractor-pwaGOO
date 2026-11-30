@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 
@@ -15,14 +15,10 @@ export async function GET(
     // (company_id = current_company_id()) can resolve. The app's client
     // (lib/supabase/client.ts) stores the session in localStorage, not
     // cookies, so no cookie-based server client can ever see it here.
-    // Instead the page passes the current access token as a query param,
-    // forwarded as a Bearer header so PostgREST/RLS resolves auth.uid().
-    const token = request.nextUrl.searchParams.get("token");
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : undefined
-    );
+    // The page sends the current access token as an Authorization header.
+    const auth = await requireCompanyUser(request);
+    if (!auth.ok) return auth.response;
+    const supabase = auth.supabase;
 
     // ---------- 1. Fetch all data ----------
     const { data: invoice } = await supabase
@@ -39,9 +35,17 @@ export async function GET(
       .eq("id", invoice.client_id)
       .single();
 
-    // Original estimate items (source of truth)
+    // Original estimate items (source of truth). A change-order invoice
+    // bills that change order's own line items instead.
     let estimateItems: any[] = [];
-    if (invoice.estimate_id) {
+    if (invoice.change_order_id) {
+      const { data: coItems } = await supabase
+        .from("change_order_line_items")
+        .select("*")
+        .eq("change_order_id", invoice.change_order_id)
+        .is("deleted_at", null);
+      estimateItems = coItems || [];
+    } else if (invoice.estimate_id) {
       const { data: estItems } = await supabase
         .from("estimate_items")
         .select("*")
@@ -52,7 +56,7 @@ export async function GET(
 
     // Approved change orders
     let changeOrders: any[] = [];
-    if (invoice.estimate_id) {
+    if (invoice.estimate_id && !invoice.change_order_id) {
       const { data: cos } = await supabase
         .from("change_orders")
         .select("*")
@@ -89,7 +93,9 @@ export async function GET(
     // ---------- 2. Calculations (unchanged from prior implementation) ----------
     const originalSubtotal = estimateItems.reduce((sum, i) => sum + (i.total || 0), 0);
     const approvedChangeTotal = changeOrders.reduce((sum, co) => sum + (co.total_amount || 0), 0);
-    const revisedTotal = originalSubtotal + approvedChangeTotal;
+    // Match the invoice record: the invoice total already includes markup,
+    // discount, tax and approved change orders (cascadeRevisedTotalToInvoices).
+    const revisedTotal = Number(invoice.total ?? originalSubtotal + approvedChangeTotal);
     const totalPaid = payments?.reduce((sum, p) => sum + p.amount, 0) || 0;
     const remainingBalance = revisedTotal - totalPaid;
     const depositPct = company.default_deposit_percentage / 100;
