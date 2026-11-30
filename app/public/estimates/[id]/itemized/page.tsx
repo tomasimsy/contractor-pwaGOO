@@ -34,7 +34,7 @@ export default function PublicItemizedEstimatePage() {
   const [signed, setSigned] = useState(false);
   const [company, setCompany] = useState<CompanySettings>(mergeCompanyDefaults(null));
   const [approvedCOTotal, setApprovedCOTotal] = useState(0);
-  const [linkQuery, setLinkQuery] = useState(\"\");
+  const [linkQuery, setLinkQuery] = useState("");
   useEffect(() => { setLinkQuery(window.location.search); }, []);
 
   useEffect(() => {

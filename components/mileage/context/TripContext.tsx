@@ -1,5 +1,6 @@
-import { authedFetch } from "@/lib/supabase/authedFetch";
 'use client';
+import { authedFetch } from "@/lib/supabase/authedFetch";
+
 
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { PhotoCapture, RouteInfo } from '@/components/mileage/types';
