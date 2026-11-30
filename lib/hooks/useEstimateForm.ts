@@ -1,5 +1,6 @@
 "use client";
 
+import { customerLinkUrl } from "@/lib/utils/customerLink";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -658,8 +659,7 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
       toast.error("Could not load the saved estimate total. Nothing was sent.");
       return;
     }
-    const baseUrl = window.location.origin;
-    const documentUrl = `${baseUrl}/public/estimates/${formId}`;
+    const documentUrl = await customerLinkUrl(supabase, "estimate", formId, `/public/estimates/${formId}`);
     const message = encodeURIComponent(
       `Hello ${currentClient?.name || "Customer"}! Please review and sign your estimate: ${documentUrl}\n\n` +
         `Estimate #${estimateNumber}\n` +

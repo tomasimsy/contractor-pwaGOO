@@ -1,5 +1,6 @@
 "use client";
 
+import { readLinkToken } from "@/lib/utils/customerLink";
 import { depositFor } from "@/lib/utils/customerBreakdown";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -75,6 +76,7 @@ export default function PublicInvoicePage() {
   const saveSignature = async (newSignature: Signature) => {
     const { error } = await supabase.rpc("sign_public_invoice", {
       p_invoice_id: id,
+      p_token: readLinkToken(),
       p_signature: newSignature,
     });
 

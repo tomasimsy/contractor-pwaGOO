@@ -34,6 +34,8 @@ export default function PublicItemizedEstimatePage() {
   const [signed, setSigned] = useState(false);
   const [company, setCompany] = useState<CompanySettings>(mergeCompanyDefaults(null));
   const [approvedCOTotal, setApprovedCOTotal] = useState(0);
+  const [linkQuery, setLinkQuery] = useState(\"\");
+  useEffect(() => { setLinkQuery(window.location.search); }, []);
 
   useEffect(() => {
     loadItemizedData();
@@ -347,7 +349,7 @@ export default function PublicItemizedEstimatePage() {
             </div>
             {!signed && (
               <a
-                href={`/public/estimates/${id}`}
+                href={`/public/estimates/${id}${linkQuery}`}
                 className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-medium hover:bg-green-800 transition"
               >
                 Sign Estimate
