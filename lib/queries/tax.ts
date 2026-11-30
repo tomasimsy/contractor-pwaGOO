@@ -9,7 +9,7 @@
  */
 
 import { supabase } from "@/lib/supabase/client";
-import { calculateCompanyFinancials } from "@/lib/queries/financialCalculations";
+import { calculateCompanyFinancials, form1099Threshold } from "@/lib/queries/financialCalculations";
 import type { CompanyFinancials } from "@/lib/queries/financialCalculations";
 
 export interface TaxSettings {
@@ -273,7 +273,11 @@ export async function getSubcontractor1099Summary(companyId: string, taxYear: nu
 
       const totalPaid = payments?.reduce((sum, p) => sum + (p.amount || 0), 0) || 0;
       const settings = await getTaxSettings(companyId);
-      const requires1099 = totalPaid >= (settings?.subcontractor_1099_threshold || 600);
+      // Per-company override if set; otherwise the year's IRS threshold, the
+      // same rule the subcontractor financials use.
+      const taxYear = Number(String(startDate).slice(0, 4));
+      const threshold = settings?.subcontractor_1099_threshold ?? form1099Threshold(taxYear);
+      const requires1099 = totalPaid >= threshold;
 
       return {
         subcontractor_id: sub.id,
