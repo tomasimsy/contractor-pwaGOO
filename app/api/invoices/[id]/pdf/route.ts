@@ -1,3 +1,4 @@
+import { computeBreakdown } from "@/lib/utils/customerBreakdown";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
@@ -54,17 +55,6 @@ export async function GET(
       estimateItems = estItems || [];
     }
 
-    // Approved change orders
-    let changeOrders: any[] = [];
-    if (invoice.estimate_id && !invoice.change_order_id) {
-      const { data: cos } = await supabase
-        .from("change_orders")
-        .select("*")
-        .eq("estimate_id", invoice.estimate_id)
-        .eq("status", "approved")
-        .is("deleted_at", null);
-      changeOrders = cos || [];
-    }
 
     // Payments
     const { data: payments } = await supabase
@@ -92,14 +82,17 @@ export async function GET(
 
     // ---------- 2. Calculations (unchanged from prior implementation) ----------
     const originalSubtotal = estimateItems.reduce((sum, i) => sum + (i.total || 0), 0);
-    const approvedChangeTotal = changeOrders.reduce((sum, co) => sum + (co.total_amount || 0), 0);
-    // Match the invoice record: the invoice total already includes markup,
-    // discount, tax and approved change orders (cascadeRevisedTotalToInvoices).
-    const revisedTotal = Number(invoice.total ?? originalSubtotal + approvedChangeTotal);
+    const b = computeBreakdown({
+      itemsSubtotal: originalSubtotal,
+      markup: invoice.markup,
+      discount: invoice.discount,
+      storedTax: invoice.tax,
+      depositPercentage: company.default_deposit_percentage,
+    });
+    const revisedTotal = b.total;
     const totalPaid = payments?.reduce((sum, p) => sum + p.amount, 0) || 0;
     const remainingBalance = revisedTotal - totalPaid;
-    const depositPct = company.default_deposit_percentage / 100;
-    const depositAmount = revisedTotal * depositPct;
+    const depositAmount = b.deposit;
 
     const html = pdfDocument({
       docTitle: `Invoice ${invoice.invoice_number || invoice.id.slice(0, 8)}`,
@@ -167,20 +160,6 @@ export async function GET(
           ` : `<div class="empty-note">No original estimate items.</div>`}
         </div>
 
-        <div class="section">
-          <div class="section-title">Approved Change Orders</div>
-          ${changeOrders.length ? `
-            <div>
-              ${changeOrders.map(co => `
-                <div class="co-row">
-                  <span class="co-title">${co.title} (${co.change_order_number})</span>
-                  <span class="co-amount">${co.total_amount >= 0 ? "+" : ""}${formatCurrency(co.total_amount)}</span>
-                </div>
-              `).join("")}
-            </div>
-          ` : `<div class="empty-note">No approved change orders.</div>`}
-        </div>
-
         ${payments && payments.length > 0 ? `
           <div class="section">
             <div class="section-title">Payment History</div>
@@ -196,10 +175,12 @@ export async function GET(
         <div class="section">
           <div class="section-title">Financial Summary</div>
           <div class="summary-box">
-            <div class="summary-row"><span>Original Estimate Subtotal</span><span>${formatCurrency(originalSubtotal)}</span></div>
-            ${approvedChangeTotal !== 0 ? `<div class="summary-row"><span>Approved Change Orders</span><span>${formatCurrency(approvedChangeTotal)}</span></div>` : ""}
-            <div class="summary-row total"><span>Revised Total</span><span>${formatCurrency(revisedTotal)}</span></div>
-            <div class="summary-row muted"><span>Deposit (${company.default_deposit_percentage}% of Revised Total)</span><span>${formatCurrency(depositAmount)}</span></div>
+            <div class="summary-row"><span>Subtotal</span><span>${formatCurrency(b.itemsSubtotal)}</span></div>
+            ${b.markup ? `<div class="summary-row"><span>Markup</span><span>${formatCurrency(b.markup)}</span></div>` : ""}
+            ${b.discount ? `<div class="summary-row"><span>Discount</span><span>-${formatCurrency(b.discount)}</span></div>` : ""}
+            ${b.tax ? `<div class="summary-row"><span>Tax</span><span>${formatCurrency(b.tax)}</span></div>` : ""}
+            <div class="summary-row total"><span>Invoice Total</span><span>${formatCurrency(revisedTotal)}</span></div>
+            <div class="summary-row muted"><span>Deposit (${company.default_deposit_percentage}%)</span><span>${formatCurrency(depositAmount)}</span></div>
             ${totalPaid > 0 ? `<div class="summary-row muted"><span>Payments Received</span><span>-${formatCurrency(totalPaid)}</span></div>` : ""}
             <div class="summary-row balance"><span>Balance Due</span><span>${formatCurrency(remainingBalance)}</span></div>
           </div>

@@ -643,16 +643,31 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
       toast.error("No phone number on file. Please add a phone number to this client first.");
       return;
     }
+    if (!formId) {
+      toast.error("Save the estimate before texting it.");
+      return;
+    }
+    // The text must quote the saved total, the same number the public page and PDFs show.
+    const { data: saved, error: savedErr } = await supabase
+      .from("estimates")
+      .select("total")
+      .eq("id", formId)
+      .is("deleted_at", null)
+      .single();
+    if (savedErr || !saved) {
+      toast.error("Could not load the saved estimate total. Nothing was sent.");
+      return;
+    }
     const baseUrl = window.location.origin;
     const documentUrl = `${baseUrl}/public/estimates/${formId}`;
     const message = encodeURIComponent(
       `Hello ${currentClient?.name || "Customer"}! Please review and sign your estimate: ${documentUrl}\n\n` +
         `Estimate #${estimateNumber}\n` +
-        `Total: $${revisedTotal.toFixed(2)}\n\n` +
+        `Total: $${Number(saved.total || 0).toFixed(2)}\n\n` +
         `Click the link above to view and sign. Thank you!`
     );
     window.location.href = `sms:${phoneNumber}?body=${message}`;
-  }, [client, clientId, formId, estimateNumber, revisedTotal]);
+  }, [client, clientId, formId, estimateNumber]);
 
   return {
     mode,

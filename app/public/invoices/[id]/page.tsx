@@ -1,5 +1,6 @@
 "use client";
 
+import { depositFor } from "@/lib/utils/customerBreakdown";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -243,32 +244,41 @@ export default function PublicInvoicePage() {
           </div>
         )}
 
-        {/* Financial Summary — condensed to what the customer actually
-            needs here. Change Order line items are already itemized in
-            their own card above, so Subtotal below is just the single
-            revised number (original + approved COs) rather than
-            repeating that breakdown. Markup/Deposit are dropped as
-            informational noise on an invoice already showing what's
-            paid and what's owed. */}
+        {/* Financial Summary — same lines as the invoice PDF, read from the
+            stored invoice so the rows add up to Invoice Total. */}
         <div className="bg-white rounded-xl p-4 shadow-md">
           <h3 className="font-semibold text-navy mb-3">Financial Summary</h3>
           <div className="space-y-2">
             <div className="flex justify-between">
               <span>Subtotal:</span>
-              <span>{formatCurrency(revisedTotal)}</span>
+              <span>{formatCurrency(Number(invoice?.subtotal ?? originalSubtotal))}</span>
             </div>
-            {invoice?.discount > 0 && (
+            {Number(invoice?.markup) > 0 && (
+              <div className="flex justify-between">
+                <span>Markup:</span>
+                <span>+{formatCurrency(Number(invoice.markup))}</span>
+              </div>
+            )}
+            {Number(invoice?.discount) > 0 && (
               <div className="flex justify-between">
                 <span>Discount:</span>
-                <span>-{formatCurrency(invoice.discount)}</span>
+                <span>-{formatCurrency(Number(invoice.discount))}</span>
               </div>
             )}
-            {invoice?.tax > 0 && (
+            {Number(invoice?.tax) > 0 && (
               <div className="flex justify-between">
                 <span>Tax:</span>
-                <span>{formatCurrency(invoice.tax)}</span>
+                <span>+{formatCurrency(Number(invoice.tax))}</span>
               </div>
             )}
+            <div className="flex justify-between font-semibold pt-2 border-t">
+              <span>Invoice Total:</span>
+              <span>{formatCurrency(revisedTotal)}</span>
+            </div>
+            <div className="flex justify-between text-sm text-gray-600">
+              <span>Deposit ({company.default_deposit_percentage}%):</span>
+              <span>{formatCurrency(depositFor(revisedTotal, company.default_deposit_percentage))}</span>
+            </div>
             {totalPaid > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>Amount Paid:</span>
