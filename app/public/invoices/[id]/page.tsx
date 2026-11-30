@@ -111,7 +111,9 @@ export default function PublicInvoicePage() {
   const approvedChangeOrdersTotal = changeOrders
     .filter((co) => co.status === "approved")
     .reduce((sum, co) => sum + (co.total_amount || 0), 0);
-  const revisedTotal = originalSubtotal + approvedChangeOrdersTotal;
+  // The invoice's own total is authoritative: contract invoices exclude change
+  // orders, which have their own invoices, and the cascade keeps it current.
+  const revisedTotal = invoice?.total != null ? Number(invoice.total) : originalSubtotal + approvedChangeOrdersTotal;
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remainingBalance = revisedTotal - totalPaid;
   const isPaid = remainingBalance <= 0;

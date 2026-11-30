@@ -416,6 +416,10 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
         toast.error("Company not found");
         return;
       }
+      if (status === "converted" || status === "completed") {
+        toast.error("This estimate is locked and can't be signed again.");
+        return;
+      }
       const { error } = await supabase
         .from("estimates")
         .update({ signature: sig, status: "approved" })
@@ -429,7 +433,7 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
       setStatus("approved");
       toast.success("Signature saved successfully!");
     },
-    [companyId, formId]
+    [companyId, formId, status]
   );
 
   const removeSignature = useCallback(async () => {
@@ -509,18 +513,11 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
         return;
       }
 
-      const { data: approvedCOs } = await supabase
-        .from("change_orders")
-        .select("*")
-        .eq("estimate_id", formId)
-        .eq("company_id", companyId)
-        .is("deleted_at", null)
-        .eq("status", "approved");
-      const changeOrdersTotalAmount = (approvedCOs || []).reduce((sum: number, co: any) => sum + (co.total_amount || 0), 0);
-
-      // Same shared formula as change-order approval — replaces the
-      // independent subtotal/tax/total re-derivation this used to carry.
-      const { itemsSubtotal, revisedTotal: finalTotal } = await computeRevisedEstimateTotal(formId, companyId);
+      // Contract invoice bills the estimate only: items + markup - discount + tax.
+      // Approved change orders are billed on their own invoices (see the
+      // convert-to-invoice route), so they're excluded here to avoid double billing.
+      const { itemsSubtotal, approvedChangeOrderTotal, revisedTotal } = await computeRevisedEstimateTotal(formId, companyId);
+      const contractTotal = revisedTotal - approvedChangeOrderTotal;
       const originalTax = calculateTax(itemsSubtotal, taxRate);
 
       const { data: invoice, error: invoiceError } = await supabase
@@ -530,12 +527,12 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
           client_id: clientId,
           invoice_number: invoiceNumber,
           description,
-          subtotal: itemsSubtotal + changeOrdersTotalAmount,
+          subtotal: itemsSubtotal,
           markup,
           discount,
           tax: originalTax,
-          total: finalTotal,
-          remaining_balance: finalTotal,
+          total: contractTotal,
+          remaining_balance: contractTotal,
           amount_paid: 0,
           notes,
           signature,
@@ -559,25 +556,19 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
         total: item.total,
         company_id: companyId,
       }));
-      await supabase.from("invoice_items").insert(itemsToCopy);
-
-      if (approvedCOs && approvedCOs.length) {
-        const coItems = approvedCOs.map((co: any) => ({
-          invoice_id: invoice.id,
-          project_name: "Change Orders",
-          category: "Change Order",
-          name: co.title,
-          description: co.description || `Change order ${co.change_order_number}`,
-          quantity: 1,
-          unit_price: co.total_amount,
-          taxable: false,
-          total: co.total_amount,
-          company_id: companyId,
-        }));
-        await supabase.from("invoice_items").insert(coItems);
+      const { error: itemsInsertError } = await supabase.from("invoice_items").insert(itemsToCopy);
+      if (itemsInsertError) {
+        // Don't leave an invoice without its line items; remove it and report the failure.
+        await supabase.from("invoices").delete().eq("id", invoice.id).eq("company_id", companyId);
+        throw itemsInsertError;
       }
 
-      await supabase.from("estimates").update({ status: "converted" }).eq("id", formId).eq("company_id", companyId);
+      const { error: statusError } = await supabase
+        .from("estimates")
+        .update({ status: "converted" })
+        .eq("id", formId)
+        .eq("company_id", companyId);
+      if (statusError) throw statusError;
       toast.success("Invoice created successfully!");
       router.push(`/invoices/${invoice.id}`);
     } catch (err) {
