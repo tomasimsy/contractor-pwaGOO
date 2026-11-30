@@ -11,6 +11,7 @@ import { ACTIVE_ESTIMATE_STATUSES, COMPLETED_ESTIMATE_STATUSES, ARCHIVED_ESTIMAT
 import type { Estimate, Client, LineItem } from "@/types";
 import { calculateSubtotal, calculateTax, calculateRevisedTotal } from "@/lib/utils/calculations";
 import { generateEstimateNumber } from "@/lib/utils/estimateNumber";
+import { validateEstimateInput, roundToCents } from "@/lib/utils/estimateValidation";
 
 /**
  * Get active estimates (draft, sent, approved, in progress)
@@ -484,12 +485,16 @@ export async function saveEstimate(
   const allItems = input.projects.flatMap((project) =>
     project.items.map((item) => ({
       ...item,
+      // Line totals are stored in whole cents, always derived from qty x price.
+      total: roundToCents(item.quantity * item.unit_price),
       project_name: project.name,
       project_description: project.description,
     }))
   );
 
   const subtotal = calculateSubtotal(allItems);
+  // NOTE: tax is applied to the whole items subtotal. The per-item `taxable`
+  // flag is stored but not used here (open decision, not changed in this fix).
   const tax = calculateTax(subtotal, input.taxRate);
 
   let approvedChangeOrderTotal = 0;
@@ -534,28 +539,54 @@ export async function saveEstimate(
 
   const total = calculateRevisedTotal(subtotal, input.markup, input.discount, tax, approvedChangeOrderTotal);
 
+  // Server-side enforcement of the same rules the form checks. Runs before any write.
+  const validationError = validateEstimateInput(input, approvedChangeOrderTotal);
+  if (validationError) throw new Error(validationError);
+
   if (mode === "create") {
-    estimateNumber = await generateEstimateNumber();
-    const { error } = await supabase.from("estimates").upsert(
-      {
-        id: estimateId,
-        client_id: input.clientId,
-        estimate_number: estimateNumber,
-        title: input.title || null,
-        description: input.description || null,
-        notes: input.notes || null,
-        markup: input.markup,
-        discount: input.discount,
-        tax_rate: input.taxRate,
-        deposit_amount: input.depositAmount,
-        subtotal,
-        total,
-        status: "pending",
-        company_id: companyId,
-      },
-      { onConflict: "id" }
-    );
-    if (error) throw error;
+    // The number is read-then-write, so a collision (unique violation or a
+    // number already in use) regenerates and retries, up to 3 times.
+    const MAX_RETRIES = 3;
+    let written = false;
+    for (let attempt = 0; attempt <= MAX_RETRIES && !written; attempt++) {
+      estimateNumber = await generateEstimateNumber(companyId);
+
+      const { count, error: existsError } = await supabase
+        .from("estimates")
+        .select("id", { count: "exact", head: true })
+        .eq("estimate_number", estimateNumber)
+        .eq("company_id", companyId);
+      if (existsError) throw existsError;
+      if ((count || 0) > 0) continue;
+
+      const { error } = await supabase.from("estimates").upsert(
+        {
+          id: estimateId,
+          client_id: input.clientId,
+          estimate_number: estimateNumber,
+          title: input.title || null,
+          description: input.description || null,
+          notes: input.notes || null,
+          markup: input.markup,
+          discount: input.discount,
+          tax_rate: input.taxRate,
+          deposit_amount: input.depositAmount,
+          subtotal,
+          total,
+          status: "pending",
+          company_id: companyId,
+        },
+        { onConflict: "id" }
+      );
+      if (!error) {
+        written = true;
+      } else if (error.code !== "23505") {
+        throw error;
+      }
+    }
+    if (!written) {
+      throw new Error("Could not assign a unique estimate number. Please try saving again.");
+    }
   }
 
   // 1. Insert the new items first. If this fails, the old items are still there.
@@ -569,7 +600,7 @@ export async function saveEstimate(
     quantity: item.quantity,
     unit_price: item.unit_price,
     taxable: item.taxable,
-    total: item.quantity * item.unit_price,
+    total: item.total,
     company_id: companyId,
   }));
 

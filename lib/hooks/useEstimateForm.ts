@@ -31,6 +31,7 @@ import {
   calculateRevisedTotal,
   calculateRemainingBalance,
 } from "@/lib/utils/calculations";
+import { validateEstimateInput, roundToCents } from "@/lib/utils/estimateValidation";
 
 export type EstimateFormMode = "create" | "edit";
 
@@ -160,7 +161,9 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
     if (mode !== "create" || !clientId || draftRowCreated || !companyId) return;
     (async () => {
       const { error } = await supabase.from("estimates").upsert(
-        { id: createDraftId, client_id: clientId, status: "pending", company_id: companyId },
+        // title stays null: a draft that is never saved has no title. The row is
+        // left in place, never deleted (abandoned-draft handling is an open decision).
+        { id: createDraftId, client_id: clientId, title: null, status: "pending", company_id: companyId },
         { onConflict: "id" }
       );
       if (error) {
@@ -187,6 +190,8 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
     [projects]
   );
   const subtotal = useMemo(() => calculateSubtotal(allItems), [allItems]);
+  // NOTE: tax is applied to the whole items subtotal; the per-item `taxable`
+  // flag is not used (open decision, unchanged in this fix).
   const tax = useMemo(() => calculateTax(subtotal, taxRate), [subtotal, taxRate]);
   const approvedChangeOrderTotal = useMemo(
     () => changeOrders.filter((co) => co.status === "approved").reduce((sum, co) => sum + co.total_amount, 0),
@@ -232,7 +237,9 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
           items: p.items.map((item) => {
             if (item.id !== itemId) return item;
             const updated = { ...item, [field]: value } as LineItem;
-            if (field === "quantity" || field === "unit_price") updated.total = updated.quantity * updated.unit_price;
+            if (field === "quantity" || field === "unit_price") {
+              updated.total = roundToCents(updated.quantity * updated.unit_price);
+            }
             return updated;
           }),
         };
@@ -253,14 +260,19 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
   // Local-state-only until Save — standardized on Create's existing
   // behavior (Edit used to auto-persist immediately, which was harder to
   // undo before committing).
+  // Only items with quantity > 0 take part. The per-unit change is
+  // difference / sum(quantity), so the total moves by exactly the difference.
+  // Unit prices are kept to cents. If clamping at $0 or cent rounding means
+  // the target can't be hit exactly, nothing is applied and the user is told why.
   const distributeToTargetTotal = useCallback(
     (targetTotal: number) => {
-      if (!targetTotal || targetTotal <= 0) {
+      if (!Number.isFinite(targetTotal) || targetTotal <= 0) {
         toast.error("Please enter a valid target total");
         return;
       }
-      const difference = targetTotal - subtotal;
-      if (difference === 0) {
+      const targetCents = Math.round(targetTotal * 100);
+      const subtotalCents = Math.round(subtotal * 100);
+      if (targetCents === subtotalCents) {
         toast("Target total is already equal to current total", { icon: "ℹ️" });
         return;
       }
@@ -269,13 +281,42 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
         toast.error("No items to distribute to");
         return;
       }
-      const distributionPerItem = difference / allLineItems.length;
+      const distributable = allLineItems.filter((i) => i.quantity > 0);
+      const totalQuantity = distributable.reduce((sum, i) => sum + i.quantity, 0);
+      if (distributable.length === 0 || totalQuantity <= 0) {
+        toast.error("No line items have a quantity above 0 to distribute to");
+        return;
+      }
+
+      const perUnitChange = (targetCents - subtotalCents) / 100 / totalQuantity;
+      let clamped = false;
+      const newUnitPriceById = new Map<string, number>();
+      for (const item of distributable) {
+        const raw = item.unit_price + perUnitChange;
+        if (raw < 0) clamped = true;
+        newUnitPriceById.set(item.id, Math.max(0, roundToCents(raw)));
+      }
+
+      // Check the result to the cent before applying anything.
+      const resultCents = allLineItems.reduce((sum, item) => {
+        const unit = newUnitPriceById.has(item.id) ? (newUnitPriceById.get(item.id) as number) : item.unit_price;
+        return sum + Math.round(item.quantity * unit * 100);
+      }, 0);
+      if (resultCents !== targetCents) {
+        const reason = clamped
+          ? "Some unit prices would fall below $0."
+          : "The difference can't be split evenly to the cent across the item quantities.";
+        toast.error(`Could not reach the target total of $${targetTotal.toFixed(2)}. ${reason} Nothing was changed.`);
+        return;
+      }
+
       setProjects((prev) =>
         prev.map((project) => ({
           ...project,
           items: project.items.map((item) => {
-            const newUnitPrice = Math.max(0, item.unit_price + distributionPerItem);
-            return { ...item, unit_price: newUnitPrice, total: item.quantity * newUnitPrice };
+            if (!newUnitPriceById.has(item.id)) return item;
+            const newUnitPrice = newUnitPriceById.get(item.id) as number;
+            return { ...item, unit_price: newUnitPrice, total: roundToCents(item.quantity * newUnitPrice) };
           }),
         }))
       );
@@ -289,12 +330,16 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
       toast.error("Please select a client");
       return null;
     }
-    if (projects.some((p) => p.items.some((i) => !i.name.trim()))) {
-      toast.error("All line items must have a name");
-      return null;
-    }
     if (!companyId) {
       toast.error("Company not found. Please refresh and try again.");
+      return null;
+    }
+    const validationError = validateEstimateInput(
+      { markup, discount, taxRate, depositAmount, projects },
+      approvedChangeOrderTotal
+    );
+    if (validationError) {
+      toast.error(validationError);
       return null;
     }
     setSaving(true);
@@ -315,7 +360,7 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
     } finally {
       setSaving(false);
     }
-  }, [clientId, projects, companyId, title, description, notes, markup, discount, taxRate, depositAmount, mode, formId, loadEstimate]);
+  }, [clientId, projects, companyId, title, description, notes, markup, discount, taxRate, depositAmount, approvedChangeOrderTotal, mode, formId, loadEstimate]);
 
   // --- change orders — delegates fully to the shared lib/queries/changeOrders.ts
   // module (create/update/submit/approve/reject/delete). No more page-local
@@ -450,6 +495,13 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
 
   // --- lifecycle actions ---
   const markAsCompleted = useCallback(async () => {
+    // Only an approved or converted estimate (or one with an invoice) can be completed.
+    // Status values follow lib/types.ts EstimateStatus; "converted" is what convertToInvoice writes.
+    const completableStatuses = ["approved", "converted", "converted_to_invoice"];
+    if (!completableStatuses.includes(status) && !existingInvoiceId) {
+      toast.error("Only approved or converted estimates can be marked as completed.");
+      return;
+    }
     if (!confirm("Mark this estimate as completed? It will be moved to completed list and won't be editable.")) return;
     if (!companyId) {
       toast.error("Company not found");
@@ -466,7 +518,7 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
     }
     toast.success("Estimate marked as completed!");
     router.push("/estimates/completed");
-  }, [companyId, formId, router]);
+  }, [companyId, formId, router, status, existingInvoiceId]);
 
   const convertToInvoice = useCallback(async () => {
     if (!companyId) {
@@ -518,6 +570,7 @@ export function useEstimateForm({ mode, estimateId }: { mode: EstimateFormMode; 
       // convert-to-invoice route), so they're excluded here to avoid double billing.
       const { itemsSubtotal, approvedChangeOrderTotal, revisedTotal } = await computeRevisedEstimateTotal(formId, companyId);
       const contractTotal = revisedTotal - approvedChangeOrderTotal;
+      // NOTE: tax on items subtotal only (not markup/discount); `taxable` flag not applied (open decision).
       const originalTax = calculateTax(itemsSubtotal, taxRate);
 
       const { data: invoice, error: invoiceError } = await supabase
