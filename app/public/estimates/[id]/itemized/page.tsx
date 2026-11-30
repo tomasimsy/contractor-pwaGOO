@@ -1,5 +1,6 @@
 "use client";
 
+import { computeBreakdown } from "@/lib/utils/customerBreakdown";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -32,6 +33,7 @@ export default function PublicItemizedEstimatePage() {
   const [loading, setLoading] = useState(true);
   const [signed, setSigned] = useState(false);
   const [company, setCompany] = useState<CompanySettings>(mergeCompanyDefaults(null));
+  const [approvedCOTotal, setApprovedCOTotal] = useState(0);
 
   useEffect(() => {
     loadItemizedData();
@@ -50,6 +52,11 @@ export default function PublicItemizedEstimatePage() {
       setSigned(!!est?.signature);
       setClient(bundle?.client || null);
       setCompany(mergeCompanyDefaults(bundle?.company));
+      setApprovedCOTotal(
+        (bundle?.change_orders || [])
+          .filter((co: any) => co.status === "approved")
+          .reduce((sum: number, co: any) => sum + (co.total_amount || 0), 0)
+      );
 
       const items = bundle?.items || [];
 
@@ -85,8 +92,21 @@ export default function PublicItemizedEstimatePage() {
     }
   }
 
-  const grandTotal = projects.reduce((sum, p) => sum + p.total, 0);
-  const depositAmount = estimate?.deposit_amount || grandTotal * 0.5;
+  // Same shared breakdown as the public estimate page and the estimate PDF.
+  const itemsSubtotal = projects.reduce((sum, p) => sum + p.total, 0);
+  const b = estimate
+    ? computeBreakdown({
+        itemsSubtotal,
+        markup: estimate.markup,
+        discount: estimate.discount,
+        taxRate: estimate.tax_rate,
+        approvedChangeOrderTotal: approvedCOTotal,
+        storedDeposit: estimate.deposit_amount,
+        depositPercentage: company.default_deposit_percentage,
+      })
+    : null;
+  const grandTotal = b ? b.total : itemsSubtotal;
+  const depositAmount = b ? b.deposit : 0;
   const balanceDue = grandTotal - depositAmount;
 
   if (loading) {
@@ -262,8 +282,32 @@ export default function PublicItemizedEstimatePage() {
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-gray-600">Subtotal</span>
-              <span className="text-gray-800">{formatCurrency(grandTotal)}</span>
+              <span className="text-gray-800">{formatCurrency(b?.itemsSubtotal ?? itemsSubtotal)}</span>
             </div>
+            {b && b.markup !== 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Markup</span>
+                <span className="text-gray-800">+{formatCurrency(b.markup)}</span>
+              </div>
+            )}
+            {b && b.discount !== 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Discount</span>
+                <span className="text-gray-800">-{formatCurrency(b.discount)}</span>
+              </div>
+            )}
+            {b && b.tax !== 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Tax</span>
+                <span className="text-gray-800">+{formatCurrency(b.tax)}</span>
+              </div>
+            )}
+            {b && b.approvedChangeOrderTotal !== 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-600">Approved Change Orders</span>
+                <span className="text-gray-800">+{formatCurrency(b.approvedChangeOrderTotal)}</span>
+              </div>
+            )}
             
             <div className="border-t border-gray-100 my-2"></div>
             
@@ -278,7 +322,7 @@ export default function PublicItemizedEstimatePage() {
         {!signed && depositAmount > 0 && (
           <div className="bg-amber-50 rounded-xl p-4 border border-amber-200">
             <div className="flex justify-between text-sm">
-              <span className="text-amber-800">Deposit Required (50%)</span>
+              <span className="text-amber-800">Deposit Required ({company.default_deposit_percentage}%)</span>
               <span className="font-semibold text-amber-900">{formatCurrency(depositAmount)}</span>
             </div>
             <div className="flex justify-between text-sm mt-1">

@@ -1,3 +1,4 @@
+import { computeBreakdown } from "@/lib/utils/customerBreakdown";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCompanyUser } from "@/lib/api/requireCompanyUser";
 import { formatCurrency, formatDate, renderSignature, pdfDocument, renderCompanyHeaderBlock, renderCompanyFooterBlock, renderCompanySignatureLine } from "@/lib/pdf/pdfLayout";
@@ -63,14 +64,22 @@ export async function GET(
     // ignore markup/discount/tax_rate/approved change orders entirely,
     // drifting from what the estimate/invoice pages actually show.
     const subtotal = estimateItems.reduce((sum, i) => sum + (i.total || 0), 0);
-    const taxAmount = subtotal * ((estimate.tax_rate || 0) / 100);
-    const markupAmount = estimate.markup || 0;
-    const discountAmount = estimate.discount || 0;
     const approvedChangeOrderTotal = (approvedCOs || []).reduce((sum, co) => sum + (co.total_amount || 0), 0);
-    const total = estimate.total || 0;
-    const depositPct = company.default_deposit_percentage / 100;
-    const depositAmount = estimate.deposit_amount || total * depositPct;
-    const balanceAmount = total - depositAmount;
+    const b = computeBreakdown({
+      itemsSubtotal: subtotal,
+      markup: estimate.markup,
+      discount: estimate.discount,
+      taxRate: estimate.tax_rate,
+      approvedChangeOrderTotal,
+      storedDeposit: estimate.deposit_amount,
+      depositPercentage: company.default_deposit_percentage,
+    });
+    const taxAmount = b.tax;
+    const markupAmount = b.markup;
+    const discountAmount = b.discount;
+    const total = b.total;
+    const depositAmount = b.deposit;
+    const balanceAmount = b.balance;
 
     const html = pdfDocument({
       docTitle: `Estimate ${estimate.estimate_number || estimate.id.slice(0, 8)}`,

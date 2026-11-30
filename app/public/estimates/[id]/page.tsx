@@ -1,5 +1,6 @@
 "use client";
 
+import { computeBreakdown, type Breakdown } from "@/lib/utils/customerBreakdown";
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -10,7 +11,6 @@ import toast from "react-hot-toast";
 import ProgressDisplay from "@/components/progress/ProgressDisplay";
 import { EstimateImageUploader, EstimateImageView } from "@/components/ui/EstimateImages";
 import { CompanySettings, mergeCompanyDefaults } from "@/lib/company";
-import { calculateTax, calculateRevisedTotal } from "@/lib/utils/calculations";
 
 type Signature = { type: "draw" | "type"; value: string; date: string };
 type ChangeOrder = {
@@ -71,6 +71,7 @@ const [estimate, setEstimate] = useState<any>(null);
               const [totalPaid, setTotalPaid] = useState(0);
               const [remainingBalance, setRemainingBalance] = useState(0);
               const [depositAmount, setDepositAmount] = useState(0);
+                              const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
 
               //Camera setups
               const [estimateId] = useState(() => crypto.randomUUID());
@@ -148,16 +149,24 @@ const [estimate, setEstimate] = useState<any>(null);
                       // approved change orders only, silently dropping
                       // markup/discount/tax_rate and showing the customer a
                       // lower total than what they actually owe.
-                      const tax = calculateTax(origSum, est.tax_rate || 0);
-                      const revTotal = calculateRevisedTotal(origSum, est.markup || 0, est.discount || 0, tax, approvedSum);
-                      setRevisedTotal(revTotal);
-                      setDepositAmount(est.deposit_amount > 0 ? est.deposit_amount : revTotal * 0.5);
+                      const b = computeBreakdown({
+                      itemsSubtotal: origSum,
+                      markup: est.markup,
+                      discount: est.discount,
+                      taxRate: est.tax_rate,
+                      approvedChangeOrderTotal: approvedSum,
+                      storedDeposit: est.deposit_amount,
+                      depositPercentage: mergeCompanyDefaults(bundle.company).default_deposit_percentage,
+                      });
+                      setBreakdown(b);
+                      setRevisedTotal(b.total);
+                      setDepositAmount(b.deposit);
 
                       const paymentList: InvoicePayment[] = bundle.payments || [];
                       const paidSum = paymentList.reduce((sum, p) => sum + p.amount, 0);
                       setPayments(paymentList);
                       setTotalPaid(paidSum);
-                      setRemainingBalance(revTotal - paidSum);
+                      setRemainingBalance(b.total - paidSum);
 
                       if (!tracked) await trackLocation(est);
                       }
@@ -585,12 +594,28 @@ const [estimate, setEstimate] = useState<any>(null);
                                 <span>Financial Summary</span>
                               </div>
                               <div className="space-y-1 font-mono text-slate-400 text-[11px]">
-                                {!signed && (
+                                {breakdown && (
                                 <div className="flex justify-between">
-                                  <span>{changeOrders.length > 0 ? "Original Estimate Subtotal" : "CurrentEstimate"}</span>
-                                  <span className="text-slate-200 font-bold">
-                                    {formatCurrency(changeOrders.length > 0 ? originalSubtotal : revisedTotal)}
-                                  </span>
+                                  <span>Items Subtotal</span>
+                                  <span className="text-slate-200 font-bold">{formatCurrency(breakdown.itemsSubtotal)}</span>
+                                </div>
+                                )}
+                                {breakdown && breakdown.markup !== 0 && (
+                                <div className="flex justify-between">
+                                  <span>Markup</span>
+                                  <span>+{formatCurrency(breakdown.markup)}</span>
+                                </div>
+                                )}
+                                {breakdown && breakdown.discount !== 0 && (
+                                <div className="flex justify-between">
+                                  <span>Discount</span>
+                                  <span>-{formatCurrency(breakdown.discount)}</span>
+                                </div>
+                                )}
+                                {breakdown && breakdown.tax !== 0 && (
+                                <div className="flex justify-between">
+                                  <span>Tax</span>
+                                  <span>+{formatCurrency(breakdown.tax)}</span>
                                 </div>
                                 )}
                                 {approvedTotal !== 0 && (
@@ -599,15 +624,13 @@ const [estimate, setEstimate] = useState<any>(null);
                                   <span>+{formatCurrency(approvedTotal)}</span>
                                 </div>
                                 )}
-                                {changeOrders.length > 0 && (
                                 <div className="flex justify-between border-t border-slate-700 pt-1 mt-1">
-                                  <span><strong>Revised Total</strong></span>
+                                  <span><strong>Total</strong></span>
                                   <span className="text-slate-200 font-semibold">{formatCurrency(revisedTotal)}</span>
                                 </div>
-                                )}
                                 {signed && (
                                 <div className="flex justify-between">
-                                  <span>Deposit (50% of Revised Total)</span>
+                                  <span>Deposit ({mergeCompanyDefaults(company).default_deposit_percentage}% of Total)</span>
                                   <span className="text-emerald-300">{formatCurrency(depositAmount)}</span>
                                 </div>
                                 )}
