@@ -227,8 +227,6 @@ export function calculateRevisedEstimateTotal(estimateTotal: number, approvedCha
  * during the FinancialService consolidation pass. All three now call
  * this. */
 export function derivePaymentStatus(totalAmount: number, amountPaid: number): PaymentStatus {
-  // A $0 document has nothing left to collect, so it reads as paid, not unpaid.
-  if (totalAmount === 0 && amountPaid === 0) return "paid";
   if (totalAmount > 0 && amountPaid > totalAmount) return "overpaid";
   if (amountPaid >= totalAmount && totalAmount > 0) return "paid";
   if (amountPaid > 0) return "partial";
