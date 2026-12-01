@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Record / edit a project expense – redesigned for speed.
@@ -90,7 +91,7 @@ export function ExpenseDialog({
   );
 
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
-  const [expenseDate, setExpenseDate] = useState(expense?.expenseDate ?? new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = useState(expense?.expenseDate ?? businessDateString());
   const [description, setDescription] = useState(expense?.description ?? "");
   const [notes, setNotes] = useState(expense?.notes ?? "");
 

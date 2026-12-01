@@ -1,3 +1,5 @@
+import { changeOrderLineDescription } from "../changeOrderInvoiceSync";
+import { businessDateString } from "@/lib/businessDate";
 /**
  * Real Supabase-backed InvoiceService — implements the EXISTING
  * InvoiceService interface (lib/services/invoiceService.ts) against the
@@ -177,7 +179,7 @@ export function createSupabaseInvoiceService(
   changeOrderService: ChangeOrderService,
   /** Injected so status derivation is deterministic and testable —
    * never `new Date()` inline. */
-  today: () => string = () => new Date().toISOString().slice(0, 10)
+  today: () => string = () => businessDateString()
 ): InvoiceService {
   /** Sum of ACTIVE payments — the only source of "how much is paid".
    * Never reads `invoices.amount_paid`. */
@@ -558,8 +560,8 @@ export function createSupabaseInvoiceService(
     // surface applies.
     const approved = changeOrders.filter((co) => co.status === "approved");
     const changeOrderLines: Omit<InvoiceLineItem, "id" | "total">[] = approved.map((co) => ({
-      name: `Change Order ${co.changeOrderNumber}`,
-      description: co.title,
+      name: `Change Order ${co.changeOrderNumber}` + (co.title ? ` — ${co.title}` : ""),
+      description: changeOrderLineDescription(co.id),
       quantity: 1,
       unitPrice: co.totalAmount + co.tax,
     }));

@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * One subcontractor: paperwork, profile, and the jobs they're on.
@@ -484,7 +485,7 @@ function SubcontractorDetail() {
                     <tbody className="divide-y divide-border">
                       {sortedDocs.map((d) => {
                         const old = !current.has(d.id);
-                        const expired = !!d.expirationDate && d.expirationDate < new Date().toISOString().slice(0, 10);
+                        const expired = !!d.expirationDate && d.expirationDate < businessDateString();
                         const insurance = INSURANCE_DOCUMENT_TYPES.has(d.docType);
                         if (editDocId === d.id) {
                           return (

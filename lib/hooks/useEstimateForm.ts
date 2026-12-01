@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Orchestration ONLY — this hook sequences service calls (create, then
@@ -107,8 +108,8 @@ export function useEstimateForm(companyId: string, projectId: string, clientId: 
       projectId,
       clientId,
       lineItems: [{ name: "Deposit", description: `Deposit for estimate ${estimate.estimateNumber ?? estimate.id}`, quantity: 1, unitPrice: invoiceAmount }],
-      issueDate: new Date().toISOString().slice(0, 10),
-      dueDate: new Date().toISOString().slice(0, 10),
+      issueDate: businessDateString(),
+      dueDate: businessDateString(),
     });
   }, [estimate, depositAmount, invoiceService, financialEngine, companyId, projectId, clientId]);
 

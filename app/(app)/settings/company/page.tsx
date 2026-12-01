@@ -83,8 +83,9 @@ function Field({
 }) {
   return (
     <div className={className}>
-      <label className="mb-1 block text-xs font-medium text-foreground">{FIELD_LABEL[name] ?? name}</label>
+      <label htmlFor={`company-${name}`} className="mb-1 block text-xs font-medium text-foreground">{FIELD_LABEL[name] ?? name}</label>
       <input
+        id={`company-${name}`}
         type={type}
         value={value}
         onChange={(e) => onChange(name, e.target.value)}

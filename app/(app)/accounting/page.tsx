@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Accounting 2.0 — replaces the placeholder that stood here.
@@ -190,8 +191,8 @@ function AccountingContent() {
   /** Source rows -> register lines. Each row keeps the filters it
    * belongs to, so one pass classifies rather than eight queries. */
   const transactions = useMemo<Tx[]>(() => {
-    const from = dateRange.start.toISOString().slice(0, 10);
-    const to = dateRange.end.toISOString().slice(0, 10);
+    const from = businessDateString(dateRange.start);
+    const to = businessDateString(dateRange.end);
 
     const inRows: Tx[] = payments
       .filter((p) => p.paymentDate >= from && p.paymentDate <= to)

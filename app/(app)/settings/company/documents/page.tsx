@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Company Documents — categorized business file storage
@@ -320,7 +321,7 @@ function CompanyDocumentsContent() {
             </thead>
             <tbody className="divide-y divide-border capitalize">
               {filtered.map((doc) => {
-                const isExpired = doc.expirationDate && doc.expirationDate < new Date().toISOString().slice(0, 10);
+                const isExpired = doc.expirationDate && doc.expirationDate < businessDateString();
                 return (
                   <tr key={doc.id} className="hover:bg-muted/40  ">
                     <td className="px-3 py-2.5  ">

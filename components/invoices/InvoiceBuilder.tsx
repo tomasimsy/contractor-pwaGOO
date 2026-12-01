@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Invoice Create/Edit. Replaces the orphaned components/invoices/
@@ -41,7 +42,7 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
   // Lazy initializers — reading the clock during render is impure and
   // the React Compiler rejects it (a re-render would silently produce a
   // different default date). Computed once, on mount.
-  const [issueDate, setIssueDate] = useState(() => invoice?.issueDate ?? new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = useState(() => invoice?.issueDate ?? businessDateString());
   const [dueDate, setDueDate] = useState(
     () => invoice?.dueDate ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
   );

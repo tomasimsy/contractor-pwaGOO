@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 /**
  * Layer 3 — accounts receivable: aging of what customers owe. Composes
  * InvoiceService.listForCompany + PaymentService.getSummaryForInvoice
@@ -89,7 +90,7 @@ export function createAccountsReceivableService(deps: {
 
     return {
       scope,
-      asOf: asOf.toISOString().slice(0, 10),
+      asOf: businessDateString(asOf),
       lines,
       totals,
       totalReceivable: lines.reduce((sum, l) => sum + l.balance, 0),

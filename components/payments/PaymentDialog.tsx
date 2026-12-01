@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Record / edit a customer payment.
@@ -54,7 +55,7 @@ export function PaymentDialog({
 
   const [amount, setAmount] = useState(payment ? String(payment.amount) : remainingBefore > 0 ? String(remainingBefore) : "");
   const [method, setMethod] = useState(payment?.method || "check");
-  const [paymentDate, setPaymentDate] = useState(() => payment?.paymentDate ?? new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => payment?.paymentDate ?? businessDateString());
   const [referenceNumber, setReferenceNumber] = useState(payment?.referenceNumber ?? "");
   const [notes, setNotes] = useState(payment?.notes ?? "");
   const [allowOverpayment, setAllowOverpayment] = useState(false);

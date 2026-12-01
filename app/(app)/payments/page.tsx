@@ -1,4 +1,5 @@
 "use client";
+import { businessDateOffset, businessDateString } from "@/lib/businessDate";
 
 /**
  * Payments received — every customer payment across every invoice: the
@@ -45,7 +46,7 @@ function periodRange(p: Period): [string | null, string | null] {
   const m = now.getMonth();
   if (p === "this_month") return [isoDay(new Date(Date.UTC(y, m, 1))), null];
   if (p === "last_month") return [isoDay(new Date(Date.UTC(y, m - 1, 1))), isoDay(new Date(Date.UTC(y, m, 0)))];
-  if (p === "last_30") return [isoDay(new Date(Date.now() - 29 * 86400000)), null];
+  if (p === "last_30") return [businessDateOffset(-29), null];
   if (p === "this_year") return [`${y}-01-01`, null];
   return [null, null];
 }

@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Attach a vendor invoice to an expense that ALREADY EXISTS.
@@ -45,7 +46,7 @@ export function AttachBillDialog({
   const { expenseService } = useServices();
   const isAttached = !!expense.dueDate;
 
-  const [dueDate, setDueDate] = useState(expense.dueDate ?? new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(expense.dueDate ?? businessDateString());
   const [billNumber, setBillNumber] = useState(expense.billNumber ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

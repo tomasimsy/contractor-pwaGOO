@@ -108,6 +108,23 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     // shown here as an actual list, not just a count, so an unpaid
     // invoice is visible without leaving the dashboard. Worst-first,
     // biggest dollar amount on top.
+    // Balances (total − paid) per open invoice. The card used to show
+    // invoice.total, so a partly paid invoice read as its full amount.
+    const [unpaidBalances, setUnpaidBalances] = useState<Record<string, number>>({});
+    useEffect(() => {
+      const open = invoices.filter((i) => isOutstandingInvoiceStatus(i.status) && isBilledInvoice(i) && i.total > 0);
+      if (open.length === 0) { setUnpaidBalances({}); return; }
+      let active = true;
+      services.paymentService
+        .getSummariesForInvoices(open.map((i) => ({ id: i.id, total: i.total })))
+        .then((result) => {
+          if (!active) return;
+          setUnpaidBalances(Object.fromEntries(Object.entries(result).map(([id, s]) => [id, s.remainingBalance])));
+        })
+        .catch(() => { /* fall back to invoice totals; never break the page */ });
+      return () => { active = false; };
+    }, [invoices, services]);
+
     const projectsById = useMemo(
       () => Object.fromEntries(projects.map((p) => [p.id, p])),
       [projects]
@@ -414,7 +431,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-sm font-bold text-emerald-50">{formatMoney(invoice.total)}</span>
+                      <span className="text-sm font-bold text-emerald-50">{formatMoney(unpaidBalances[invoice.id] ?? invoice.total)}</span>
                       {invoice.status === "partially_paid" ? (
                         <span className="inline-flex items-center rounded-full bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
                           Partial

@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 /**
  * THE canonical estimate-signing workflow — the single implementation
  * of "what happens when an estimate gets signed / loses its signature."
@@ -193,16 +194,29 @@ export async function signEstimate(
       }. Open the estimate to check whether an invoice exists.`,
     };
   }
+  if (activeInvoices.length === 0 && !(estimate.total > 0)) {
+    // Nothing to bill: createFromEstimate refuses $0 estimates, so say so
+    // plainly instead of reporting a failed invoice.
+    return {
+      ok: true,
+      estimate,
+      message: "Signed and approved. This estimate totals $0, so no invoice was created. Add a price, then create the invoice.",
+    };
+  }
   if (activeInvoices.length === 0) {
     const today = new Date();
     const dueDate = new Date(today);
     dueDate.setDate(dueDate.getDate() + AUTO_INVOICE_DUE_DAYS);
 
     try {
-      await invoiceService.createFromEstimate(estimateId, {
-        issueDate: today.toISOString().slice(0, 10),
-        dueDate: dueDate.toISOString().slice(0, 10),
+      const created = await invoiceService.createFromEstimate(estimateId, {
+        issueDate: businessDateString(today),
+        dueDate: businessDateString(dueDate),
       });
+      // Signing is the customer's acceptance, so the invoice goes out as
+      // Sent right away. Left as a draft, it was invisible to Outstanding,
+      // Overdue and the reminder automations until someone clicked Issue.
+      await invoiceService.changeStatus(created.id, "sent");
     } catch (err) {
       // The signature and approval above ALREADY succeeded and are not
       // rolled back — losing a customer's real signature over an

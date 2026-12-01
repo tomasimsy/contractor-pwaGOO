@@ -711,6 +711,12 @@ function PayrollContent() {
                           aria-label={`Pay ${p.name}`}
                           value={amounts[p.key] ?? p.owed.toFixed(2)}
                           onChange={(e) => setAmounts((prev) => ({ ...prev, [p.key]: e.target.value }))}
+                          onBlur={(e) => {
+                            // Snap to whole cents so the field never shows
+                            // three decimals (e.g. 180.001) after a paste or edit.
+                            const n = parseFloat(e.target.value);
+                            if (Number.isFinite(n)) setAmounts((prev) => ({ ...prev, [p.key]: (Math.round(n * 100) / 100).toFixed(2) }));
+                          }}
                           className={`${INPUT} text-right tabular-nums`}
                         />
                       ) : (

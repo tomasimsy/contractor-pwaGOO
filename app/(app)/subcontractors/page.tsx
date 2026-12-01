@@ -117,6 +117,11 @@ function SubcontractorsContent() {
 
   async function addSub() {
     if (!companyId || !draft.name.trim()) return;
+    // Email is optional, but if it is typed it must look like an address.
+    if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+      setError("Enter a valid email address, or leave the email blank.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {

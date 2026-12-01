@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
@@ -126,7 +127,7 @@ export default async function PublicInvoicePage({
     total,
     amountPaid,
     dueDate: invoice.due_date ?? null,
-    today: new Date().toISOString().slice(0, 10),
+    today: businessDateString(),
   });
 
   const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });

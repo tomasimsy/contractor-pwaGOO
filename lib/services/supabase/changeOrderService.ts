@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 /**
  * Real Supabase-backed ChangeOrderService — implements the EXISTING
  * ChangeOrderService interface (lib/services/changeOrderService.ts)
@@ -353,7 +354,7 @@ export function createSupabaseChangeOrderService(
       referenceId: approved.id,
       referenceType: "change_order",
       createdBy: actorId,
-      transactionDate: new Date().toISOString().slice(0, 10),
+      transactionDate: businessDateString(),
     });
 
     return approved;

@@ -40,6 +40,7 @@ function AgentsContent() {
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
   const [newRate, setNewRate] = useState("");
+  const [rateError, setRateError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -107,7 +108,8 @@ function AgentsContent() {
       {showNew && (
         <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
           <input placeholder="Name *" value={newName} onChange={(e) => setNewName(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
-          <input type="number" min="0" step="any" placeholder="Commission % (optional)" value={newRate} onChange={(e) => setNewRate(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
+          {rateError && <p role="alert" className="sm:col-span-2 text-sm text-danger">{rateError}</p>}
+          <input type="number" min="0" max="100" step="any" placeholder="Commission % (optional)" value={newRate} onChange={(e) => setNewRate(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
           <div className="sm:col-span-2 flex justify-end gap-2">
             <button type="button" onClick={() => setShowNew(false)} className="rounded-lg border border-input px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted">Cancel</button>
             <button
@@ -115,7 +117,10 @@ function AgentsContent() {
               disabled={!newName.trim() || !profile?.companyId}
               onClick={async () => {
                 if (!profile?.companyId) return;
-                await agentCommissionService.createAgent({ companyId: profile.companyId, name: newName.trim(), commissionRate: newRate ? parseFloat(newRate) : null });
+                const rate = parseCommissionRate(newRate);
+                if (!rate.ok) { setRateError("Commission must be between 0 and 100."); return; }
+                setRateError(null);
+                await agentCommissionService.createAgent({ companyId: profile.companyId, name: newName.trim(), commissionRate: rate.value });
                 setNewName(""); setNewRate(""); setShowNew(false);
                 await load();
               }}
@@ -153,13 +158,16 @@ function AgentsContent() {
                 {isEditing ? (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <input value={editName} onChange={(e) => setEditName(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm" />
-                    <input type="number" min="0" step="any" value={editRate} onChange={(e) => setEditRate(e.target.value)} placeholder="Commission %" className="h-9 rounded-lg border border-input bg-background px-2 text-sm" />
+                    <input type="number" min="0" max="100" step="any" value={editRate} onChange={(e) => setEditRate(e.target.value)} placeholder="Commission %" className="h-9 rounded-lg border border-input bg-background px-2 text-sm" />
                     <div className="sm:col-span-2 flex justify-end gap-2">
                       <button type="button" onClick={() => setEditingId(null)} className="rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">Cancel</button>
                       <button
                         type="button"
                         onClick={async () => {
-                          await agentCommissionService.updateAgent(agent.id, { name: editName, commissionRate: editRate ? parseFloat(editRate) : null });
+                          const rate = parseCommissionRate(editRate);
+                          if (!rate.ok) { setRateError("Commission must be between 0 and 100."); return; }
+                          setRateError(null);
+                          await agentCommissionService.updateAgent(agent.id, { name: editName, commissionRate: rate.value });
                           setEditingId(null);
                           await load();
                         }}
@@ -233,6 +241,14 @@ function AgentsContent() {
       )}
     </PageContainer>
   );
+}
+
+/** Commission is a percentage between 0 and 100, or blank for none. */
+function parseCommissionRate(raw: string): { ok: true; value: number | null } | { ok: false } {
+  if (raw.trim() === "") return { ok: true, value: null };
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return { ok: false };
+  return { ok: true, value: n };
 }
 
 export default function AgentsPage() {

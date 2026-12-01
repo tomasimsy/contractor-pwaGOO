@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Expense entry form for /expense-v2. A SEPARATE component from
@@ -337,7 +338,7 @@ export function ExpenseFormV2({
    *                  boxes that both mean "say something about this"
    *                  is how they end up used inconsistently.
    * ------------------------------------------------------------------ */
-  const expenseDate = new Date().toISOString().slice(0, 10);
+  const expenseDate = businessDateString();
   const paidByType: PaidByType = initialPaidByType;
   const paidById = initialPaidById;
   const paidByLabel = initialPaidByLabel;

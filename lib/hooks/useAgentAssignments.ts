@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Orchestration only. Nothing is computed here.
@@ -113,7 +114,7 @@ export function useAgentAssignments(companyId: string, projectId: string, estima
         estimateId: estimateId ?? null,
         expenseType: "agent_commission",
         amount,
-        expenseDate: new Date().toISOString().slice(0, 10),
+        expenseDate: businessDateString(),
         vendor: agentName,
         payeeType: "agent",
         payeeId: agentId,

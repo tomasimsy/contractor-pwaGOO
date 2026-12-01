@@ -374,6 +374,9 @@ const [pricingOpen, setPricingOpen] = useState(true);
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
   const [markup, setMarkup] = useState(estimate?.markup ?? 0);
   const [discount, setDiscount] = useState(estimate?.discount ?? 0);
+  // A save error (e.g. "Discount cannot exceed...") should not stay on screen
+  // after the user has changed the numbers it refers to.
+  useEffect(() => { setError(null); }, [markup, discount, taxRate]);
   const [taxRate, setTaxRate] = useState(estimate?.taxRate ?? 0);
   const [depositAmount, setDepositAmount] = useState(estimate?.depositAmount ?? 0);
   /** Lets "Save changes" persist roof areas too — the per-area
@@ -590,6 +593,10 @@ const [pricingOpen, setPricingOpen] = useState(true);
     if (!profile?.companyId || (!projectId && !manualClientId)) return;
     if (!title.trim()) {
       setError("An estimate needs a title.");
+      return;
+    }
+    if (total < 0) {
+      setError("The estimate total is negative. Lower the discount or raise the markup before saving.");
       return;
     }
     if (!estimate && !projectId && manualClientId && clientProperties.length > 1 && !propertyId) {
@@ -1421,7 +1428,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
                 <div className="flex justify-between"><span>Items</span><span className="font-medium">{formatMoney(itemsSum)}</span></div>
                 <div className="flex justify-between"><span>Labor</span><span className="font-medium">{formatMoney(laborSum)}</span></div>
                 {taxSum > 0 && <div className="flex justify-between"><span>Area tax</span><span className="font-medium">{formatMoney(taxSum)}</span></div>}
-                {field("Markup", markup, setMarkup, "%")}
+                {field("Markup", markup, setMarkup)}
                 {field("Discount", discount, setDiscount)}
                 {field("Tax", taxRate, setTaxRate, "%")}
                 {field("Deposit", depositAmount, setDepositAmount)}

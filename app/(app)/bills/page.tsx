@@ -1,4 +1,5 @@
 "use client";
+import { businessDateString } from "@/lib/businessDate";
 
 /**
  * Vendor bills — invoices the business has RECEIVED from suppliers and
@@ -39,7 +40,7 @@ import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDateString();
 const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
@@ -600,13 +601,23 @@ function BillsContent() {
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               <div className="col-span-2">
                 <span className={LABEL}>Vendor</span>
-                {vendorDir && (
+                {vendorDir ? (
                   <CreateOrSelect
                     adapter={vendorDir}
                     value={form.vendorId}
                     valueLabel={form.vendor || null}
                     onChange={(opt: DirectoryOption | null) => setForm({ ...form, vendorId: opt?.id ?? null, vendor: opt?.label ?? "" })}
                     placeholder="Search or add a vendor"
+                  />
+                ) : (
+                  // Directory not ready yet (no company loaded): keep a plain
+                  // Vendor field rather than leaving the slot empty.
+                  <input
+                    aria-label="Vendor name"
+                    value={form.vendor}
+                    onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+                    placeholder="Vendor name"
+                    className={FIELD}
                   />
                 )}
               </div>

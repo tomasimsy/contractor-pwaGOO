@@ -326,7 +326,13 @@ function InvoicesListContent() {
           <EmptyState
             icon={Receipt}
             title={invoices.length === 0 ? "No invoices yet" : "No invoices match your filters"}
-            description="Create an invoice from an approved estimate."
+            description={
+              invoices.length === 0
+                ? "Create an invoice from an approved estimate."
+                : tab === "open"
+                  ? `Nothing is open right now. ${invoices.length} invoice${invoices.length === 1 ? "" : "s"} in total; choose All to see them.`
+                  : "Try another filter, or choose All to see every invoice."
+            }
           />
         </div>
       ) : (

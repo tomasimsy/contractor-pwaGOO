@@ -1440,7 +1440,13 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 {panelsLoading && invoices.length === 0 ? (
                   <SkeletonLines rows={2} className="py-1" />
                 ) : invoices.length === 0 ? (
-                  <p className="text-xs text-muted-foreground italic py-1">Signing this estimate will automatically generate an invoice.</p>
+                  <p className="text-xs text-muted-foreground italic py-1">
+                    {estimate.status === "approved" || estimate.status === "converted_to_invoice"
+                      ? estimate.total > 0
+                        ? "Signed, but no invoice exists yet. Create one from this estimate."
+                        : "Signed. This estimate totals $0, so there is nothing to invoice yet."
+                      : "Signing this estimate will automatically generate an invoice."}
+                  </p>
                 ) : (
                   <div className="space-y-3">
                     <ul className="divide-y divide-border/60">

@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 /**
  * Supabase-backed BillScheduleService. See the interface for why a
  * schedule is a rule and not a cost.
@@ -156,7 +157,7 @@ export function createSupabaseBillScheduleService(
   }
 
   async function generateDue(companyId: UUID, asOf?: string): Promise<number> {
-    const today = asOf ?? new Date().toISOString().slice(0, 10);
+    const today = asOf ?? businessDateString();
     const schedules = (await listForCompany(companyId)).filter((s) => s.isActive);
     let created = 0;
 

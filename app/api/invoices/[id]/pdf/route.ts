@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -105,7 +106,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       total,
       amountPaid,
       dueDate: invoice.due_date,
-      today: new Date().toISOString().slice(0, 10),
+      today: businessDateString(),
     });
 
     let signature: { type: "draw" | "type"; value: string; date: string } | null = null;

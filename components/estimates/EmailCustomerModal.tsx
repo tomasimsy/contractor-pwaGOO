@@ -100,7 +100,8 @@ export function EmailCustomerModal({
 
   if (!open) return null;
 
-  const canSend = to.trim().length > 0 && subject.trim().length > 0 && message.trim().length > 0 && hasPortalLink && state.status !== "sending";
+  const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
+  const canSend = emailLooksValid && subject.trim().length > 0 && message.trim().length > 0 && hasPortalLink && state.status !== "sending";
 
   async function handleSend() {
     setState({ status: "sending" });

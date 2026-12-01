@@ -1,3 +1,4 @@
+import { businessDateString } from "@/lib/businessDate";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
@@ -170,7 +171,7 @@ export default async function CustomerPortalPage({
   const lineItems = portalItems && portalItems.length > 0 ? portalItems : (payload?.line_items ?? []);
   const changeOrders = payload?.change_orders ?? [];
   const invoices = payload?.invoices ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDateString();
 
   const itemsSubtotal = calculateSubtotal(lineItems.map((i) => ({ total: i.total ?? 0 })));
   const storedSubtotal = estimate.subtotal ?? itemsSubtotal;
