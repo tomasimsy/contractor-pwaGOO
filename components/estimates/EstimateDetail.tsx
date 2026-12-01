@@ -61,7 +61,7 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { laborBreakdownByEmployee, type LaborLine } from "@/lib/services/laborBreakdown";
 import type { Client } from "@/lib/services/clientService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
-import { billedChangeOrderIds, changeOrderLineDescription } from "@/lib/services/changeOrderInvoiceSync";
+import { billedChangeOrderIds, changeOrderIdFromLine, changeOrderLineDescription } from "@/lib/services/changeOrderInvoiceSync";
 import { businessDateString, businessDateOffset } from "@/lib/businessDate";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
@@ -308,6 +308,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         const liveInvoices = projectInvoices.filter((inv) => inv.lifecycleStatus !== "void" && inv.lifecycleStatus !== "cancelled");
         const fullInvoices = await Promise.all(liveInvoices.map((inv) => invoiceService.getById(inv.id).catch(() => null)));
         setBilledChangeOrderIdSet(billedChangeOrderIds(fullInvoices.map((inv) => inv?.lineItems ?? [])));
+        // Invoices from Bill are standalone (no estimateId) but carry this
+        // estimate's change orders. Include them so the Invoice card shows them.
+        const estimateCoIds = new Set(cos.map((c) => c.id));
+        const linesById = new Map<string, { description: string | null }[]>(
+          liveInvoices.map((inv, i) => [inv.id, fullInvoices[i]?.lineItems ?? []] as const)
+        );
+        const billedOnThisEstimate = (inv: Invoice) =>
+          (linesById.get(inv.id) ?? []).some((li) => {
+            const coId = changeOrderIdFromLine(li);
+            return coId !== null && estimateCoIds.has(coId);
+          });
         setScopeLines(scope);
         setActivity(history);
         setCompanySettings(companySettingsResult);
@@ -331,7 +342,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           setAreaLineItems({});
         }
 
-        const estimateInvoices = projectInvoices.filter((inv) => inv.estimateId === e.id);
+        const estimateInvoices = projectInvoices.filter((inv) => inv.estimateId === e.id || billedOnThisEstimate(inv));
         setInvoices(estimateInvoices);
         // Both per-invoice reads in ONE parallel pass rather than two
         // sequential ones. totalPaid still comes from
@@ -449,6 +460,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         return;
       }
       setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
+      // Show the new invoice in the Invoice & Payments card straight away.
+      setInvoices((prev) => [...prev, sent.invoice ?? draft]);
+      setPaidTotalByInvoice((prev) => ({ ...prev, [draft.id]: 0 }));
+      setPaymentsByInvoice((prev) => ({ ...prev, [draft.id]: [] }));
       setNotice(`Invoice ${draft.invoiceNumber} for ${co.changeOrderNumber} is Sent and locked.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The change order could not be billed.");
