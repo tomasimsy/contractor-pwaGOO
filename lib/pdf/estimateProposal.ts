@@ -7,7 +7,7 @@ import {
   getCompanySettingsByCompanyId, mergeCompanyDefaults, mergeProfileOverrides, getCompanyProfileById,
   type CompanySettings,
 } from "@/lib/company";
-import { sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
+import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
 import {
   getEstimateTermsTemplate, overrideForTemplateKey, renderTermsBodyHtml, DEFAULT_ESTIMATE_TERMS_TEMPLATE,
@@ -76,6 +76,7 @@ export interface EstimateProposalData {
   discountAmount: number;
   approvedChangeOrderTotal: number;
   total: number;
+  contractTotal: number;
   depositAmount: number;
   totalMaterialCost: number;
   totalLaborCost: number;
@@ -193,9 +194,11 @@ export async function loadEstimateProposalData(
   };
 
   const subtotal = estimateItems.reduce((sum: number, i: { total?: number }) => sum + (i.total || 0), 0);
-  const taxAmount = subtotal * ((estimate.tax_rate || 0) / 100);
   const markupAmount = estimate.markup || 0;
   const discountAmount = estimate.discount || 0;
+  // Tax is charged on (subtotal + markup - discount), the same base the
+  // stored estimate total uses (calculateDocumentTotal), so the rows add up.
+  const taxAmount = calculateDocumentTotal(subtotal, markupAmount, discountAmount, estimate.tax_rate || 0).tax;
   const approvedChangeOrderTotal = sumApprovedChangeOrderRevenue(
     (changeOrders || []).map((co: { total_amount?: number; tax?: number; status?: string }) => ({
       status: co.status ?? "",
@@ -204,6 +207,9 @@ export async function loadEstimateProposalData(
     }))
   );
   const total = estimate.total || 0;
+  // Contract total = estimate total + approved change orders. Same figure
+  // the detail page's "revised total" and the customer portal show.
+  const contractTotal = total + approvedChangeOrderTotal;
   const depositPct = company.default_deposit_percentage / 100;
   const depositAmount = estimate.deposit_amount || total * depositPct;
 
@@ -232,6 +238,7 @@ export async function loadEstimateProposalData(
     discountAmount,
     approvedChangeOrderTotal,
     total,
+    contractTotal,
     depositAmount,
     totalMaterialCost,
     totalLaborCost,
@@ -248,6 +255,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
     totalMaterialCost, totalLaborCost, totalRoofTax,
   } = data;
+  const contractTotal = data.contractTotal ?? total + approvedChangeOrderTotal;
 
   const docTitle = `Contractor Proposal ${estimate.estimate_number || estimate.id.slice(0, 8)}`;
 
@@ -293,7 +301,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
     <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px 18px; margin-bottom: 28px; display: flex; justify-content: space-between; align-items: center;">
       <div>
         <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Contract Total</div>
-        <div style="font-size: 18px; font-weight: 800; color: #111827; margin-top: 2px;">${formatCurrency(total)}</div>
+        <div style="font-size: 18px; font-weight: 800; color: #111827; margin-top: 2px;">${formatCurrency(contractTotal)}</div>
       </div>
       ${
         estimate.estimate_type === "roofing" && roofingAreas.length > 0
@@ -497,7 +505,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
               <div class="summary-row muted"><span>Deposit Required (${company.default_deposit_percentage}%)</span><span>${formatCurrency(depositAmount)}</span></div>
             `
         }
-        <div class="summary-row balance"><span>Total</span><span>${formatCurrency(total)}</span></div>
+        <div class="summary-row balance"><span>Total</span><span>${formatCurrency(contractTotal)}</span></div>
       </div>
     </div>
 
