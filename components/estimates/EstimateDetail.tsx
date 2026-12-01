@@ -61,6 +61,8 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { laborBreakdownByEmployee, type LaborLine } from "@/lib/services/laborBreakdown";
 import type { Client } from "@/lib/services/clientService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
+import { billedChangeOrderIds, changeOrderLineDescription } from "@/lib/services/changeOrderInvoiceSync";
+import { businessDateString, businessDateOffset } from "@/lib/businessDate";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
 import { isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
@@ -111,6 +113,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [property, setProperty] = useState<Property | null>(null);
   const [client, setClient] = useState<Client | null>(null);
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
+  // Change orders already on some live invoice for this project. Used to
+  // show "Bill" only on approved change orders that are still unbilled.
+  const [billedChangeOrderIdSet, setBilledChangeOrderIdSet] = useState<Set<string>>(new Set());
   const [activity, setActivity] = useState<AuditLogEntry[]>([]);
   const [financials, setFinancials] = useState<EstimateFinancials | null>(null);
   const [laborLines, setLaborLines] = useState<LaborLine[]>([]);
@@ -298,6 +303,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         }
         if (c) setClient(c);
         setChangeOrders(cos);
+        // Line items are not returned by listForProject, so read each live
+        // invoice once to find which change orders are already billed.
+        const liveInvoices = projectInvoices.filter((inv) => inv.lifecycleStatus !== "void" && inv.lifecycleStatus !== "cancelled");
+        const fullInvoices = await Promise.all(liveInvoices.map((inv) => invoiceService.getById(inv.id).catch(() => null)));
+        setBilledChangeOrderIdSet(billedChangeOrderIds(fullInvoices.map((inv) => inv?.lineItems ?? [])));
         setScopeLines(scope);
         setActivity(history);
         setCompanySettings(companySettingsResult);
@@ -404,6 +414,38 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       setNotice(`Invoice ${inv.invoiceNumber} sent and locked.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The invoice could not be sent.");
+    }
+  }
+
+  // Bills one approved change order on its own draft invoice. The line carries
+  // the billed-CO marker, so the revenue is not counted twice. Send the draft
+  // from Invoices when it is ready.
+  async function handleBillChangeOrder(co: ChangeOrder) {
+    if (!estimate) return;
+    const amount = calculateChangeOrderRevenue(co.totalAmount, co.tax);
+    if (!window.confirm(`Create a draft invoice for ${co.changeOrderNumber} (${formatMoney(amount)})?`)) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await invoiceService.createStandalone({
+        companyId: estimate.companyId,
+        projectId: estimate.projectId,
+        clientId: estimate.clientId ?? null,
+        lineItems: [
+          {
+            name: `Change Order ${co.changeOrderNumber}`,
+            description: changeOrderLineDescription(co.id),
+            quantity: 1,
+            unitPrice: co.totalAmount + co.tax,
+          },
+        ],
+        issueDate: businessDateString(),
+        dueDate: businessDateOffset(30),
+      });
+      setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
+      setNotice(`Draft invoice ${created.invoiceNumber} created for ${co.changeOrderNumber}. Open Invoices to send it.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The change order could not be billed.");
     }
   }
 
@@ -1195,10 +1237,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     ) : (
       <ul className="divide-y divide-[#E2E5E0]  rounded-lg border border-[#E2E5E0]  bg-white  px-3">
         {changeOrders.map((co) => (
-          <li key={co.id}>
+          <li key={co.id} className="flex items-center gap-2">
             <Link
               href={`/change-orders/${co.id}`}
-              className="flex items-center justify-between gap-2 py-2.5 hover:text-[#5B6675]  transition-colors"
+              className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 hover:text-[#5B6675]  transition-colors"
             >
               <div>
                 <div className="text-xs font-semibold text-[#1B2430]">
@@ -1212,6 +1254,16 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 <Badge tone={CHANGE_ORDER_STATUS_TONE[co.status]}>{co.status}</Badge>
               </div>
             </Link>
+            {canSendInvoice && co.status === "approved" && !billedChangeOrderIdSet.has(co.id) && (
+              <button
+                type="button"
+                onClick={() => handleBillChangeOrder(co)}
+                title="Create a draft invoice for this approved change order"
+                className="shrink-0 rounded-md border border-[#0E7C7B] px-2.5 py-1 text-xs font-semibold text-[#0B5F5E] hover:bg-[#F1F7F6]"
+              >
+                Bill
+              </button>
+            )}
           </li>
         ))}
       </ul>
