@@ -324,29 +324,38 @@ describe("5. Invoices without approved change orders are never touched", () => {
     expect(await services.invoiceService.listForProject(project.id)).toHaveLength(0);
   });
 
-  test("a LOCKED invoice is reported, never silently rewritten", async () => {
+  test("a SENT invoice takes an approved change order: one invoice per estimate", async () => {
     const { project, estimate, invoice } = await seedSignedEstimate(10_000);
-    // Issuing the invoice locks it — the customer has seen this document.
     await services.invoiceService.changeStatus(invoice.id, "sent");
     expect((await invoiceOf(invoice.id))!.isLocked).toBe(true);
 
     const co = await addChangeOrder(project.id, estimate.id, "CO-1", 2_500);
     const result = await approve(co.id);
-
-    // Approval still succeeds — billing trouble must not lose it.
     expect(result.ok).toBe(true);
-    expect(result.message).toMatch(/supplemental invoice/i);
-    expect((await services.changeOrderService.getById(co.id))!.status).toBe("approved");
 
-    // The issued document is untouched…
     const after = (await invoiceOf(invoice.id))!;
-    expect(after.total).toBe(10_000);
-    expect(after.lineItems).toHaveLength(1);
-
-    // …and because it was never billed, the change order keeps counting
-    // as revenue on its own. The money is not lost.
+    expect(after.total).toBe(12_500);
+    expect(after.lineItems).toHaveLength(2);
+    // Billed on the same invoice, so it is not also counted as unbilled revenue.
     const f = await services.financialEngine.getProjectFinancials(project.id);
-    expect(f.approvedChangeOrderTotal).toBe(2_500);
+    expect(f.approvedChangeOrderTotal).toBe(0);
     expect(f.revisedTotal).toBe(12_500);
+  });
+
+  test("a SENT invoice with a payment still takes the change order; the balance re-derives", async () => {
+    const { project, estimate, invoice } = await seedSignedEstimate(10_000);
+    await services.invoiceService.changeStatus(invoice.id, "sent");
+    await services.paymentService.record({
+      companyId: COMPANY_ID, invoiceId: invoice.id, amount: 4_000, method: "check", paymentDate: "2026-01-10",
+    });
+
+    const co = await addChangeOrder(project.id, estimate.id, "CO-1", 2_500);
+    await approve(co.id);
+
+    expect((await invoiceOf(invoice.id))!.total).toBe(12_500);
+    const summary = await services.paymentService.getSummaryForInvoice(invoice.id);
+    expect(summary.totalPaid).toBe(4_000);
+    expect(summary.remainingBalance).toBe(8_500);
+    expect(summary.status).toBe("partial");
   });
 });

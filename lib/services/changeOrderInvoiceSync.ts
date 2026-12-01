@@ -196,25 +196,21 @@ export async function syncInvoiceWithApprovedChangeOrders(
     };
   }
 
-  // 4. A locked invoice is a document the customer has already been
-  //    issued. InvoiceService refuses the edit and that is the correct
-  //    accounting rule — surfaced, not circumvented.
-  if (invoice.isLocked) {
+  // 4. Through InvoiceService. A draft is edited directly. A sent invoice
+  //    takes the change order only while it has no payments; once paid it is
+  //    fixed and the change order is billed on a new invoice (Bill button).
+  //    Payments are separate records, so the balance re-derives from the new total.
+  const result = await invoiceService.appendChangeOrderLines(invoice.id, nextLines);
+  if (!result.valid && result.issues?.[0]?.code === "locked") {
     return {
       ok: true,
       invoice,
       skipped: "locked",
       message:
-        `Invoice ${invoice.invoiceNumber} is already issued and cannot be rewritten. ` +
-        `Issue a supplemental invoice for the approved change order instead.`,
+        `Invoice ${invoice.invoiceNumber} already has payments, so it cannot take this change order. ` +
+        `Bill the change order on a new invoice instead.`,
     };
   }
-
-  // 5. Through InvoiceService, which recomputes subtotal/total itself.
-  //    Payments are untouched: they are separate records keyed by
-  //    invoice id, and the invoice's derived status re-derives from
-  //    them against the new total on the next read.
-  const result = await invoiceService.updateLineItems(invoice.id, nextLines);
   if (!result.valid || !result.invoice) {
     return { ok: false, invoice, message: result.issues?.[0]?.message ?? "Could not update the invoice." };
   }

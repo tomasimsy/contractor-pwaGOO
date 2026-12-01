@@ -1123,6 +1123,18 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     store.invoices.set(invoiceId, updated);
     return { valid: true, issues: [], invoice: updated };
   }
+  async function appendChangeOrderLines(invoiceId: UUID, lineItems: Omit<InvoiceLineItem, "id" | "total">[]): Promise<ValidationResult & { invoice?: Invoice }> {
+    const invoice = store.invoices.get(invoiceId);
+    if (!invoice) throw new Error("Invoice not found");
+    if (invoice.isLocked) {
+      const newLineItems = lineItems.map((li) => ({ id: id(), ...li, total: calculateLineItemTotal(li) }));
+      const subtotal = calculateSubtotal(newLineItems);
+      const updated = { ...invoice, lineItems: newLineItems, subtotal, total: calculateInvoiceTotal(subtotal, invoice.tax), updatedAt: now() };
+      store.invoices.set(invoiceId, updated);
+      return { valid: true, issues: [], invoice: updated };
+    }
+    return updateLineItems(invoiceId, lineItems);
+  }
   async function lock(invoiceId: UUID) {
     const invoice = store.invoices.get(invoiceId);
     if (!invoice) throw new Error("Invoice not found");
@@ -1181,7 +1193,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     store.invoices.set(invoiceId, { ...invoice, deletedAt: null, deleteReason: null });
   }
 
-  return { getById, listForProject, listForCompany, createFromEstimate, createStandalone, updateLineItems, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
+  return { getById, listForProject, listForCompany, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {

@@ -640,7 +640,31 @@ export function createSupabaseInvoiceService(
         issues: [{ field: "invoice", code: "locked", message: "This invoice is no longer a draft and its financial values are locked." }],
       };
     }
+    return replaceLineItems(invoiceId, current, lineItems);
+  }
 
+  /** Change orders join the estimate's one invoice, even after it was sent. */
+  async function appendChangeOrderLines(
+    invoiceId: UUID,
+    lineItems: Omit<InvoiceLineItem, "id" | "total">[]
+  ): Promise<ValidationResult & { invoice?: Invoice }> {
+    const { data: row, error } = await supabase.from("invoices").select("*").eq("id", invoiceId).single();
+    if (error) throw new Error(`Failed to load invoice: ${error.message}`);
+    const current = row as InvoiceRow;
+    const status = readLifecycleStatus(current);
+    if (status === "void" || status === "cancelled") {
+      return { valid: false, issues: [{ field: "invoice", code: "closed", message: "This invoice is void or cancelled." }] };
+    }
+    // Draft or sent: the same write. Payments stay as they are; the balance
+    // re-derives from the new total.
+    return replaceLineItems(invoiceId, current, lineItems);
+  }
+
+  async function replaceLineItems(
+    invoiceId: UUID,
+    current: InvoiceRow,
+    lineItems: Omit<InvoiceLineItem, "id" | "total">[]
+  ): Promise<ValidationResult & { invoice?: Invoice }> {
     for (const li of lineItems) {
       const check = validationService.validateLineItem({ name: li.name, quantity: li.quantity, unitPrice: li.unitPrice });
       if (!check.valid) return check;
@@ -791,6 +815,7 @@ export function createSupabaseInvoiceService(
     listForCompany,
     createFromEstimate,
     createStandalone,
+    appendChangeOrderLines,
     updateLineItems,
     lock,
     recordSignature,

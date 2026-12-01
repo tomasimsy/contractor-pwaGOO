@@ -155,6 +155,11 @@ export interface InvoiceService {
    * discipline as EstimateService.recalculateTotal. */
   updateLineItems(invoiceId: UUID, lineItems: Omit<InvoiceLineItem, "id" | "total">[]): Promise<ValidationResult & { invoice?: Invoice }>;
 
+  /** Change-order sync only. Same as updateLineItems for a draft. For a sent
+   * (locked) invoice it is allowed only while no payment has been recorded;
+   * once paid, the invoice is fixed and the change order goes on a new invoice. */
+  appendChangeOrderLines(invoiceId: UUID, lineItems: Omit<InvoiceLineItem, "id" | "total">[]): Promise<ValidationResult & { invoice?: Invoice }>;
+
   lock(invoiceId: UUID): Promise<Invoice>;
 
   recordSignature(invoiceId: UUID, signature: { type: "draw" | "type"; value: string; date: string }): Promise<Invoice>;

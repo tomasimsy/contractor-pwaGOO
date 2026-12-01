@@ -61,8 +61,6 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { laborBreakdownByEmployee, type LaborLine } from "@/lib/services/laborBreakdown";
 import type { Client } from "@/lib/services/clientService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
-import { billedChangeOrderIds, changeOrderIdFromLine, changeOrderLineDescription } from "@/lib/services/changeOrderInvoiceSync";
-import { businessDateString, businessDateOffset } from "@/lib/businessDate";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
 import { isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
@@ -113,9 +111,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [property, setProperty] = useState<Property | null>(null);
   const [client, setClient] = useState<Client | null>(null);
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
-  // Change orders already on some live invoice for this project. Used to
-  // show "Bill" only on approved change orders that are still unbilled.
-  const [billedChangeOrderIdSet, setBilledChangeOrderIdSet] = useState<Set<string>>(new Set());
   const [activity, setActivity] = useState<AuditLogEntry[]>([]);
   const [financials, setFinancials] = useState<EstimateFinancials | null>(null);
   const [laborLines, setLaborLines] = useState<LaborLine[]>([]);
@@ -303,46 +298,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         }
         if (c) setClient(c);
         setChangeOrders(cos);
-        // Line items are not returned by listForProject, so read each live
-        // invoice once to find which change orders are already billed.
-        const liveInvoices = projectInvoices.filter((inv) => inv.lifecycleStatus !== "void" && inv.lifecycleStatus !== "cancelled");
-        const fullInvoices = await Promise.all(liveInvoices.map((inv) => invoiceService.getById(inv.id).catch(() => null)));
-        setBilledChangeOrderIdSet(billedChangeOrderIds(fullInvoices.map((inv) => inv?.lineItems ?? [])));
-        // Invoices from Bill are standalone (no estimateId) but carry this
-        // estimate's change orders. Include them so the Invoice card shows them.
-        const estimateCoIds = new Set(cos.map((c) => c.id));
-        const linesById = new Map<string, { description: string | null }[]>(
-          liveInvoices.map((inv, i) => [inv.id, fullInvoices[i]?.lineItems ?? []] as const)
-        );
-        const billedOnThisEstimate = (inv: Invoice) =>
-          (linesById.get(inv.id) ?? []).some((li) => {
-            const coId = changeOrderIdFromLine(li);
-            return coId !== null && estimateCoIds.has(coId);
-          });
-        setScopeLines(scope);
-        setActivity(history);
-        setCompanySettings(companySettingsResult);
-        // Drives the Delete button's disabled state below — mirrors
-        // EstimateService.softDelete's own assertNoFinancialActivity
-        // check (invoice/change order/expenses), so the button is
-        // disabled BEFORE the click instead of only failing after.
-        setHasExpenses(estimateExpenses.length > 0);
-
-        if (e.estimateType === "roofing") {
-          const areas = await roofingAreaService.listForEstimate(e.id, true);
-          setRoofingAreas(areas);
-          // Was an await INSIDE a for-loop: one round-trip per roof
-          // area, in series. Same queries, issued together.
-          const perArea = await Promise.all(
-            areas.map(async (area) => [area.id, await estimateAreaLineItemService.listForArea(area.id)] as const)
-          );
-          setAreaLineItems(Object.fromEntries(perArea));
-        } else {
-          setRoofingAreas([]);
-          setAreaLineItems({});
-        }
-
-        const estimateInvoices = projectInvoices.filter((inv) => inv.estimateId === e.id || billedOnThisEstimate(inv));
+        const estimateInvoices = projectInvoices.filter((inv) => inv.estimateId === e.id);
         setInvoices(estimateInvoices);
         // Both per-invoice reads in ONE parallel pass rather than two
         // sequential ones. totalPaid still comes from
@@ -425,48 +381,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       setNotice(`Invoice ${inv.invoiceNumber} sent and locked.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The invoice could not be sent.");
-    }
-  }
-
-  // Bills one approved change order on its own draft invoice. The line carries
-  // the billed-CO marker, so the revenue is not counted twice. Send the draft
-  // from Invoices when it is ready.
-  async function handleBillChangeOrder(co: ChangeOrder) {
-    if (!estimate) return;
-    const amount = calculateChangeOrderRevenue(co.totalAmount, co.tax);
-    if (!window.confirm(`Bill ${co.changeOrderNumber} (${formatMoney(amount)}) on a new invoice and mark it Sent? It will be locked. Share it with the customer yourself.`)) return;
-    setError(null);
-    setNotice(null);
-    try {
-      const draft = await invoiceService.createStandalone({
-        companyId: estimate.companyId,
-        projectId: estimate.projectId,
-        clientId: estimate.clientId ?? null,
-        lineItems: [
-          {
-            name: `Change Order ${co.changeOrderNumber}`,
-            description: changeOrderLineDescription(co.id),
-            quantity: 1,
-            unitPrice: co.totalAmount + co.tax,
-          },
-        ],
-        issueDate: businessDateString(),
-        dueDate: businessDateOffset(30),
-      });
-      const sent = await invoiceService.changeStatus(draft.id, "sent");
-      if (!sent.valid) {
-        setError(sent.issues?.[0]?.message ?? `${co.changeOrderNumber} was saved as a draft but could not be marked Sent. Open Invoices to send it.`);
-        setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
-        return;
-      }
-      setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
-      // Show the new invoice in the Invoice & Payments card straight away.
-      setInvoices((prev) => [...prev, sent.invoice ?? draft]);
-      setPaidTotalByInvoice((prev) => ({ ...prev, [draft.id]: 0 }));
-      setPaymentsByInvoice((prev) => ({ ...prev, [draft.id]: [] }));
-      setNotice(`Invoice ${draft.invoiceNumber} for ${co.changeOrderNumber} is Sent and locked.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The change order could not be billed.");
     }
   }
 
@@ -1275,16 +1189,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 <Badge tone={CHANGE_ORDER_STATUS_TONE[co.status]}>{co.status}</Badge>
               </div>
             </Link>
-            {canSendInvoice && co.status === "approved" && !billedChangeOrderIdSet.has(co.id) && (
-              <button
-                type="button"
-                onClick={() => handleBillChangeOrder(co)}
-                title="Bill this approved change order on a new invoice and mark it Sent"
-                className="shrink-0 rounded-md border border-[#0E7C7B] px-2.5 py-1 text-xs font-semibold text-[#0B5F5E] hover:bg-[#F1F7F6]"
-              >
-                Bill
-              </button>
-            )}
           </li>
         ))}
       </ul>
