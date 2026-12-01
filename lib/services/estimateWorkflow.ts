@@ -209,14 +209,10 @@ export async function signEstimate(
     dueDate.setDate(dueDate.getDate() + AUTO_INVOICE_DUE_DAYS);
 
     try {
-      const created = await invoiceService.createFromEstimate(estimateId, {
+      await invoiceService.createFromEstimate(estimateId, {
         issueDate: businessDateString(today),
         dueDate: businessDateString(dueDate),
       });
-      // Signing is the customer's acceptance, so the invoice goes out as
-      // Sent right away. Left as a draft, it was invisible to Outstanding,
-      // Overdue and the reminder automations until someone clicked Issue.
-      await invoiceService.changeStatus(created.id, "sent");
     } catch (err) {
       // The signature and approval above ALREADY succeeded and are not
       // rolled back — losing a customer's real signature over an

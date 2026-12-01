@@ -385,6 +385,28 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     setShowDeleteConfirm(true);
   }
 
+  // Sending a signed estimate's draft invoice: marks it Sent, which locks it.
+  // Change orders approved after this need their own invoice.
+  const canSendInvoice = usePermission("invoice", "update");
+  const draftInvoice = invoices.find((i) => i.lifecycleStatus === "draft") ?? null;
+  async function handleSendDraftInvoice(inv: Invoice) {
+    if (!window.confirm(`Send invoice ${inv.invoiceNumber} for ${formatMoney(inv.total)}? It will be locked. Change orders approved after this need a new invoice.`)) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await invoiceService.changeStatus(inv.id, "sent");
+      if (!result.valid || !result.invoice) {
+        setError(result.issues?.[0]?.message ?? "The invoice could not be sent.");
+        return;
+      }
+      const sent = result.invoice;
+      setInvoices((prev) => prev.map((i) => (i.id === inv.id ? sent : i)));
+      setNotice(`Invoice ${inv.invoiceNumber} sent and locked.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The invoice could not be sent.");
+    }
+  }
+
   async function handleDelete() {
     if (!estimate) return;
     if (!deleteReason.trim()) {
@@ -1437,6 +1459,16 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   <Receipt className="size-4 text-[#0B5F5E]" /> Invoice & Payments
                 </h2>
+                {canSendInvoice && draftInvoice && (
+                  <button
+                    type="button"
+                    onClick={() => handleSendDraftInvoice(draftInvoice)}
+                    title="Mark this invoice Sent and lock it"
+                    className="mb-3 inline-flex items-center gap-1.5 rounded-md bg-[#0E7C7B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5F5E]"
+                  >
+                    Send invoice {draftInvoice.invoiceNumber}
+                  </button>
+                )}
                 {panelsLoading && invoices.length === 0 ? (
                   <SkeletonLines rows={2} className="py-1" />
                 ) : invoices.length === 0 ? (

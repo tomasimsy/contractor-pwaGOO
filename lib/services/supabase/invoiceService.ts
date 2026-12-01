@@ -560,7 +560,7 @@ export function createSupabaseInvoiceService(
     // surface applies.
     const approved = changeOrders.filter((co) => co.status === "approved");
     const changeOrderLines: Omit<InvoiceLineItem, "id" | "total">[] = approved.map((co) => ({
-      name: `Change Order ${co.changeOrderNumber}` + (co.title ? ` — ${co.title}` : ""),
+      name: `Change Order ${co.changeOrderNumber}`,
       description: changeOrderLineDescription(co.id),
       quantity: 1,
       unitPrice: co.totalAmount + co.tax,
