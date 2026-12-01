@@ -374,10 +374,10 @@ const [pricingOpen, setPricingOpen] = useState(true);
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
   const [markup, setMarkup] = useState(estimate?.markup ?? 0);
   const [discount, setDiscount] = useState(estimate?.discount ?? 0);
+  const [taxRate, setTaxRate] = useState(estimate?.taxRate ?? 0);
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
   useEffect(() => { setError(null); }, [markup, discount, taxRate]);
-  const [taxRate, setTaxRate] = useState(estimate?.taxRate ?? 0);
   const [depositAmount, setDepositAmount] = useState(estimate?.depositAmount ?? 0);
   /** Lets "Save changes" persist roof areas too — the per-area
    * "Save Area" button is gone, so this form is now the ONLY way area
