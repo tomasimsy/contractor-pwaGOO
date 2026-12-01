@@ -423,11 +423,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   async function handleBillChangeOrder(co: ChangeOrder) {
     if (!estimate) return;
     const amount = calculateChangeOrderRevenue(co.totalAmount, co.tax);
-    if (!window.confirm(`Create a draft invoice for ${co.changeOrderNumber} (${formatMoney(amount)})?`)) return;
+    if (!window.confirm(`Bill ${co.changeOrderNumber} (${formatMoney(amount)}) on a new invoice and mark it Sent? It will be locked. Share it with the customer yourself.`)) return;
     setError(null);
     setNotice(null);
     try {
-      const created = await invoiceService.createStandalone({
+      const draft = await invoiceService.createStandalone({
         companyId: estimate.companyId,
         projectId: estimate.projectId,
         clientId: estimate.clientId ?? null,
@@ -442,8 +442,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         issueDate: businessDateString(),
         dueDate: businessDateOffset(30),
       });
+      const sent = await invoiceService.changeStatus(draft.id, "sent");
+      if (!sent.valid) {
+        setError(sent.issues?.[0]?.message ?? `${co.changeOrderNumber} was saved as a draft but could not be marked Sent. Open Invoices to send it.`);
+        setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
+        return;
+      }
       setBilledChangeOrderIdSet((prev) => new Set(prev).add(co.id));
-      setNotice(`Draft invoice ${created.invoiceNumber} created for ${co.changeOrderNumber}. Open Invoices to send it.`);
+      setNotice(`Invoice ${draft.invoiceNumber} for ${co.changeOrderNumber} is Sent and locked.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The change order could not be billed.");
     }
@@ -1258,7 +1264,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               <button
                 type="button"
                 onClick={() => handleBillChangeOrder(co)}
-                title="Create a draft invoice for this approved change order"
+                title="Bill this approved change order on a new invoice and mark it Sent"
                 className="shrink-0 rounded-md border border-[#0E7C7B] px-2.5 py-1 text-xs font-semibold text-[#0B5F5E] hover:bg-[#F1F7F6]"
               >
                 Bill
