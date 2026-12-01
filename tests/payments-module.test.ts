@@ -21,7 +21,8 @@ beforeEach(() => {
   services = createInMemoryServices(store);
 });
 
-async function seedInvoice(unitPrice = 1000) {
+// Due date defaults to the past (so "overdue" tests work); partial-payment tests pass a future one.
+async function seedInvoice(unitPrice = 1000, dueDate = "2026-04-30") {
   const project = await services.projectService.create({ companyId: COMPANY_ID, clientId: "client-1", name: "Payments Test" });
   const invoice = await services.invoiceService.createStandalone({
     companyId: COMPANY_ID,
@@ -29,7 +30,7 @@ async function seedInvoice(unitPrice = 1000) {
     clientId: "client-1",
     lineItems: [{ name: "Work", description: null, quantity: 1, unitPrice }],
     issueDate: "2026-04-01",
-    dueDate: "2026-04-30",
+    dueDate: dueDate,
   });
   await services.invoiceService.changeStatus(invoice.id, "sent");
   return { project, invoice };
@@ -42,7 +43,7 @@ const pay = (invoiceId: string, amount: number, extra: Record<string, unknown> =
 
 describe("Recording payments", () => {
   test("a partial payment moves the invoice to partially_paid and leaves the right balance", async () => {
-    const { invoice } = await seedInvoice(1000);
+    const { invoice } = await seedInvoice(1000, "2099-12-31");
 
     const result = await pay(invoice.id, 400);
     expect(result.valid).toBe(true);
@@ -107,7 +108,7 @@ describe("Recording payments", () => {
 
 describe("Editing and deleting payments", () => {
   test("editing an amount rebuilds the balance and status", async () => {
-    const { invoice } = await seedInvoice(1000);
+    const { invoice } = await seedInvoice(1000, "2099-12-31");
     await pay(invoice.id, 1000);
     expect((await services.invoiceService.getById(invoice.id))!.status).toBe("paid");
 
@@ -121,7 +122,7 @@ describe("Editing and deleting payments", () => {
   });
 
   test("deleting a payment restores the balance and walks the status back", async () => {
-    const { invoice } = await seedInvoice(1000);
+    const { invoice } = await seedInvoice(1000, "2099-12-31");
     await pay(invoice.id, 400);
     await pay(invoice.id, 600);
     expect((await services.invoiceService.getById(invoice.id))!.status).toBe("paid");
@@ -187,7 +188,7 @@ describe("Editing and deleting payments", () => {
   });
 
   test("restoring a deleted payment brings its amount back", async () => {
-    const { invoice } = await seedInvoice(1000);
+    const { invoice } = await seedInvoice(1000, "2099-12-31");
     await pay(invoice.id, 400);
     const [p] = await services.paymentService.listForInvoice(invoice.id);
 

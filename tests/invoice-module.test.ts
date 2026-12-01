@@ -194,7 +194,7 @@ describe("Invoice status is derived, never stored", () => {
     const invoice = await services.invoiceService.createStandalone({
       companyId: COMPANY_ID, projectId: project.id, clientId: null,
       lineItems: [{ name: "Job", description: null, quantity: 1, unitPrice: 1000 }],
-      issueDate: "2026-03-01", dueDate: "2026-03-31",
+      issueDate: "2026-03-01", dueDate: "2099-12-31",
     });
     await services.invoiceService.changeStatus(invoice.id, "sent");
 
