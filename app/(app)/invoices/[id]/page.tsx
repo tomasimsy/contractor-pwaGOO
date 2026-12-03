@@ -239,9 +239,8 @@ function InvoiceDetailContent() {
 
   async function handleDownloadPdf() {
     if (!invoice) return;
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    window.open(`/api/invoices/${invoice.id}/pdf${token ? `?token=${token}` : ""}`, "_blank");
+    // Same-origin request: the staff session cookie authenticates it. No token in the URL.
+    window.open(`/api/invoices/${invoice.id}/pdf`, "_blank");
   }
 
   if (loading) return <PageContainer><div className="py-12 text-center text-sm text-muted-foreground">Loading…</div></PageContainer>;

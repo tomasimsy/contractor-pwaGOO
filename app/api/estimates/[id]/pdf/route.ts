@@ -18,32 +18,16 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const token = request.nextUrl.searchParams.get("token");
     const customerToken = request.nextUrl.searchParams.get("customerToken");
 
-    // Three auth modes:
+    // Two auth modes. The login token is never accepted in the URL.
     //  - customerToken -> anon client, scoped to exactly one estimate by
     //    the query filter inside loadEstimateProposalData (public,
     //    no-login customer download).
-    //  - token -> anon client + Bearer header (legacy staff link shape;
-    //    kept working for any old link still in circulation).
-    //  - neither -> cookie-based server client (the actual staff "Save
-    //    as PDF" button). See app/api/reports/cpa-package/route.ts for
-    //    the same pattern.
-    const supabase = customerToken || token
-      ? createClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-          token
-            ? {
-                global: {
-                  headers: {
-                    Authorization: `Bearer ${token}`,
-                  },
-                },
-              }
-            : undefined
-        )
+    //  - neither -> cookie-based server client (the staff "Save as PDF"
+    //    button, same-origin, so the session cookie is sent).
+    const supabase = customerToken
+      ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
       : await createServerSupabaseClient();
 
     const data = await loadEstimateProposalData(supabase, id, { customerToken, origin: request.nextUrl.origin });

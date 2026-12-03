@@ -2,6 +2,7 @@
 
 import type { Resource, PermissionAction } from "@/lib/services";
 import { usePermission } from "@/lib/hooks/usePermission";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { AccessDeniedState } from "./AccessDeniedState";
 
 /**
@@ -25,6 +26,10 @@ export function RequirePermission({
   children: React.ReactNode;
 }) {
   const allowed = usePermission(resource, action);
+  const { loading } = useAuth();
+  // While the profile is still loading, the role is unknown. Show nothing rather than
+  // a denial that would vanish a moment later.
+  if (!allowed && loading) return null;
   if (!allowed) return <AccessDeniedState resource={resource.replace("_", " ")} />;
   return <>{children}</>;
 }

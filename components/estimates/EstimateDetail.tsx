@@ -535,14 +535,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   // authenticates the same as the cookie does, just cross-domain-safe.
   async function handleDownloadPdf() {
     if (!estimate) return;
-    const win = window.open("", "_blank");
-    const { data } = await supabase.auth.getSession();
-    const accessToken = data.session?.access_token;
-    const url = accessToken
-      ? `${portalOrigin}/api/estimates/${estimate.id}/pdf?token=${encodeURIComponent(accessToken)}`
-      : `/api/estimates/${estimate.id}/pdf`;
-    if (win) win.location.href = url;
-    else window.open(url, "_blank");
+    // Same-origin request: the staff session cookie authenticates it. No login token in the URL.
+    window.open(`/api/estimates/${estimate.id}/pdf`, "_blank");
   }
 
   if (loading) return <PageContainer><div className="py-16 text-center text-sm font-medium text-muted-foreground animate-pulse">Loading estimate details...</div></PageContainer>;

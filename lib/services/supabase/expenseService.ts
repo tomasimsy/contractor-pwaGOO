@@ -333,6 +333,16 @@ export function createSupabaseExpenseService(
   async function create(input: ExpenseCreateInput): Promise<Expense> {
     if (input.amount <= 0) throw new Error("An expense amount must be greater than zero.");
 
+    // Never attach an expense to a deleted project or estimate.
+    if (input.projectId) {
+      const { data: project } = await supabase.from("projects").select("deleted_at").eq("id", input.projectId).maybeSingle();
+      if (!project || project.deleted_at) throw new Error("That project no longer exists.");
+    }
+    if (input.estimateId) {
+      const { data: estimate } = await supabase.from("estimates").select("deleted_at").eq("id", input.estimateId).maybeSingle();
+      if (!estimate || estimate.deleted_at) throw new Error("That estimate no longer exists.");
+    }
+
     const actorId = await currentUserId();
     const payload = {
       ...toWritePayload({ ...input, paidByType: input.paidByType ?? "company" }),

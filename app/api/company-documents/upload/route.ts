@@ -3,6 +3,7 @@ import { createSupabaseCompanyDocumentService } from "@/lib/services/supabase/co
 import { createValidationService } from "@/lib/services/validationService";
 import { COMPANY_DOCUMENT_CATEGORIES, type CompanyDocumentCategory } from "@/lib/services/companyDocumentService";
 import { NextRequest, NextResponse } from "next/server";
+import { checkUpload, DOCUMENT_EXTENSIONS, PHOTO_EXTENSIONS } from "@/lib/uploads/validateUpload";
 
 /**
  * Uploads a company document (or the company logo — see the `kind`
@@ -20,6 +21,9 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const kind = (formData.get("kind") as string | null) ?? "document";
+    // Logos are images only (the logo control accepts image/*); documents also allow PDF and Office files.
+    const check = checkUpload(file, kind === "logo" ? PHOTO_EXTENSIONS : DOCUMENT_EXTENSIONS);
+    if (check.error) return NextResponse.json({ error: check.error }, { status: 400 });
     const category = formData.get("category") as string | null;
     const name = (formData.get("name") as string | null) ?? file?.name ?? "Untitled";
     const expirationDate = (formData.get("expirationDate") as string | null) || null;
@@ -51,7 +55,7 @@ export async function POST(request: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from("company-documents")
-      .upload(storagePath, buffer, { contentType: file.type, upsert: false });
+      .upload(storagePath, buffer, { contentType: check.contentType, upsert: false });
     if (uploadError) {
       return NextResponse.json({ error: `Failed to upload file: ${uploadError.message}` }, { status: 500 });
     }

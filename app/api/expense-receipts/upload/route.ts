@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { checkUpload, RECEIPT_EXTENSIONS } from "@/lib/uploads/validateUpload";
 
 /**
  * Uploads a receipt photo to the `expense-receipts` storage bucket —
@@ -24,6 +25,8 @@ export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
+    const check = checkUpload(file, RECEIPT_EXTENSIONS);
+    if (check.error) return NextResponse.json({ error: check.error }, { status: 400 });
     const expenseId = formData.get("expenseId") as string | null;
 
     if (!file || !expenseId) {
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest) {
 
     const { error: uploadError } = await supabase.storage
       .from("expense-receipts")
-      .upload(storagePath, buffer, { contentType: file.type, upsert: false });
+      .upload(storagePath, buffer, { contentType: check.contentType, upsert: false });
     if (uploadError) {
       return NextResponse.json({ error: `Failed to upload receipt: ${uploadError.message}` }, { status: 500 });
     }

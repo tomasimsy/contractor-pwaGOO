@@ -69,7 +69,7 @@ export default async function CustomerPortalPage({
 }) {
   const { id } = await params;
   const { token: queryToken } = await searchParams;
-  const token = queryToken || id;
+  const token = queryToken ?? "";
   const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   const { data } = token ? await supabase.rpc("get_customer_portal", { p_token: token }) : { data: null };

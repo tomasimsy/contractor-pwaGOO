@@ -1,6 +1,7 @@
 import { businessDateString } from "@/lib/businessDate";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   formatCurrency,
   formatDate,
@@ -27,10 +28,10 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
  * the app itself would disagree with.
  *
  * Two auth modes:
- *  - `?token=<supabase access token>` — the staff "Save as PDF" button,
- *    forwarded as a Bearer header so RLS resolves (the app stores its
- *    session in localStorage, not cookies, so no cookie-based server
- *    client can see it). Same mechanism as the estimate PDF route.
+ *  - no query token — the staff "Save as PDF" button. The signed-in
+ *    session travels in cookies (the browser client is @supabase/ssr),
+ *    so the cookie-based server client resolves RLS for that user. The
+ *    login token is never placed in the URL.
  *  - `?customerToken=<invoices.customer_token>` — the public, no-login
  *    customer download. Scoped to exactly one invoice by an opaque
  *    per-invoice token; it can never enumerate other rows because the
@@ -39,14 +40,11 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const token = request.nextUrl.searchParams.get("token");
     const customerToken = request.nextUrl.searchParams.get("customerToken");
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : undefined
-    );
+    const supabase = customerToken
+      ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+      : await createServerSupabaseClient();
 
     let invoiceQuery = supabase.from("invoices").select("*").eq("id", id).is("deleted_at", null);
     // The customer token is an additional REQUIRED filter, never an

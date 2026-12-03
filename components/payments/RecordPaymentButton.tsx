@@ -10,7 +10,7 @@
  * dialog can't show a balance that another user or tab has already
  * paid down.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Wallet } from "lucide-react";
 import { PaymentDialog } from "./PaymentDialog";
 import { recordInvoicePayment } from "./recordInvoicePayment";
@@ -57,7 +57,19 @@ export function RecordPaymentButton({
     }
   }
 
-  async function handleSubmit(input: {
+  const inFlight = useRef(false);
+  async function handleSubmit(input: Parameters<typeof handleSubmitOnce>[0]): Promise<{ ok: boolean; message?: string }> {
+    // A second click while the first save is still running is ignored, so one payment can't be recorded twice.
+    if (inFlight.current) return { ok: false, message: "This payment is already being saved." };
+    inFlight.current = true;
+    try {
+      return await handleSubmitOnce(input);
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function handleSubmitOnce(input: {
     amount: number; method: string; paymentDate: string;
     referenceNumber?: string; notes?: string; allowOverpayment: boolean;
   }): Promise<{ ok: boolean; message?: string }> {
