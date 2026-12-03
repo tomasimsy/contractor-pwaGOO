@@ -55,12 +55,27 @@ const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "d
 const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+type EstimateProfit = { netProfit: number; margin: number } | null;
+
+/** Profit and margin for one estimate. undefined = still loading, null = could not load. */
+function ProfitCell({ p }: { p: EstimateProfit | undefined }) {
+  if (p === undefined) return <span className="text-muted-foreground">…</span>;
+  if (p === null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className={p.netProfit < 0 ? "text-danger" : "text-foreground"}>
+      {formatMoney(p.netProfit)} <span className="text-[11px] text-muted-foreground">({p.margin.toFixed(1)}%)</span>
+    </span>
+  );
+}
+
 function EstimateRoofListContent() {
-  const { estimateService } = useServices();
+  const { estimateService, financialEngine } = useServices();
   const { profile } = useAuth();
   const companyId = profile?.companyId;
 
   const [rows, setRows] = useState<EstimateSummary[]>([]);
+  // Profit per estimate, fetched for the rows on screen (same FinancialEngine call as the estimate detail page).
+  const [profitById, setProfitById] = useState<Record<string, EstimateProfit>>({});
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<EstimateStatus, number>>(EMPTY_COUNTS);
   const [loading, setLoading] = useState(true);
@@ -115,6 +130,25 @@ function EstimateRoofListContent() {
     },
     [estimateService, companyId, filters]
   );
+
+  useEffect(() => {
+    const missing = rows.filter((r) => !(r.id in profitById));
+    if (missing.length === 0) return;
+    let cancelled = false;
+    Promise.all(
+      missing.map((r) =>
+        financialEngine
+          .getEstimateFinancials(r.id)
+          .then((f) => [r.id, { netProfit: f.netProfit, margin: f.profitMargin }] as const)
+          .catch(() => [r.id, null] as const),
+      ),
+    ).then((entries) => {
+      if (!cancelled) setProfitById((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rows, financialEngine, profitById]);
 
   // Filter, sort and profile changes wait briefly, so typing does not send a
   // request for every keystroke. Changes restart from the first page.
@@ -293,6 +327,7 @@ function EstimateRoofListContent() {
                   <th className="px-2 py-2 text-left text-[11px] font-medium text-muted-foreground">Client and project</th>
                   {sortHeader("status", "Status")}
                   {sortHeader("total", "Total", "right")}
+                  <th className="px-2 py-2 text-right text-[11px] font-medium text-muted-foreground">Profit (margin)</th>
                   {sortHeader("updatedAt", "Updated", "right")}
                 </tr>
               </thead>
@@ -314,6 +349,7 @@ function EstimateRoofListContent() {
                       <Badge tone={STATUS_TONE[estimate.status]}>{estimate.status.replace(/_/g, " ")}</Badge>
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums font-medium text-foreground">{formatMoney(estimate.total)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-[13px]"><ProfitCell p={profitById[estimate.id]} /></td>
                     <td className="px-2 py-2 text-right text-[11px] text-muted-foreground">{formatDate(estimate.updatedAt)}</td>
                   </tr>
                 ))}
@@ -327,6 +363,9 @@ function EstimateRoofListContent() {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate font-medium capitalize text-foreground">{estimate.title || "Untitled"}</span>
                   <span className="shrink-0 tabular-nums text-[13px] font-medium text-foreground">{formatMoney(estimate.total)}</span>
+                </div>
+                <div className="mt-0.5 text-right text-[11px] text-muted-foreground">
+                  Profit <ProfitCell p={profitById[estimate.id]} />
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                   <span className="truncate">

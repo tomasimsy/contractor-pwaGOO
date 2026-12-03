@@ -21,7 +21,7 @@ import { isNeverInvoiced } from "@/components/projects/projectStatus";
 
 const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-type SortKey = "name" | "createdAt" | "status";
+type SortKey = "name" | "createdAt" | "status" | "profit";
 
 const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -34,7 +34,7 @@ const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "da
 };
 
 function ProjectsListContent() {
-  const { projectService, clientService, estimateService, invoiceService } = useServices();
+  const { projectService, clientService, estimateService, invoiceService, financialEngine } = useServices();
   const { profile } = useAuth();
   const searchParams = useSearchParams();
   const clientIdFilter = searchParams.get("clientId");
@@ -47,6 +47,8 @@ function ProjectsListContent() {
   // estimatesByProject/invoicesByProject).
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  // Net profit per project, from the same FinancialEngine call the project detail page uses. null = failed to load.
+  const [profitByProject, setProfitByProject] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +71,15 @@ function ProjectsListContent() {
       setClientsById(Object.fromEntries(clientList.map((c) => [c.id, c])));
       setEstimates(estimateList);
       setInvoices(invoiceList);
+      const profits = await Promise.all(
+        projectList.map((p) =>
+          financialEngine
+            .getProjectFinancials(p.id)
+            .then((f) => [p.id, f.netProfit] as const)
+            .catch(() => [p.id, null] as const),
+        ),
+      );
+      setProfitByProject(Object.fromEntries(profits));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load projects.");
     } finally {
@@ -77,7 +88,7 @@ function ProjectsListContent() {
     // Depends on the whole `profile` object — the React Compiler infers
     // that as the dependency regardless of the narrower `profile?.companyId`
     // written here, so matching it keeps this memoized correctly.
-  }, [projectService, clientService, estimateService, invoiceService, profile]);
+  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile]);
 
   const estimatesByProject = useMemo(() => {
     const map: Record<string, Estimate[]> = {};
@@ -109,9 +120,10 @@ function ProjectsListContent() {
     return [...rows].sort((a, b) => {
       if (sortKey === "name") return a.name.localeCompare(b.name);
       if (sortKey === "status") return a.status.localeCompare(b.status);
+      if (sortKey === "profit") return (profitByProject[b.id] ?? -Infinity) - (profitByProject[a.id] ?? -Infinity);
       return b.createdAt.localeCompare(a.createdAt);
     });
-  }, [projects, clientIdFilter, statusFilter, search, sortKey, clientsById]);
+  }, [projects, clientIdFilter, statusFilter, search, sortKey, clientsById, profitByProject]);
 
   return (
     <PageContainer>
@@ -162,6 +174,7 @@ function ProjectsListContent() {
           <option value="createdAt">Newest first</option>
           <option value="name">Name (A–Z)</option>
           <option value="status">Status</option>
+          <option value="profit">Profit (high–low)</option>
         </select>
       </div>
 
@@ -188,6 +201,7 @@ function ProjectsListContent() {
                   <th className="hidden px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:table-cell">Estimates</th>
                   <th className="hidden px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:table-cell">Invoices</th>
                   <th className="hidden px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:table-cell">Financials</th>
+                  <th className="hidden px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:table-cell">Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -195,6 +209,7 @@ function ProjectsListContent() {
                   const projectEstimates = estimatesByProject[project.id] ?? [];
                   const projectInvoices = invoicesByProject[project.id] ?? [];
                   const invoicedTotal = projectInvoices.filter(isRevenueInvoice).reduce((sum, i) => sum + i.total, 0);
+                  const profit = profitByProject[project.id];
                   return (
                   <tr key={project.id} className="hover:bg-muted/40">
                     <td className="px-3 py-2.5">
@@ -232,6 +247,9 @@ function ProjectsListContent() {
                     </td>
                     <td className="hidden px-3 py-2.5 text-right text-xs text-muted-foreground lg:table-cell">
                       {formatMoney(invoicedTotal)}
+                    </td>
+                    <td className={`hidden px-3 py-2.5 text-right text-sm font-semibold tabular-nums lg:table-cell ${profit != null && profit < 0 ? "text-danger" : "text-foreground"}`}>
+                      {profit == null ? "—" : formatMoney(profit)}
                     </td>
                   </tr>
                   );
