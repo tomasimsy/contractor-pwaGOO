@@ -20,7 +20,25 @@
  */
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import {
+  createEmptyRoofScope,
+  roofScopeReducer,
+  toAreaLineItemsUpdater,
+  toAreasUpdater,
+  type AreaLineItemsUpdate,
+  type AreasUpdate,
+} from "@/lib/services/roofScopeDraft";
+import {
+  calculateEstimate,
+  draftFromEstimate,
+  estimateDraftReducer,
+  createEmptyEstimateDraft,
+  validateEstimateDraft,
+  type EstimateDraft,
+  type EstimateDraftField,
+  type EstimateType,
+} from "@/lib/services/estimateDraft";
 import { ROOFING_AREA_QUANTITY_UNITS } from "@/lib/services/roofingAreaService";
 import type { RoofingAreaTemplate } from "@/lib/services/roofingAreaTemplateService";
 import type { DraftAreaLineItem } from "@/components/estimates/RoofingAreaLineItemEditor";
@@ -42,14 +60,13 @@ import { PropertyForm } from "@/components/properties/PropertyForm";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
-import { calculateSubtotal, calculateLineItemTotal, calculateDocumentTotal, calculateAreaRepairCost } from "@/lib/services/financialCalculations";
+import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
 import { createEstimateForClient } from "@/lib/services/estimateCreationWorkflow";
 import { EMERGENCY_ROOF_RESPONSE_TEMPLATE, EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import {
   ESTIMATE_TERMS_TEMPLATE_OPTIONS,
-  DEFAULT_ESTIMATE_TERMS_TEMPLATE,
   type EstimateTermsTemplateKey,
 } from "@/lib/estimateTerms";
 import type { EstimatePhoto } from "@/lib/services/estimatePhotoService";
@@ -215,9 +232,953 @@ const DOC_FIELD = "w-full rounded-lg border border-[#D0D5CD] bg-white px-2 py-1 
 // Inputs in the item, labour, and totals tables look like plain text until hovered or focused.
 const DOC_CELL_INPUT = "w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-[#1B2430] outline-none hover:border-[#D0D5CD] focus:border-[#0E7C7B]";
 
-const DOC_COMPACT_CONTROL = "h-8 w-full rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
+/** Unsaved new-estimate drafts live in this browser only (no server write).
+ * Roof areas are not part of the draft and are not kept here. */
+const DRAFT_STORAGE_KEY = "contractor-pwa:estimate-draft:new";
+
+function readSavedDraft(): EstimateDraft | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { version?: number; draft?: Partial<EstimateDraft> };
+    if (parsed?.version !== 1 || !parsed.draft) return null;
+    return { ...createEmptyEstimateDraft(), ...parsed.draft };
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedDraft(draft: EstimateDraft) {
+  try {
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, draft }));
+  } catch {
+    // Storage full or blocked: the form still works, just without a draft.
+  }
+}
+
+/** True when nothing the user typed would be lost by dropping the draft. */
+function isBlankDraft(draft: EstimateDraft): boolean {
+  return (
+    !draft.title.trim() &&
+    !draft.description.trim() &&
+    !draft.clientId &&
+    !draft.projectId &&
+    draft.lineItems.length === 0
+  );
+}
+
+function clearSavedDraft() {
+  try {
+    window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Nothing to clear if storage is unavailable.
+  }
+}
+
+/** Validation messages keyed by field. Empty until the user tries to create
+ * or save; then it follows the draft live, so a message clears once fixed. */
+const FieldErrorContext = createContext<Partial<Record<EstimateDraftField, string>>>({});
+
+function FieldError({ field }: { field: EstimateDraftField }) {
+  const message = useContext(FieldErrorContext)[field];
+  if (!message) return null;
+  return <p className="text-[11px] font-medium leading-snug text-[#B42318]">{message}</p>;
+}
+
+const DOC_COMPACT_CONTROL ="h-8 w-full rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
 
 const FORM_CONTROL = "h-9 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
+/** Pricing & Totals. Owns only its own collapse state; every figure and
+ * setter comes in as a prop from EstimateForm, which owns the draft. */
+interface PricingSectionProps {
+  layout: "classic" | "steps" | "flat" | "document";
+  estimateType: "standard" | "roofing";
+  roofingAreas: RoofingArea[];
+  areaLineItems: Record<string, DraftAreaLineItem[]>;
+  lineItems: DraftLineItem[];
+  manualClientId: string;
+  title: string;
+  total: number;
+  markup: number;
+  discount: number;
+  taxRate: number;
+  depositAmount: number;
+  setMarkup: (n: number) => void;
+  setDiscount: (n: number) => void;
+  setTaxRate: (n: number) => void;
+  setDepositAmount: (n: number) => void;
+}
+
+/** Terms show as a one-line summary with a Change control; the selector
+ * only opens on request. The default template is almost never changed. */
+function TermsPicker({
+  termsTemplate,
+  setTermsTemplate,
+}: {
+  termsTemplate: EstimateTermsTemplateKey;
+  setTermsTemplate: (value: EstimateTermsTemplateKey) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = ESTIMATE_TERMS_TEMPLATE_OPTIONS.find((t) => t.key === termsTemplate)?.label ?? "Standard";
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+      <div className="flex items-center justify-between gap-2">
+        <span>Terms</span>
+        <button type="button" onClick={() => setOpen((v) => !v)} className="text-[11px] font-medium text-[#0E7C7B] hover:underline">
+          {open ? "Done" : "Change"}
+        </button>
+      </div>
+      {open ? (
+        <select value={termsTemplate} onChange={(e) => setTermsTemplate(e.target.value as EstimateTermsTemplateKey)} aria-label="Terms and conditions" className={DOC_COMPACT_CONTROL}>
+          {ESTIMATE_TERMS_TEMPLATE_OPTIONS.map((t) => (
+            <option key={t.key} value={t.key}>{t.label}</option>
+          ))}
+        </select>
+      ) : (
+        <span className="truncate text-[13px] font-medium text-[#1B2430]">{current}</span>
+      )}
+    </div>
+  );
+}
+
+/** A pricing adjustment that stays hidden behind an "+ Add" row until it is
+ * needed. It opens on its own when the saved value is already non-zero. */
+function OptionalField({
+  label,
+  value,
+  onChange,
+  suffix,
+  error,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  suffix?: string;
+  error?: EstimateDraftField;
+}) {
+  const [open, setOpen] = useState(value !== 0);
+  if (!open) {
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <span>{label}</span>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-[12px] font-semibold text-[#0E7C7B] hover:underline"
+        >
+          + Add {label.toLowerCase()}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-3">
+        <span>{label}</span>
+        <span className="flex items-center gap-1">
+          <input
+            type="number"
+            step="any"
+            value={value}
+            onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+            aria-label={label}
+            className="h-[30px] w-20 rounded-md border border-[#8FC4C0] bg-white px-2 text-right text-[13px] text-[#0B5F5E] focus:border-[#0E7C7B] focus:outline-none"
+          />
+          {suffix && <span className="text-[13px] text-[#0B5F5E]">{suffix}</span>}
+          <button
+            type="button"
+            aria-label={`Remove ${label.toLowerCase()}`}
+            onClick={() => {
+              onChange(0);
+              setOpen(false);
+            }}
+            className="ml-1 px-1 text-[16px] leading-none text-[#5B6675] hover:text-[#1B2430]"
+          >
+            ×
+          </button>
+        </span>
+      </div>
+      {error && <FieldError field={error} />}
+    </div>
+  );
+}
+
+function PricingSection({
+  layout,
+  estimateType,
+  roofingAreas,
+  areaLineItems,
+  lineItems,
+  manualClientId,
+  title,
+  total,
+  markup,
+  discount,
+  taxRate,
+  depositAmount,
+  setMarkup,
+  setDiscount,
+  setTaxRate,
+  setDepositAmount,
+}: PricingSectionProps) {
+  const [pricingOpen, setPricingOpen] = useState(true);
+  return (
+
+  <Section icon={Calculator} title="Pricing & Totals">
+    <div className="flex justify-end -mt-1">
+      <button
+        type="button"
+        onClick={() => setPricingOpen(!pricingOpen)}
+        className="text-muted-foreground hover:text-foreground transition-transform p-1"
+        aria-label={pricingOpen ? "Collapse" : "Expand"}
+      >
+        <svg
+          className={`w-4 h-4 transition-transform duration-200 ${pricingOpen ? "rotate-180" : ""}`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <div
+      className={`overflow-hidden transition-all duration-200 ease-in-out ${
+        pricingOpen ? "max-h-[1000px] opacity-100" : "max-h-0 opacity-0"
+      }`}
+    >
+      <div className="space-y-2 pt-1">
+        {layout === "document" ? (() => {
+          const itemLines = estimateType === "roofing" ? roofingAreas.flatMap((area) => areaLineItems[area.id] ?? []) : lineItems;
+          const sumOf = (category: "material" | "labor") =>
+            itemLines.filter((item) => (category === "labor") === (item.category === "labor")).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+          // Roofing costs are entered on each area (Material / Labor / Tax) as well as
+          // in its line items, so the breakdown adds both sources.
+          const areaSum = (key: "materialCost" | "laborCost" | "tax") =>
+            estimateType === "roofing" ? roofingAreas.reduce((sum, area) => sum + (Number(area[key]) || 0), 0) : 0;
+          const itemsSum = sumOf("material") + areaSum("materialCost");
+          const laborSum = sumOf("labor") + areaSum("laborCost");
+          const taxSum = areaSum("tax");
+          const hasClient = !!manualClientId;
+          const hasTitle = !!title.trim();
+          return (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0B5F5E]">Estimate total</div>
+                <div className="mt-1 font-[family-name:var(--font-doc-display)] text-[30px] font-semibold leading-none text-[#0B5F5E]">{formatMoney(total)}</div>
+                <div className="mt-3 space-y-2 border-t border-[#8FC4C0] pt-3 text-[13px] text-[#0B5F5E]">
+                  <div className="flex justify-between"><span>Items</span><span className="font-medium">{formatMoney(itemsSum)}</span></div>
+                  <div className="flex justify-between"><span>Labor</span><span className="font-medium">{formatMoney(laborSum)}</span></div>
+                  {taxSum > 0 && <div className="flex justify-between"><span>Area tax</span><span className="font-medium">{formatMoney(taxSum)}</span></div>}
+                  <OptionalField label="Markup" value={markup} onChange={setMarkup} />
+                  <OptionalField label="Discount" value={discount} onChange={setDiscount} error="discount" />
+                  <OptionalField label="Tax" value={taxRate} onChange={setTaxRate} suffix="%" />
+                  <OptionalField label="Deposit" value={depositAmount} onChange={setDepositAmount} error="deposit" />
+                </div>
+                <div className="mt-3 flex justify-between rounded-lg bg-[#0E7C7B] p-2.5 text-sm font-semibold text-white">
+                  <span>Balance after deposit</span>
+                  <span>{formatMoney(Math.max(0, total - depositAmount))}</span>
+                </div>
+                <div className="mt-2"><FieldError field="total" /></div>
+              </div>
+
+              <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4 text-[13px]">
+                <div className="mb-2 font-semibold text-[#0B5F5E]">Before you create</div>
+                <div className="flex flex-col gap-2">
+                  <span className={hasClient ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasClient ? "✓ Client chosen" : "○ Choose a client"}</span>
+                  <span className={hasTitle ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasTitle ? "✓ Title added" : "○ Add a title"}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })() : (
+        <>
+        {/* Four fields in a tight grid */}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <div className="space-y-0.5">
+            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Markup</label>
+            <input
+              type="number"
+              step="any"
+              value={markup}
+              onChange={(e) => setMarkup(parseFloat(e.target.value) || 0)}
+              className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
+            />
+          </div>
+          <div className="space-y-0.5">
+            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Discount</label>
+            <input
+              type="number"
+              step="any"
+              value={discount}
+              onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
+              className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
+            />
+          </div>
+          <div className="space-y-0.5">
+            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Tax %</label>
+            <input
+              type="number"
+              step="any"
+              value={taxRate}
+              onChange={(e) => setTaxRate(parseFloat(e.target.value) || 0)}
+              className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
+            />
+          </div>
+          <div className="space-y-0.5">
+            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Deposit</label>
+            <input
+              type="number"
+              step="any"
+              value={depositAmount}
+              onChange={(e) => setDepositAmount(parseFloat(e.target.value) || 0)}
+              className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Total card – much smaller */}
+        <div className="flex items-baseline justify-between rounded border border-border bg-muted/50 px-3 py-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total</span>
+          <span className="text-lg font-bold text-foreground">{formatMoney(total)}</span>
+        </div>
+        </>
+        )}
+      </div>
+    </div>
+  </Section>
+  );
+}
+
+
+/** Client, project, property and terms. The document layout and the
+ * classic layout are two presentations of the same fields; both read and
+ * write the same draft values passed in as props. */
+interface JobSectionProps {
+  layout: "classic" | "steps" | "flat" | "document";
+  estimateType: EstimateType;
+  setEstimateType: (value: EstimateType) => void;
+  typeLocked: boolean;
+  roofV2: boolean;
+  projects: Project[];
+  clients: Client[];
+  projectId: string;
+  setProjectId: (value: string) => void;
+  manualClientId: string;
+  setManualClientId: (value: string) => void;
+  selectedProject: Project | undefined;
+  clientProperties: Property[];
+  propertyId: string;
+  setPropertyId: (value: string) => void;
+  pickedProjectProperty: Property | null;
+  termsTemplate: EstimateTermsTemplateKey;
+  setTermsTemplate: (value: EstimateTermsTemplateKey) => void;
+  setShowNewProjectModal: (value: boolean) => void;
+  setShowNewClientModal: (value: boolean) => void;
+  setShowNewPropertyModal: (value: boolean) => void;
+}
+
+function JobSection({
+  layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients,
+  projectId, setProjectId, manualClientId, setManualClientId, selectedProject,
+  clientProperties, propertyId, setPropertyId, pickedProjectProperty,
+  termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
+  setShowNewPropertyModal,
+}: JobSectionProps) {
+  if (layout === "document") {
+          const selectedClient = clients.find((c) => c.id === manualClientId);
+          return (
+            <>
+            <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">
+              <div id="client" className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex items-baseline gap-2 text-xs font-medium text-[#5B6675]">
+                    <span>Client</span>
+                    <span className="min-w-0 truncate text-[11px] font-normal text-[#8A93A0]">
+                      Phone {selectedClient?.phone || "—"} · Email {selectedClient?.email || "—"}
+                    </span>
+                    <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">
+                      + New client
+                    </button>
+                  </div>
+                  <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" className={DOC_COMPACT_CONTROL}>
+                    <option value="">No client</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                  <FieldError field="client" />
+                </div>
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+                  Property
+                  <span className="flex items-center gap-2">
+                    <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
+                      <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
+                      {clientProperties.map((p) => (
+                        <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
+                      ))}
+                    </select>
+                    <FieldError field="property" />
+                    {manualClientId && (
+                      <button type="button" onClick={() => setShowNewPropertyModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
+                    )}
+                  </span>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+                  Project
+                  <span className="flex items-center gap-2">
+                    <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
+                      <option value="">Auto — use the client’s project</option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={() => setShowNewProjectModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
+                  </span>
+                </label>
+                <TermsPicker termsTemplate={termsTemplate} setTermsTemplate={setTermsTemplate} />
+              </div>
+            </div>
+            </>
+          );
+  }
+  return (
+    <>
+  <Section
+    icon={Building2}
+    title="Client & Project"
+    headerRight={
+      !roofV2 && (
+        <div className="flex gap-0.5">
+          <label
+        className={`flex cursor-pointer items-center rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+          estimateType === "standard"
+            ? "border-primary bg-primary text-white"
+            : "border-input bg-transparent text-muted-foreground hover:bg-muted/30"
+        } ${typeLocked ? "cursor-not-allowed  " : ""}`}
+      >
+            <input
+              type="radio"
+              name="estimateType"
+              value="standard"
+              checked={estimateType === "standard"}
+              disabled={typeLocked}
+              onChange={(e) => setEstimateType(e.target.value as "standard" | "roofing")}
+              className="hidden"
+            />
+            Standard
+          </label>
+          <label
+        className={`flex cursor-pointer items-center rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+          estimateType === "roofing"
+            ? "border-primary bg-primary text-white"
+            : "border-input bg-transparent text-muted-foreground hover:bg-muted/30"
+        } ${typeLocked ? "cursor-not-allowed  " : ""}`}
+      >
+            <input
+              type="radio"
+              name="estimateType"
+              value="roofing"
+              checked={estimateType === "roofing"}
+              disabled={typeLocked}
+              onChange={(e) => setEstimateType(e.target.value as "standard" | "roofing")}
+              className="hidden"
+            />
+            Roofing
+          </label>
+        </div>
+      )
+    }
+  >
+    <div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Project column – unchanged */}
+        <div className="space-y-1.5">
+          <label className={LABEL}>Project</label>
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            className={FIELD}
+          >
+            <option value="">Auto — use the client’s project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[11px] text-muted-foreground">
+              Leave on Auto and the client’s project is used, or created for them.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowNewProjectModal(true)}
+              className="shrink-0 text-xs font-semibold text-primary hover:underline"
+            >
+              + New Project
+            </button>
+          </div>
+        </div>
+
+        {/* Client column – unchanged */}
+        <div className="space-y-1.5">
+          <label className={LABEL}>Client</label>
+          {selectedProject?.clientId ? (
+            <div className="flex h-[38px] items-center rounded-lg border border-input bg-muted px-3 text-sm font-medium text-foreground">
+              {clients.find((c) => c.id === selectedProject.clientId)?.name ?? "Auto-loaded from project"}
+            </div>
+          ) : (
+            <>
+              <select
+                value={manualClientId}
+                onChange={(e) => setManualClientId(e.target.value)}
+                className={FIELD}
+              >
+                <option value="">No client</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowNewClientModal(true)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  + New Client
+                </button>
+              </div>
+            </>
+          )}
+
+          {!projectId && manualClientId && (
+            <div className="space-y-1.5 pt-1">
+              <label className={LABEL}>Property</label>
+              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={FIELD}>
+                <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
+                {clientProperties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
+                ))}
+              </select>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">
+                  The estimate goes to the job for this house, or a new job is created for it.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewPropertyModal(true)}
+                  className="shrink-0 text-xs font-semibold text-primary hover:underline"
+                >
+                  + New Property
+                </button>
+              </div>
+            </div>
+          )}
+
+          {projectId && pickedProjectProperty && (
+            <p className="text-[11px] text-muted-foreground">Property: {formatPropertyAddress(pickedProjectProperty)}</p>
+          )}
+        </div>
+      </div>
+
+      {typeLocked && (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Locked — has {estimateType === "roofing" ? "roof areas" : "line items"}
+        </p>
+      )}
+    </div>
+  </Section>
+    </>
+  );
+}
+
+
+/** Title + scope overview, the document-layout template bar, the estimate
+ * attachments, the roof-area editor (with its line items and photo
+ * placeholder), and standard line items. Owns its photo collapse state. */
+interface ScopeTemplatesProps {
+  layout: "classic" | "steps" | "flat" | "document";
+  estimateType: EstimateType;
+  roofAreasRef: RefObject<RoofingAreasEditorV2Ref | null>;
+  savedAreaTemplates: RoofingAreaTemplate[];
+}
+
+function ScopeTemplates({ layout, estimateType, roofAreasRef, savedAreaTemplates }: ScopeTemplatesProps) {
+  return (
+    <>
+      {layout === "document" && estimateType === "roofing" && (
+        <div className="col-span-full flex flex-wrap items-center gap-2 lg:col-span-2">
+          <button
+            type="button"
+            onClick={() => roofAreasRef.current?.addEmergencyArea()}
+            className={buttonClass("secondary", "h-8")}
+          >
+            + {EMERGENCY_ROOF_AREA_TEMPLATE.label}
+          </button>
+          {savedAreaTemplates.length > 0 && (
+            <select
+              value=""
+              aria-label="Load a saved template"
+              onChange={(e) => {
+                const t = savedAreaTemplates.find((x) => x.id === e.target.value);
+                if (t) roofAreasRef.current?.addFromTemplate(t);
+              }}
+              className="h-[34px] rounded-lg border border-[#D0D5CD] bg-white px-2 text-[13px] text-[#1B2430]"
+            >
+              <option value="">Load a saved template…</option>
+              {savedAreaTemplates.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+
+interface ScopeSectionProps {
+  layout: "classic" | "steps" | "flat" | "document";
+  estimateType: EstimateType;
+  estimate: Estimate | undefined;
+  companyId: string;
+  showStep: (n: number) => boolean;
+  roofAreasRef: RefObject<RoofingAreasEditorV2Ref | null>;
+  roofingAreas: RoofingArea[];
+  setRoofingAreas: (next: AreasUpdate) => void;
+  areaLineItems: Record<string, DraftAreaLineItem[]>;
+  setAreaLineItems: (next: AreaLineItemsUpdate) => void;
+  lineItems: DraftLineItem[];
+  setLineItems: (items: DraftLineItem[]) => void;
+  estimatePhotos: { before: EstimatePhoto[]; after: EstimatePhoto[] };
+  setEstimatePhotos: Dispatch<SetStateAction<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>>;
+  refreshRoofingTotals: () => Promise<void>;
+  title: string;
+  description: string;
+  setTitle: (value: string) => void;
+  setDescription: (value: string) => void;
+  areaFocused: boolean;
+  setAreaFocused: (value: boolean) => void;
+  focusBlockRef: RefObject<HTMLDivElement | null>;
+}
+
+function ScopeSection({
+  layout, estimateType, estimate, companyId, showStep, roofAreasRef, roofingAreas, setRoofingAreas,
+  areaLineItems, setAreaLineItems, lineItems, setLineItems, estimatePhotos, setEstimatePhotos,
+  refreshRoofingTotals, title, description, setTitle, setDescription, areaFocused, setAreaFocused, focusBlockRef,
+}: ScopeSectionProps) {
+  // Photos start collapsed when there are none, and open once any exist
+  // (they load after mount for an existing estimate).
+  const photoCount = estimatePhotos.before.length + estimatePhotos.after.length;
+  const [photosOpen, setPhotosOpen] = useState(photoCount > 0);
+  useEffect(() => {
+    if (photoCount > 0) setPhotosOpen(true);
+  }, [photoCount]);
+  const { roofingAreaService, estimatePhotoService } = useServices();
+
+  // Title + scope overview, shared by the Area details card (roofing) and a
+  // standalone card (standard estimates, which have no Area details card).
+  const focusHandlers = {
+    onFocus: (e: React.FocusEvent<HTMLDivElement>) => {
+      if (areaFocused) return;
+      setAreaFocused(true);
+      e.currentTarget.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== "Escape") return;
+      (document.activeElement as HTMLElement | null)?.blur();
+      setAreaFocused(false);
+    },
+  };
+  // Left rail that marks the block being edited.
+  const focusRail = areaFocused && (
+    <span aria-hidden className="pointer-events-none absolute -left-2.5 inset-y-0 w-1 rounded-full bg-[#0E7C7B]" />
+  );
+
+  const titleScopeFields = (
+    <div className="space-y-2">
+      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+        Title *
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Front slope repair" aria-label="Title" className={DOC_COMPACT_CONTROL} />
+        <FieldError field="title" />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+        Scope overview, shown on the PDF
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Describe the work in a sentence or two" aria-label="Scope" className="resize-y rounded-lg border border-[#D0D5CD] bg-white px-2.5 py-1.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none" />
+      </label>
+    </div>
+  );
+  return (
+    <>
+      {/* ---------- 5. ATTACHMENTS (estimate-level) ----------
+          Retitled from a bare "Photos": the roof-area cards below have
+          their OWN photo uploads, and two identically-labelled sections
+          on one page is exactly why the per-area one was unfindable. */}
+{showStep(2) && estimate && (
+  <Section icon={Camera} title="Estimate Photos" hint="Apply to the whole estimate" accent>
+    {/* Toggle button – placed inside the Section so it appears on the right */}
+    <div className="flex justify-end -mt-1 mb-2">
+      <button
+        type="button"
+        onClick={() => setPhotosOpen(!photosOpen)}
+        className="text-muted-foreground hover:text-foreground transition-transform"
+        aria-label={photosOpen ? "Collapse photos" : "Expand photos"}
+      >
+        <svg
+          className={`w-4 h-4 transition-transform duration-200 ${photosOpen ? "rotate-180" : ""}`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    {/* Collapsible content – the photo editor */}
+    <div
+      className={`overflow-hidden transition-all duration-200 ease-in-out ${
+        photosOpen ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"
+      }`}
+    >
+      <EstimatePhotosEditor
+        estimateId={estimate.id}
+        photos={estimatePhotos}
+        onChange={setEstimatePhotos}
+        onDelete={async (photoId) => {
+          try {
+            await estimatePhotoService.softDelete(photoId);
+            setEstimatePhotos((prev) => ({
+              before: prev.before.filter((p) => p.id !== photoId),
+              after: prev.after.filter((p) => p.id !== photoId),
+            }));
+          } catch (err) {
+            console.error("Error deleting photo:", err);
+            throw err;
+          }
+        }}
+        onPhotoUpload={(photo) => {
+          setEstimatePhotos((prev) => {
+            const type = photo.photoType;
+            return {
+              ...prev,
+              [type]: [...prev[type], photo],
+            };
+          });
+        }}
+      />
+    </div>
+  </Section>
+)}
+
+{showStep(2) && estimateType === "roofing" && (
+  <>
+      {ROOFING_LINE_ITEMS_ENABLED && layout === "document" && estimateType === "roofing" && (() => {
+        const generalId = roofingAreas.find((a) => a.areaName === GENERAL_AREA_NAME)?.id;
+        return (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "material")} className={buttonClass("secondary", "h-8")}>
+              + Add item
+            </button>
+            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "labor")} className={buttonClass("secondary", "h-8")}>
+              + Add labor
+            </button>
+          </div>
+        );
+      })()}
+
+    <div ref={focusBlockRef} {...focusHandlers} className={layout !== "document" ? "contents" : estimateType === "roofing" ? "relative z-30" : "hidden"}>
+    {layout === "document" && estimateType === "roofing" && (
+      // Shares one outline with the Area details card below: no bottom
+      // border here, the card's top border is the divider between them.
+      <div className="rounded-t-xl border border-b-0 border-[#8FC4C0] bg-[#F1F7F6] p-3">{titleScopeFields}</div>
+    )}
+    {layout === "document" && estimateType === "roofing" && focusRail}
+    <details open className={layout === "document" ? (estimateType === "roofing" ? "rounded-b-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4" : "hidden") : "contents"}>
+      <summary className={layout === "document" ? "mb-2.5 cursor-pointer font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]" : "hidden"}>
+        Area details: defects, photos, notes and templates
+      </summary>
+    {companyId ? (
+      <RoofingAreasEditorV2
+        ref={roofAreasRef}
+        variant={layout === "document" ? "document" : "default"}
+        onLineItemsChange={(areaId, items) => setAreaLineItems((prev) => ({ ...prev, [areaId]: items }))}
+        // Empty until the estimate itself is first created — every
+        // drafted area's own estimateId is patched to the real one at
+        // that point (see performSubmit's saveAll(createdEstimate.id)
+        // call below), so areas/photos/repair-item detail can all be
+        // entered up front instead of waiting on "create the estimate
+        // first." Photo upload is the one thing that still can't
+        // happen pre-creation (a photo needs a real, saved area row to
+        // attach to) — the upload button itself explains that inline
+        // rather than the whole section being blocked.
+        estimateId={estimate?.id ?? ""}
+        companyId={companyId}
+        areas={roofingAreas}
+        onChange={setRoofingAreas}
+        onSave={async (area) => {
+          try {
+            const areaWithCompany = { ...area, companyId: companyId };
+            let saved: RoofingArea;
+            if (area.id && area.companyId) {
+              saved = await roofingAreaService.update(area.id, areaWithCompany);
+            } else {
+              saved = await roofingAreaService.create(areaWithCompany);
+            }
+            setRoofingAreas((prev) => prev.map((a) => (a.id === area.id ? saved : a)));
+            return saved;
+          } catch (err) {
+            console.error("Error saving roofing area:", err instanceof Error ? err.message : JSON.stringify(err));
+            throw err;
+          }
+        }}
+        onDelete={async (areaId) => {
+          try {
+            await roofingAreaService.softDelete(areaId, "Deleted by user");
+            await refreshRoofingTotals();
+          } catch (err) {
+            console.error("Error deleting roofing area:", err);
+            throw err;
+          }
+        }}
+        onAreaLineItemsSaved={refreshRoofingTotals}
+      />
+    ) : (
+      <p className="text-sm text-muted-foreground">Loading company details…</p>
+    )}
+    </details>
+    </div>
+
+      {layout === "document" && estimateType === "roofing" && !estimate && (
+        <section id="photos" className="rounded-xl border border-[#E2E5E0] bg-white p-4">
+          <div className="mb-2.5 flex flex-wrap items-baseline gap-2">
+            <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">Photos</h2>
+            <span className="text-[13px] text-[#8A93A0]">Before and after, per area</span>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled
+              className="h-[84px] w-[120px] rounded-[10px] border border-dashed border-[#C4CAC0] bg-white text-[13px] font-medium text-[#5B6675] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              + Add photo
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-[#8A93A0]">Photos are added to each area once the estimate is saved.</p>
+        </section>
+      )}
+  </>
+)}
+
+      {/* Gated on estimateType, NOT on the roofV2 route prop.
+          Previously `!roofV2`, which meant a ROOFING estimate opened
+          via /estimates/[id]/edit still rendered this editor — its rows
+          save to estimate_items, which contribute nothing to a roofing
+          estimate's total (that comes from roof areas). A user edited a
+          line from $10 to $9, saw it save, and the total never moved.
+          EstimateService now refuses such a write outright; this stops
+          the UI offering it in the first place. */}
+      {layout === "document" && estimateType !== "roofing" ? (
+        <div ref={focusBlockRef} {...focusHandlers} className="relative z-30 space-y-3">
+          {focusRail}
+          <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">{titleScopeFields}</div>
+          {showStep(2) && (
+            <Section icon={ListChecks} title="Scope — Line Items">
+              <div className="[&_.bg-background]:bg-white! [&_.text-foreground]:text-[#1B2430]! [&_.text-muted-foreground]:text-[#5B6675]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
+            </Section>
+          )}
+        </div>
+      ) : (
+        showStep(2) && estimateType !== "roofing" && (
+          <Section icon={ListChecks} title="Scope — Line Items">
+            <div className="[&_.bg-background]:bg-white! [&_.text-foreground]:text-[#1B2430]! [&_.text-muted-foreground]:text-[#5B6675]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
+          </Section>
+        )
+      )}
+    </>
+  );
+}
+
+
+/**
+ * Mobile swipe track for the document layout. Sections sit side by side on
+ * phones with position dots above them. Every slide stays mounted, so
+ * swiping only moves the view and can't drop draft state. From lg up the
+ * track is `display: contents`, so the sections sit in the form's own grid
+ * exactly as before. When `enabled` is false it renders its children as-is.
+ */
+function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: string[]; children: ReactNode }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el || !enabled) return;
+    const onScroll = () => {
+      const width = el.clientWidth || 1;
+      setActive(Math.min(labels.length - 1, Math.max(0, Math.round(el.scrollLeft / width))));
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [enabled, labels.length]);
+
+  const goTo = (index: number) => {
+    const el = trackRef.current;
+    const target = Math.min(labels.length - 1, Math.max(0, index));
+    setActive(target);
+    // Instant jump: buttons and dots should respond at once; swiping stays native.
+    el?.scrollTo({ left: target * (el.clientWidth || 0), behavior: "instant" });
+  };
+
+  if (!enabled) return <>{children}</>;
+  return (
+    <>
+      <nav aria-label="Estimate sections" className="mb-2 flex items-center gap-2 lg:hidden">
+        <button
+          type="button"
+          aria-label="Previous section"
+          disabled={active === 0}
+          onClick={() => goTo(active - 1)}
+          className="h-8 shrink-0 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] font-medium text-[#1B2430] disabled:opacity-40"
+        >
+          ‹ Prev
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
+          <span className="truncate text-[11px] font-semibold text-[#5B6675]" aria-live="polite">
+            Step {active + 1} of {labels.length}: {labels[active]}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {labels.map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={`Show ${label}`}
+                aria-current={active === i ? "true" : undefined}
+                onClick={() => goTo(i)}
+                className={`h-1.5 rounded-full transition-all ${active === i ? "w-5 bg-[#0E7C7B]" : "w-1.5 bg-[#C4CAC0]"}`}
+              />
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label="Next section"
+          disabled={active === labels.length - 1}
+          onClick={() => goTo(active + 1)}
+          className="h-8 shrink-0 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] font-medium text-[#1B2430] disabled:opacity-40"
+        >
+          Next ›
+        </button>
+      </nav>
+      <div
+        ref={trackRef}
+        className="flex max-lg:snap-x max-lg:snap-mandatory max-lg:overflow-x-auto max-lg:overscroll-x-contain max-lg:[&>*]:w-full max-lg:[&>*]:shrink-0 max-lg:[&>*]:snap-start max-lg:[&>.contents>*]:w-full max-lg:[&>.contents>*]:shrink-0 max-lg:[&>.contents>*]:snap-start lg:contents"
+      >
+        {children}
+      </div>
+    </>
+  );
+}
 
 export function EstimateForm({
   estimate,
@@ -258,8 +1219,6 @@ export function EstimateForm({
 
   // Collapsible sections — the form is long and dense, so let users hide what they don't need to see.
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const [photosOpen, setPhotosOpen] = useState(true);
-const [pricingOpen, setPricingOpen] = useState(true);
   const [step, setStep] = useState(1);
   const showStep = (n: number) => layout !== "steps" || step === n;
   const patchArea = (id: string, patch: Partial<RoofingArea>) =>
@@ -267,7 +1226,12 @@ const [pricingOpen, setPricingOpen] = useState(true);
   const removeAreaRow = (id: string) => setRoofingAreas((prev) => prev.filter((a) => a.id !== id));
   const seededRef = useRef(false);
   // Each roof area's line items as the editor shows them (document layout tables).
-  const [areaLineItems, setAreaLineItems] = useState<Record<string, DraftAreaLineItem[]>>({});
+  const [roofScope, dispatchRoofScope] = useReducer(roofScopeReducer, undefined, createEmptyRoofScope);
+  // Roof areas and their line items live in roofScope (lib/services/roofScopeDraft.ts).
+  const roofingAreas = roofScope.areas;
+  const areaLineItems = roofScope.areaLineItems;
+  const setRoofingAreas = (next: AreasUpdate) => dispatchRoofScope({ type: "setAreas", update: toAreasUpdater(next) });
+  const setAreaLineItems = (next: AreaLineItemsUpdate) => dispatchRoofScope({ type: "setAreaLineItems", update: toAreaLineItemsUpdater(next) });
   // Saved roof-area templates for the top-of-form dropdown (document layout only).
   const [savedAreaTemplates, setSavedAreaTemplates] = useState<RoofingAreaTemplate[]>([]);
   useEffect(() => {
@@ -301,7 +1265,63 @@ const [pricingOpen, setPricingOpen] = useState(true);
     ]);
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState(estimate?.projectId ?? searchParams.get("projectId") ?? "");
+  // Every job, title, terms, profile and pricing field lives in one draft
+  // (lib/services/estimateDraft.ts). The names below are read-only aliases
+  // and setters so the JSX underneath keeps its existing shape.
+  const [draft, dispatch] = useReducer(
+    estimateDraftReducer,
+    undefined,
+    () => draftFromEstimate(estimate, { roofV2, urlProjectId: searchParams.get("projectId") ?? "", lineItems: initialLineItems })
+  );
+  const { projectId, propertyId, title, description, estimateType, termsTemplate, profileId, markup, discount, taxRate, depositAmount } = draft;
+  const manualClientId = draft.clientId;
+
+  // Autosave for new estimates. Restore runs once on mount; saving waits
+  // until that restore has been applied, so an empty first render never
+  // overwrites a saved draft.
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  useEffect(() => {
+    if (estimate) {
+      setDraftReady(true);
+      return;
+    }
+    const saved = readSavedDraft();
+    if (saved && !isBlankDraft(saved)) {
+      dispatch({ type: "restoreDraft", draft: saved });
+      setDraftRestored(true);
+    }
+    setDraftReady(true);
+    // Runs once on mount; `estimate` is fixed for this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!draftReady || estimate) return;
+    // An empty draft is not worth keeping; clearing it stops a blank
+    // "restored" notice on the next visit.
+    if (isBlankDraft(draft)) clearSavedDraft();
+    else writeSavedDraft(draft);
+  }, [draftReady, draft, estimate]);
+  function discardSavedDraft() {
+    clearSavedDraft();
+    dispatch({
+      type: "restoreDraft",
+      draft: draftFromEstimate(undefined, { roofV2, urlProjectId: searchParams.get("projectId") ?? "" }),
+    });
+    setDraftRestored(false);
+  }
+  const setProjectId = (value: string) => dispatch({ type: "setProject", projectId: value });
+  const setManualClientId = (value: string) => dispatch({ type: "setClient", clientId: value });
+  const setPropertyId = (value: string) => dispatch({ type: "setProperty", propertyId: value });
+  const setTitle = (value: string) => dispatch({ type: "setTitle", value });
+  const setDescription = (value: string) => dispatch({ type: "setDescription", value });
+  const setEstimateType = (value: EstimateType) => dispatch({ type: "setEstimateType", value });
+  const setTermsTemplate = (value: EstimateTermsTemplateKey) => dispatch({ type: "setTermsTemplate", value });
+  const setProfileId = (value: string) => dispatch({ type: "setProfile", profileId: value });
+  const setMarkup = (value: number) => dispatch({ type: "setMarkup", value });
+  const setDiscount = (value: number) => dispatch({ type: "setDiscount", value });
+  const setTaxRate = (value: number) => dispatch({ type: "setTaxRate", value });
+  const setDepositAmount = (value: number) => dispatch({ type: "setDeposit", value });
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [clients, setClients] = useState<Client[]>([]);
   // Only consulted when the selected project has no client of its own
@@ -310,18 +1330,14 @@ const [pricingOpen, setPricingOpen] = useState(true);
   // unchanged; this is purely the fallback picker for a client-less
   // project, saved as the ESTIMATE's own clientId (estimates already
   // carry clientId independently of their project — see handleSubmit).
-  const [manualClientId, setManualClientId] = useState(estimate?.clientId ?? "");
   const [showNewClientModal, setShowNewClientModal] = useState(false);
   // Property for an estimate that is on Auto (no project picked). Lists the
   // chosen client's properties; the choice decides which job the estimate
   // goes to, so an estimate for one house never lands on another house's job.
   const [clientProperties, setClientProperties] = useState<Property[]>([]);
-  const [propertyId, setPropertyId] = useState("");
   const [showNewPropertyModal, setShowNewPropertyModal] = useState(false);
   // Read-only label when a project is picked and that project has a property.
   const [pickedProjectProperty, setPickedProjectProperty] = useState<Property | null>(null);
-  const [title, setTitle] = useState(estimate?.title ?? "");
-  const [description, setDescription] = useState(estimate?.description ?? "");
   // True while focus is inside the Title / Scope / Area block; the other
   // document sections dim so the block being edited stands out.
   const [areaFocused, setAreaFocused] = useState(false);
@@ -345,25 +1361,23 @@ const [pricingOpen, setPricingOpen] = useState(true);
   useEffect(() => {
     autoResizeTextarea(descriptionRef.current);
   }, [description]);
-  const [estimateType, setEstimateType] = useState<"standard" | "roofing">(estimate?.estimateType ?? (roofV2 ? "roofing" : "standard"));
-  /** Independent of estimateType — Roofing/Custom/Home Remodel are
-   * legal-language categories, not the standard/roofing scope model.
-   * Frozen onto the estimate at save; see lib/estimateTerms.ts for why
-   * only the KEY is persisted, never the template text. */
-  const [termsTemplate, setTermsTemplate] = useState<EstimateTermsTemplateKey>(
-    estimate?.termsTemplate ?? DEFAULT_ESTIMATE_TERMS_TEMPLATE
-  );
+  // estimateType, termsTemplate and profileId come from the draft above.
+  // Terms are frozen onto the estimate at save (only the KEY is persisted).
   /** Which customer-facing brand this estimate presents as (PDF/email/
    * portal) — see CompanyProfileService. Empty string = the company's
    * own default identity (profileId: null), exactly today's behavior
    * for any estimate that never touches this field. */
   const [profiles, setProfiles] = useState<CompanyProfile[]>([]);
-  const [profileId, setProfileId] = useState(estimate?.profileId ?? "");
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [lineItems, setLineItems] = useState<DraftLineItem[]>(
-    initialLineItems?.map((li) => ({ category: li.category, name: li.name, description: li.description, quantity: li.quantity, unitPrice: li.unitPrice, unit: li.unit ?? null, taxable: li.taxable, groupName: li.groupName ?? null })) ?? []
-  );
-  const [roofingAreas, setRoofingAreas] = useState<RoofingArea[]>([]);
+  // Line rows live in the draft. The editor hands back plain rows, so any
+  // new row gets an id here; existing rows keep the id they already have.
+  const lineItems = draft.lineItems;
+  const setLineItems = (items: DraftLineItem[]) =>
+    dispatch({
+      type: "replaceLineItems",
+      items: items.map((li) => ({ ...li, id: (li as { id?: string }).id ?? crypto.randomUUID() })),
+    });
+
   // A new document-style estimate starts with the general area that holds non-roof items.
   useEffect(() => {
     if (layout !== "document" || estimate || estimateType !== "roofing" || seededRef.current) return;
@@ -372,19 +1386,18 @@ const [pricingOpen, setPricingOpen] = useState(true);
   }, [layout, estimate, estimateType, roofingAreas.length]);
   const { ask, dialog } = useConfirmDialog();
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
-  const [markup, setMarkup] = useState(estimate?.markup ?? 0);
-  const [discount, setDiscount] = useState(estimate?.discount ?? 0);
-  const [taxRate, setTaxRate] = useState(estimate?.taxRate ?? 0);
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
   useEffect(() => { setError(null); }, [markup, discount, taxRate]);
-  const [depositAmount, setDepositAmount] = useState(estimate?.depositAmount ?? 0);
   /** Lets "Save changes" persist roof areas too — the per-area
    * "Save Area" button is gone, so this form is now the ONLY way area
    * edits reach the database. */
   const roofAreasRef = useRef<RoofingAreasEditorV2Ref>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Inline validation: messages show after the first Create/Save attempt,
+  // then follow the draft live so each one clears once it is fixed.
+  const [showFieldErrors, setShowFieldErrors] = useState(false);
   // Roofing estimates' subtotal/total are derived from every roof
   // area's line items (see EstimateService.recalculateTotal /
   // writeRecalculatedTotals' estimate_type branch) rather than the
@@ -580,39 +1593,43 @@ const [pricingOpen, setPricingOpen] = useState(true);
         calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0, area.tax ?? 0),
       0
     );
-  const subtotal = estimateType === "roofing"
-    ? roofingLiveSubtotal
-    : calculateSubtotal(lineItems.map((li) => ({ total: calculateLineItemTotal(li) })));
-  const total = calculateDocumentTotal(subtotal, markup, discount, taxRate).total;
+  // Every figure comes from calculateEstimate (financialCalculations.ts formulas).
+  // The form's line items carry no id, so they are mapped only for the calculation.
+  const calcDraft = {
+    ...draft,
+    roofingSubtotal: roofingLiveSubtotal,
+  };
+  // The save path takes rows without ids.
+  const persistableLineItems = lineItems.map(({ id: _id, ...row }) => row);
+  const calc = calculateEstimate(calcDraft);
+  const total = calc.total;
+  const fieldErrors: Partial<Record<EstimateDraftField, string>> = showFieldErrors
+    ? Object.fromEntries(
+        validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length }).map((i) => [i.field, i.message])
+      )
+    : {};
+
+  // Read-only facts for the summary card (desktop sidebar) and the review dialog.
+  const reviewClientName = clients.find((c) => c.id === (selectedProject?.clientId ?? manualClientId))?.name ?? "";
+  const reviewProperty = clientProperties.find((p) => p.id === propertyId) ?? null;
+  const reviewPropertyLabel = reviewProperty
+    ? [reviewProperty.nickname, reviewProperty.street, reviewProperty.city].filter(Boolean).join(", ")
+    : "";
+  const reviewItemCount = estimateType === "roofing" ? roofingAreas.length : lineItems.length;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // A project is no longer required up front: with a client chosen
-    // and no project, createEstimateForClient resolves (or creates)
-    // one. One of the two must be present.
-    if (!profile?.companyId || (!projectId && !manualClientId)) return;
-    if (!title.trim()) {
-      setError("An estimate needs a title.");
-      return;
-    }
-    if (total < 0) {
-      setError("The estimate total is negative. Lower the discount or raise the markup before saving.");
-      return;
-    }
-    if (!estimate && !projectId && manualClientId && clientProperties.length > 1 && !propertyId) {
-      setError("This client has more than one property. Choose which one this estimate is for.");
-      return;
-    }
-    // Which brand this estimate presents as is asked right before the
-    // actual save — a confirm-and-pick step, not a field buried in the
-    // form — but only when there's an actual choice to make; a company
-    // with no profiles set up skips straight to saving, same as today.
-    if (profiles.length > 0) {
-      setError(null);
-      setShowProfileModal(true);
-      return;
-    }
-    void performSubmit();
+    // From the first attempt on, each problem shows beside its field.
+    setShowFieldErrors(true);
+    if (!profile?.companyId) return;
+    // Same rules as before, now in one pure helper (validateEstimateDraft).
+    // The property rule only applies to new estimates, as it always has.
+    const issues = validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length });
+    if (issues.length > 0) return;
+    // Every save goes through the review dialog first: a read-only summary
+    // of the estimate, plus the business profile choice when there is one.
+    setError(null);
+    setShowProfileModal(true);
   }
 
   async function performSubmit() {
@@ -640,7 +1657,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
         // Roofing scope lives in roof areas — EstimateService rejects
         // this call for a roofing estimate, so don't make it.
         if (estimateType !== "roofing") {
-          await estimateService.updateLineItems(estimate.id, lineItems);
+          await estimateService.updateLineItems(estimate.id, persistableLineItems);
         } else {
           // Saves every roof area AND its line items. Throws on the
           // first failure, which the catch below surfaces — so a
@@ -671,7 +1688,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
             property: projectId ? null : (clientProperties.find((p) => p.id === propertyId) ?? null),
             title: title.trim(),
             description: description || undefined,
-            lineItems,
+            lineItems: persistableLineItems,
             markup,
             discount,
             taxRate,
@@ -685,6 +1702,8 @@ const [pricingOpen, setPricingOpen] = useState(true);
         // Keep the picker honest for anyone who navigates back: an
         // auto-created project is a real project and belongs in the list.
         if (projectCreated && project) setProjects((prev) => [...prev, project]);
+        // The estimate exists now, so the unsaved draft is no longer needed.
+        clearSavedDraft();
 
         // Roofing areas drafted before the estimate existed (see the
         // render-gate comment above RoofingAreasEditorV2 below) were
@@ -712,49 +1731,19 @@ const [pricingOpen, setPricingOpen] = useState(true);
     }
   }
 
-  // Title + scope overview, shared by the Area details card (roofing) and a
-  // standalone card (standard estimates, which have no Area details card).
-  const focusHandlers = {
-    onFocus: (e: React.FocusEvent<HTMLDivElement>) => {
-      if (areaFocused) return;
-      setAreaFocused(true);
-      e.currentTarget.scrollIntoView({ behavior: "smooth", block: "start" });
-    },
-    onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key !== "Escape") return;
-      (document.activeElement as HTMLElement | null)?.blur();
-      setAreaFocused(false);
-    },
-  };
-  // Left rail that marks the block being edited.
-  const focusRail = areaFocused && (
-    <span aria-hidden className="pointer-events-none absolute -left-2.5 inset-y-0 w-1 rounded-full bg-[#0E7C7B]" />
-  );
-
-  const titleScopeFields = (
-    <div className="space-y-2">
-      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-        Title *
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Front slope repair" aria-label="Title" className={DOC_COMPACT_CONTROL} />
-      </label>
-      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-        Scope overview, shown on the PDF
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Describe the work in a sentence or two" aria-label="Scope" className="resize-y rounded-lg border border-[#D0D5CD] bg-white px-2.5 py-1.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none" />
-      </label>
-    </div>
-  );
 
   return (
     <SectionStyleContext.Provider value={layout === "document" ? "document" : layout === "flat" ? "flat" : "card"}>
     <>
     {/* Trailing padding clears the sticky action bar, plus the bottom
         nav when it's there — 65px less to reserve when it isn't. */}
+    <FieldErrorContext.Provider value={fieldErrors}>
     <form
       onSubmit={handleSubmit}
       onFocusCapture={(e) => {
         if (focusBlockRef.current && !focusBlockRef.current.contains(e.target as Node)) setAreaFocused(false);
       }}
-      className={`${layout === "document" ? "w-full" : "mx-auto max-w-6xl"} lg:pb-28 ${navHidden ? "pb-24" : "pb-40"} ${
+      className={`${layout === "document" ? "w-full rounded-2xl bg-[#F4F5F2] p-3 text-[#1B2430] sm:p-4 [&_.text-foreground]:text-[#1B2430] [&_.text-muted-foreground]:text-[#5B6675]" : "mx-auto max-w-6xl"} lg:pb-28 ${navHidden ? "pb-24" : "pb-40"} ${
         layout === "document"
           ? "w-full lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5"
           : "space-y-4"
@@ -805,6 +1794,15 @@ const [pricingOpen, setPricingOpen] = useState(true);
         </nav>
       )}
 
+      {draftRestored && layout === "document" && (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-[#EEF6F5] px-3 py-2 text-[13px] text-[#0B5F5E]">
+          <span>Restored your unsaved draft from this browser.</span>
+          <button type="button" onClick={discardSavedDraft} className="shrink-0 font-semibold hover:underline">
+            Discard draft
+          </button>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
           {error}
@@ -815,35 +1813,15 @@ const [pricingOpen, setPricingOpen] = useState(true);
           document metadata, not the workspace, so they run full-width
           above the two-column split rather than competing with Line
           Items for the wide left column. */}
+      <SlideTrack enabled={layout === "document"} labels={["Client & job", "Scope", "Pricing & totals"]}>
       <div className={layout === "document" ? "space-y-3 lg:col-start-1 lg:row-start-2" : "space-y-4"}>
 
-      {layout === "document" && estimateType === "roofing" && (
-        <div className="col-span-full flex flex-wrap items-center gap-2 lg:col-span-2">
-          <button
-            type="button"
-            onClick={() => roofAreasRef.current?.addEmergencyArea()}
-            className={buttonClass("secondary", "h-8")}
-          >
-            + {EMERGENCY_ROOF_AREA_TEMPLATE.label}
-          </button>
-          {savedAreaTemplates.length > 0 && (
-            <select
-              value=""
-              aria-label="Load a saved template"
-              onChange={(e) => {
-                const t = savedAreaTemplates.find((x) => x.id === e.target.value);
-                if (t) roofAreasRef.current?.addFromTemplate(t);
-              }}
-              className="h-[34px] rounded-lg border border-[#D0D5CD] bg-white px-2 text-[13px] text-[#1B2430]"
-            >
-              <option value="">Load a saved template…</option>
-              {savedAreaTemplates.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
+      <ScopeTemplates
+        layout={layout}
+        estimateType={estimateType}
+        roofAreasRef={roofAreasRef}
+        savedAreaTemplates={savedAreaTemplates}
+      />
 
 
 
@@ -852,215 +1830,58 @@ const [pricingOpen, setPricingOpen] = useState(true);
       {layout === "document" && areaFocused && (
         <div aria-hidden className="pointer-events-none fixed inset-0 z-20 bg-[#1B2430]/95 transition-opacity duration-200" />
       )}
-      {layout === "document" && (() => {
-        const selectedClient = clients.find((c) => c.id === manualClientId);
-        return (
-          <>
-          <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">
-            <div id="client" className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex items-baseline gap-2 text-xs font-medium text-[#5B6675]">
-                  <span>Client</span>
-                  <span className="min-w-0 truncate text-[11px] font-normal text-[#8A93A0]">
-                    Phone {selectedClient?.phone || "—"} · Email {selectedClient?.email || "—"}
-                  </span>
-                  <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">
-                    + New client
-                  </button>
-                </div>
-                <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" className={DOC_COMPACT_CONTROL}>
-                  <option value="">No client</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-                Property
-                <span className="flex items-center gap-2">
-                  <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
-                    <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
-                    {clientProperties.map((p) => (
-                      <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
-                    ))}
-                  </select>
-                  {manualClientId && (
-                    <button type="button" onClick={() => setShowNewPropertyModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
-                  )}
-                </span>
-              </label>
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-                Project
-                <span className="flex items-center gap-2">
-                  <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
-                    <option value="">Auto — use the client’s project</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                  <button type="button" onClick={() => setShowNewProjectModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
-                </span>
-              </label>
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-                Terms
-                <select value={termsTemplate} onChange={(e) => setTermsTemplate(e.target.value as EstimateTermsTemplateKey)} aria-label="Terms and conditions" className={DOC_COMPACT_CONTROL}>
-                  {ESTIMATE_TERMS_TEMPLATE_OPTIONS.map((t) => (
-                    <option key={t.key} value={t.key}>{t.label}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-          </>
-        );
-      })()}
+      {layout === "document" && (
+        <JobSection
+          layout={layout}
+          estimateType={estimateType}
+          setEstimateType={setEstimateType}
+          typeLocked={typeLocked}
+          roofV2={roofV2}
+          projects={projects}
+          clients={clients}
+          projectId={projectId}
+          setProjectId={setProjectId}
+          manualClientId={manualClientId}
+          setManualClientId={setManualClientId}
+          selectedProject={selectedProject}
+          clientProperties={clientProperties}
+          propertyId={propertyId}
+          setPropertyId={setPropertyId}
+          pickedProjectProperty={pickedProjectProperty}
+          termsTemplate={termsTemplate}
+          setTermsTemplate={setTermsTemplate}
+          setShowNewProjectModal={setShowNewProjectModal}
+          setShowNewClientModal={setShowNewClientModal}
+          setShowNewPropertyModal={setShowNewPropertyModal}
+        />
+      )}
 
             {layout !== "document" && (<>
       {/* ---------- 1. CLIENT & PROJECT ---------- */}
 {showStep(1) && (
-  <Section
-    icon={Building2}
-    title="Client & Project"
-    headerRight={
-      !roofV2 && (
-        <div className="flex gap-0.5">
-          <label
-        className={`flex cursor-pointer items-center rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-          estimateType === "standard"
-            ? "border-primary bg-primary text-white"
-            : "border-input bg-transparent text-muted-foreground hover:bg-muted/30"
-        } ${typeLocked ? "cursor-not-allowed  " : ""}`}
-      >
-            <input
-              type="radio"
-              name="estimateType"
-              value="standard"
-              checked={estimateType === "standard"}
-              disabled={typeLocked}
-              onChange={(e) => setEstimateType(e.target.value as "standard" | "roofing")}
-              className="hidden"
-            />
-            Standard
-          </label>
-          <label
-        className={`flex cursor-pointer items-center rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-          estimateType === "roofing"
-            ? "border-primary bg-primary text-white"
-            : "border-input bg-transparent text-muted-foreground hover:bg-muted/30"
-        } ${typeLocked ? "cursor-not-allowed  " : ""}`}
-      >
-            <input
-              type="radio"
-              name="estimateType"
-              value="roofing"
-              checked={estimateType === "roofing"}
-              disabled={typeLocked}
-              onChange={(e) => setEstimateType(e.target.value as "standard" | "roofing")}
-              className="hidden"
-            />
-            Roofing
-          </label>
-        </div>
-      )
-    }
-  >
-    <div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {/* Project column – unchanged */}
-        <div className="space-y-1.5">
-          <label className={LABEL}>Project</label>
-          <select
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            className={FIELD}
-          >
-            <option value="">Auto — use the client’s project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="text-[11px] text-muted-foreground">
-              Leave on Auto and the client’s project is used, or created for them.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowNewProjectModal(true)}
-              className="shrink-0 text-xs font-semibold text-primary hover:underline"
-            >
-              + New Project
-            </button>
-          </div>
-        </div>
-
-        {/* Client column – unchanged */}
-        <div className="space-y-1.5">
-          <label className={LABEL}>Client</label>
-          {selectedProject?.clientId ? (
-            <div className="flex h-[38px] items-center rounded-lg border border-input bg-muted px-3 text-sm font-medium text-foreground">
-              {clients.find((c) => c.id === selectedProject.clientId)?.name ?? "Auto-loaded from project"}
-            </div>
-          ) : (
-            <>
-              <select
-                value={manualClientId}
-                onChange={(e) => setManualClientId(e.target.value)}
-                className={FIELD}
-              >
-                <option value="">No client</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowNewClientModal(true)}
-                  className="text-xs font-semibold text-primary hover:underline"
-                >
-                  + New Client
-                </button>
-              </div>
-            </>
-          )}
-
-          {!projectId && manualClientId && (
-            <div className="space-y-1.5 pt-1">
-              <label className={LABEL}>Property</label>
-              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={FIELD}>
-                <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
-                {clientProperties.map((p) => (
-                  <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
-                ))}
-              </select>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-[11px] text-muted-foreground">
-                  The estimate goes to the job for this house, or a new job is created for it.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowNewPropertyModal(true)}
-                  className="shrink-0 text-xs font-semibold text-primary hover:underline"
-                >
-                  + New Property
-                </button>
-              </div>
-            </div>
-          )}
-
-          {projectId && pickedProjectProperty && (
-            <p className="text-[11px] text-muted-foreground">Property: {formatPropertyAddress(pickedProjectProperty)}</p>
-          )}
-        </div>
-      </div>
-
-      {typeLocked && (
-        <p className="mt-1 text-[10px] text-muted-foreground">
-          Locked — has {estimateType === "roofing" ? "roof areas" : "line items"}
-        </p>
-      )}
-    </div>
-  </Section>
+  <JobSection
+    layout={layout}
+    estimateType={estimateType}
+    setEstimateType={setEstimateType}
+    typeLocked={typeLocked}
+    roofV2={roofV2}
+    projects={projects}
+    clients={clients}
+    projectId={projectId}
+    setProjectId={setProjectId}
+    manualClientId={manualClientId}
+    setManualClientId={setManualClientId}
+    selectedProject={selectedProject}
+    clientProperties={clientProperties}
+    propertyId={propertyId}
+    setPropertyId={setPropertyId}
+    pickedProjectProperty={pickedProjectProperty}
+    termsTemplate={termsTemplate}
+    setTermsTemplate={setTermsTemplate}
+    setShowNewProjectModal={setShowNewProjectModal}
+    setShowNewClientModal={setShowNewClientModal}
+    setShowNewPropertyModal={setShowNewPropertyModal}
+  />
 )}
 </>)}
 
@@ -1169,191 +1990,30 @@ const [pricingOpen, setPricingOpen] = useState(true);
       <div className={layout === "document" ? "contents" : "lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-5"}>
       <div className={layout === "document" ? "space-y-3 lg:col-start-1 lg:row-start-3" : "space-y-4 lg:min-w-0"}>
 
-      {/* ---------- 5. ATTACHMENTS (estimate-level) ----------
-          Retitled from a bare "Photos": the roof-area cards below have
-          their OWN photo uploads, and two identically-labelled sections
-          on one page is exactly why the per-area one was unfindable. */}
-{showStep(2) && estimate && (
-  <Section icon={Camera} title="Estimate Photos" hint="Apply to the whole estimate" accent>
-    {/* Toggle button – placed inside the Section so it appears on the right */}
-    <div className="flex justify-end -mt-1 mb-2">
-      <button
-        type="button"
-        onClick={() => setPhotosOpen(!photosOpen)}
-        className="text-muted-foreground hover:text-foreground transition-transform"
-        aria-label={photosOpen ? "Collapse photos" : "Expand photos"}
-      >
-        <svg
-          className={`w-4 h-4 transition-transform duration-200 ${photosOpen ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
-      </button>
-    </div>
-
-    {/* Collapsible content – the photo editor */}
-    <div
-      className={`overflow-hidden transition-all duration-200 ease-in-out ${
-        photosOpen ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"
-      }`}
-    >
-      <EstimatePhotosEditor
-        estimateId={estimate.id}
-        photos={estimatePhotos}
-        onChange={setEstimatePhotos}
-        onDelete={async (photoId) => {
-          try {
-            await estimatePhotoService.softDelete(photoId);
-            setEstimatePhotos((prev) => ({
-              before: prev.before.filter((p) => p.id !== photoId),
-              after: prev.after.filter((p) => p.id !== photoId),
-            }));
-          } catch (err) {
-            console.error("Error deleting photo:", err);
-            throw err;
-          }
-        }}
-        onPhotoUpload={(photo) => {
-          setEstimatePhotos((prev) => {
-            const type = photo.photoType;
-            return {
-              ...prev,
-              [type]: [...prev[type], photo],
-            };
-          });
-        }}
+      <ScopeSection
+        layout={layout}
+        estimateType={estimateType}
+        estimate={estimate}
+        companyId={profile?.companyId ?? ""}
+        showStep={showStep}
+        roofAreasRef={roofAreasRef}
+        roofingAreas={roofingAreas}
+        setRoofingAreas={setRoofingAreas}
+        areaLineItems={areaLineItems}
+        setAreaLineItems={setAreaLineItems}
+        lineItems={lineItems}
+        setLineItems={setLineItems}
+        estimatePhotos={estimatePhotos}
+        setEstimatePhotos={setEstimatePhotos}
+        refreshRoofingTotals={refreshRoofingTotals}
+        title={title}
+        description={description}
+        setTitle={setTitle}
+        setDescription={setDescription}
+        areaFocused={areaFocused}
+        setAreaFocused={setAreaFocused}
+        focusBlockRef={focusBlockRef}
       />
-    </div>
-  </Section>
-)}
-
-{showStep(2) && estimateType === "roofing" && (
-  <>
-      {ROOFING_LINE_ITEMS_ENABLED && layout === "document" && estimateType === "roofing" && (() => {
-        const generalId = roofingAreas.find((a) => a.areaName === GENERAL_AREA_NAME)?.id;
-        return (
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "material")} className={buttonClass("secondary", "h-8")}>
-              + Add item
-            </button>
-            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "labor")} className={buttonClass("secondary", "h-8")}>
-              + Add labor
-            </button>
-          </div>
-        );
-      })()}
-
-    <div ref={focusBlockRef} {...focusHandlers} className={layout !== "document" ? "contents" : estimateType === "roofing" ? "relative z-30" : "hidden"}>
-    {layout === "document" && estimateType === "roofing" && (
-      // Shares one outline with the Area details card below: no bottom
-      // border here, the card's top border is the divider between them.
-      <div className="rounded-t-xl border border-b-0 border-[#8FC4C0] bg-[#F1F7F6] p-3">{titleScopeFields}</div>
-    )}
-    {layout === "document" && estimateType === "roofing" && focusRail}
-    <details open className={layout === "document" ? (estimateType === "roofing" ? "rounded-b-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4" : "hidden") : "contents"}>
-      <summary className={layout === "document" ? "mb-2.5 cursor-pointer font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]" : "hidden"}>
-        Area details: defects, photos, notes and templates
-      </summary>
-    {profile?.companyId ? (
-      <RoofingAreasEditorV2
-        ref={roofAreasRef}
-        variant={layout === "document" ? "document" : "default"}
-        onLineItemsChange={(areaId, items) => setAreaLineItems((prev) => ({ ...prev, [areaId]: items }))}
-        // Empty until the estimate itself is first created — every
-        // drafted area's own estimateId is patched to the real one at
-        // that point (see performSubmit's saveAll(createdEstimate.id)
-        // call below), so areas/photos/repair-item detail can all be
-        // entered up front instead of waiting on "create the estimate
-        // first." Photo upload is the one thing that still can't
-        // happen pre-creation (a photo needs a real, saved area row to
-        // attach to) — the upload button itself explains that inline
-        // rather than the whole section being blocked.
-        estimateId={estimate?.id ?? ""}
-        companyId={profile.companyId}
-        areas={roofingAreas}
-        onChange={setRoofingAreas}
-        onSave={async (area) => {
-          try {
-            const areaWithCompany = { ...area, companyId: profile.companyId };
-            let saved: RoofingArea;
-            if (area.id && area.companyId) {
-              saved = await roofingAreaService.update(area.id, areaWithCompany);
-            } else {
-              saved = await roofingAreaService.create(areaWithCompany);
-            }
-            setRoofingAreas((prev) => prev.map((a) => (a.id === area.id ? saved : a)));
-            return saved;
-          } catch (err) {
-            console.error("Error saving roofing area:", err instanceof Error ? err.message : JSON.stringify(err));
-            throw err;
-          }
-        }}
-        onDelete={async (areaId) => {
-          try {
-            await roofingAreaService.softDelete(areaId, "Deleted by user");
-            await refreshRoofingTotals();
-          } catch (err) {
-            console.error("Error deleting roofing area:", err);
-            throw err;
-          }
-        }}
-        onAreaLineItemsSaved={refreshRoofingTotals}
-      />
-    ) : (
-      <p className="text-sm text-muted-foreground">Loading company details…</p>
-    )}
-    </details>
-    </div>
-
-      {layout === "document" && estimateType === "roofing" && !estimate && (
-        <section id="photos" className="rounded-xl border border-[#E2E5E0] bg-white p-4">
-          <div className="mb-2.5 flex flex-wrap items-baseline gap-2">
-            <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">Photos</h2>
-            <span className="text-[13px] text-[#8A93A0]">Before and after, per area</span>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled
-              className="h-[84px] w-[120px] rounded-[10px] border border-dashed border-[#C4CAC0] bg-white text-[13px] font-medium text-[#5B6675] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              + Add photo
-            </button>
-          </div>
-          <p className="mt-3 text-xs text-[#8A93A0]">Photos are added to each area once the estimate is saved.</p>
-        </section>
-      )}
-  </>
-)}
-
-      {/* Gated on estimateType, NOT on the roofV2 route prop.
-          Previously `!roofV2`, which meant a ROOFING estimate opened
-          via /estimates/[id]/edit still rendered this editor — its rows
-          save to estimate_items, which contribute nothing to a roofing
-          estimate's total (that comes from roof areas). A user edited a
-          line from $10 to $9, saw it save, and the total never moved.
-          EstimateService now refuses such a write outright; this stops
-          the UI offering it in the first place. */}
-      {layout === "document" && estimateType !== "roofing" ? (
-        <div ref={focusBlockRef} {...focusHandlers} className="relative z-30 space-y-3">
-          {focusRail}
-          <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">{titleScopeFields}</div>
-          {showStep(2) && (
-            <Section icon={ListChecks} title="Scope — Line Items">
-              <LineItemEditor items={lineItems} onChange={setLineItems} cards />
-            </Section>
-          )}
-        </div>
-      ) : (
-        showStep(2) && estimateType !== "roofing" && (
-          <Section icon={ListChecks} title="Scope — Line Items">
-            <LineItemEditor items={lineItems} onChange={setLineItems} cards />
-          </Section>
-        )
-      )}
 
       </div>
       {/* ---------- 6. PRICING & TOTALS (sticky sidebar) ----------
@@ -1365,148 +2025,42 @@ const [pricingOpen, setPricingOpen] = useState(true);
           `lg`, where the 320px sidebar column already does that job. */}
       {showStep(3) && (
       <div className={layout === "document" ? "lg:col-start-2 lg:row-start-2 lg:row-span-2 lg:sticky lg:top-6 lg:self-start" : "mt-4 sm:max-w-sm lg:sticky lg:top-4 lg:mt-0 lg:max-w-none"}>
-<Section icon={Calculator} title="Pricing & Totals">
-  <div className="flex justify-end -mt-1">
-    <button
-      type="button"
-      onClick={() => setPricingOpen(!pricingOpen)}
-      className="text-muted-foreground hover:text-foreground transition-transform p-1"
-      aria-label={pricingOpen ? "Collapse" : "Expand"}
-    >
-      <svg
-        className={`w-4 h-4 transition-transform duration-200 ${pricingOpen ? "rotate-180" : ""}`}
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-      </svg>
-    </button>
-  </div>
-
-  <div
-    className={`overflow-hidden transition-all duration-200 ease-in-out ${
-      pricingOpen ? "max-h-[1000px] opacity-100" : "max-h-0 opacity-0"
-    }`}
-  >
-    <div className="space-y-2 pt-1">
-      {layout === "document" ? (() => {
-        const itemLines = estimateType === "roofing" ? roofingAreas.flatMap((area) => areaLineItems[area.id] ?? []) : lineItems;
-        const sumOf = (category: "material" | "labor") =>
-          itemLines.filter((item) => (category === "labor") === (item.category === "labor")).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-        // Roofing costs are entered on each area (Material / Labor / Tax) as well as
-        // in its line items, so the breakdown adds both sources.
-        const areaSum = (key: "materialCost" | "laborCost" | "tax") =>
-          estimateType === "roofing" ? roofingAreas.reduce((sum, area) => sum + (Number(area[key]) || 0), 0) : 0;
-        const itemsSum = sumOf("material") + areaSum("materialCost");
-        const laborSum = sumOf("labor") + areaSum("laborCost");
-        const taxSum = areaSum("tax");
-        const hasClient = !!manualClientId;
-        const hasTitle = !!title.trim();
-        const field = (label: string, value: number, set: (n: number) => void, suffix?: string) => (
-          <div className="flex items-center justify-between gap-3">
-            <span>{label}</span>
-            <span className="flex items-center gap-1">
-              <input
-                type="number"
-                step="any"
-                value={value}
-                onChange={(e) => set(parseFloat(e.target.value) || 0)}
-                aria-label={label}
-                className="h-[30px] w-20 rounded-md border border-[#8FC4C0] bg-white px-2 text-right text-[13px] text-[#0B5F5E] focus:border-[#0E7C7B] focus:outline-none"
-              />
-              {suffix && <span className="text-[13px] text-[#0B5F5E]">{suffix}</span>}
-            </span>
+      {layout === "document" && (
+        <div className="mb-3 rounded-xl bg-white p-3 text-[13px] text-[#1B2430] shadow-sm">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#5B6675]">Summary</div>
+          <div className="mt-1 truncate font-semibold">{title.trim() || "Untitled estimate"}</div>
+          <div className="truncate text-[#5B6675]">
+            {reviewClientName || "No client yet"}
+            {reviewPropertyLabel ? ` · ${reviewPropertyLabel}` : ""}
           </div>
-        );
-        return (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0B5F5E]">Estimate total</div>
-              <div className="mt-1 font-[family-name:var(--font-doc-display)] text-[30px] font-semibold leading-none text-[#0B5F5E]">{formatMoney(total)}</div>
-              <div className="mt-3 space-y-2 border-t border-[#8FC4C0] pt-3 text-[13px] text-[#0B5F5E]">
-                <div className="flex justify-between"><span>Items</span><span className="font-medium">{formatMoney(itemsSum)}</span></div>
-                <div className="flex justify-between"><span>Labor</span><span className="font-medium">{formatMoney(laborSum)}</span></div>
-                {taxSum > 0 && <div className="flex justify-between"><span>Area tax</span><span className="font-medium">{formatMoney(taxSum)}</span></div>}
-                {field("Markup", markup, setMarkup)}
-                {field("Discount", discount, setDiscount)}
-                {field("Tax", taxRate, setTaxRate, "%")}
-                {field("Deposit", depositAmount, setDepositAmount)}
-              </div>
-              <div className="mt-3 flex justify-between rounded-lg bg-[#0E7C7B] p-2.5 text-sm font-semibold text-white">
-                <span>Balance after deposit</span>
-                <span>{formatMoney(Math.max(0, total - depositAmount))}</span>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4 text-[13px]">
-              <div className="mb-2 font-semibold text-[#0B5F5E]">Before you create</div>
-              <div className="flex flex-col gap-2">
-                <span className={hasClient ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasClient ? "✓ Client chosen" : "○ Choose a client"}</span>
-                <span className={hasTitle ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasTitle ? "✓ Title added" : "○ Add a title"}</span>
-              </div>
-            </div>
+          <div className="mt-1 text-[#5B6675]">
+            {reviewItemCount} {estimateType === "roofing" ? "roof area" : "line item"}
+            {reviewItemCount === 1 ? "" : "s"}
           </div>
-        );
-      })() : (
-      <>
-      {/* Four fields in a tight grid */}
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        <div className="space-y-0.5">
-          <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Markup</label>
-          <input
-            type="number"
-            step="any"
-            value={markup}
-            onChange={(e) => setMarkup(parseFloat(e.target.value) || 0)}
-            className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
-          />
         </div>
-        <div className="space-y-0.5">
-          <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Discount</label>
-          <input
-            type="number"
-            step="any"
-            value={discount}
-            onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
-            className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
-          />
-        </div>
-        <div className="space-y-0.5">
-          <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Tax %</label>
-          <input
-            type="number"
-            step="any"
-            value={taxRate}
-            onChange={(e) => setTaxRate(parseFloat(e.target.value) || 0)}
-            className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
-          />
-        </div>
-        <div className="space-y-0.5">
-          <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Deposit</label>
-          <input
-            type="number"
-            step="any"
-            value={depositAmount}
-            onChange={(e) => setDepositAmount(parseFloat(e.target.value) || 0)}
-            className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Total card – much smaller */}
-      <div className="flex items-baseline justify-between rounded border border-border bg-muted/50 px-3 py-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total</span>
-        <span className="text-lg font-bold text-foreground">{formatMoney(total)}</span>
-      </div>
-      </>
       )}
-    </div>
-  </div>
-</Section>
+      <PricingSection
+        layout={layout}
+        estimateType={estimateType}
+        roofingAreas={roofingAreas}
+        areaLineItems={areaLineItems}
+        lineItems={lineItems}
+        manualClientId={manualClientId}
+        title={title}
+        total={total}
+        markup={markup}
+        discount={discount}
+        taxRate={taxRate}
+        depositAmount={depositAmount}
+        setMarkup={setMarkup}
+        setDiscount={setDiscount}
+        setTaxRate={setTaxRate}
+        setDepositAmount={setDepositAmount}
+      />
       </div>
       )}
       </div>
+      </SlideTrack>
 
       {/* ---------- STICKY ACTIONS ----------
           Offset by the 65px mobile bottom nav so the Save button is
@@ -1523,7 +2077,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
     </button>
   </div>
 )}
-<div className={`sticky bottom-0 z-30 border-t border-border bg-background/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4 ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
+<div className={`sticky bottom-0 z-30 border-t border-[#E2E5E0] bg-white/95 px-3 py-2 text-[#1B2430] backdrop-blur supports-[backdrop-filter]:bg-white/80 sm:px-4 [&_.text-foreground]:text-[#1B2430] [&_.text-muted-foreground]:text-[#5B6675] ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
   <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
     <div className="min-w-0">
       <div className="text-[8px] font-bold uppercase tracking-wider text-muted-foreground">Total</div>
@@ -1539,7 +2093,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
       </button>
       <button
         type="submit"
-        disabled={saving || !title.trim() || (!projectId && !manualClientId)}
+        disabled={saving}
         className="inline-flex h-[34px] items-center rounded-lg bg-[#0E7C7B] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0B6666] disabled:opacity-50"
       >
         {saving ? "Saving…" : estimate ? "Save Changes" : "Create"}
@@ -1548,6 +2102,7 @@ const [pricingOpen, setPricingOpen] = useState(true);
   </div>
 </div>
     </form>
+    </FieldErrorContext.Provider>
 
     <Modal open={showNewPropertyModal} onClose={() => setShowNewPropertyModal(false)} title="New Property">
       {showNewPropertyModal && manualClientId && (
@@ -1589,28 +2144,70 @@ const [pricingOpen, setPricingOpen] = useState(true);
     <Modal
       open={showProfileModal}
       onClose={() => { if (!saving) setShowProfileModal(false); }}
-      title={estimate ? "Confirm business profile" : "Which business is this estimate for?"}
+      title={estimate ? "Review changes" : "Review estimate"}
     >
       <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          Controls the name, logo, and contact info shown on this estimate&apos;s PDF, email, and customer portal only — never the company or its financials.
-        </p>
-        <div>
-          <label className={LABEL}>Business Profile</label>
-          <select
-            autoFocus
-            value={profileId}
-            onChange={(e) => setProfileId(e.target.value)}
-            className={FIELD}
-          >
-            <option value="">Company default</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.companyName}
-              </option>
-            ))}
-          </select>
-        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-muted-foreground">Type</dt>
+          <dd className="font-medium">{estimateType === "roofing" ? "Roofing" : "Standard"}</dd>
+          <dt className="text-muted-foreground">Client</dt>
+          <dd className="font-medium">{reviewClientName || "—"}</dd>
+          <dt className="text-muted-foreground">Project</dt>
+          <dd className="font-medium">{selectedProject?.name || "Auto — client's project"}</dd>
+          {reviewPropertyLabel && (
+            <>
+              <dt className="text-muted-foreground">Property</dt>
+              <dd className="font-medium">{reviewPropertyLabel}</dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Title</dt>
+          <dd className="font-medium">{title.trim()}</dd>
+          <dt className="text-muted-foreground">{estimateType === "roofing" ? "Roof areas" : "Line items"}</dt>
+          <dd className="font-medium">{reviewItemCount}</dd>
+          <dt className="text-muted-foreground">Subtotal</dt>
+          <dd className="font-medium">{formatMoney(calc.subtotal)}</dd>
+          {calc.discount > 0 && (
+            <>
+              <dt className="text-muted-foreground">Discount</dt>
+              <dd className="font-medium">−{formatMoney(calc.discount)}</dd>
+            </>
+          )}
+          {calc.tax > 0 && (
+            <>
+              <dt className="text-muted-foreground">Tax</dt>
+              <dd className="font-medium">{formatMoney(calc.tax)}</dd>
+            </>
+          )}
+          <dt className="font-semibold">Total</dt>
+          <dd className="font-semibold">{formatMoney(total)}</dd>
+          {calc.depositAmount > 0 && (
+            <>
+              <dt className="text-muted-foreground">Balance due</dt>
+              <dd className="font-medium">{formatMoney(calc.balanceDue)}</dd>
+            </>
+          )}
+        </dl>
+        {profiles.length > 0 && (
+          <div>
+            <label className={LABEL}>Business Profile</label>
+            <select
+              autoFocus
+              value={profileId}
+              onChange={(e) => setProfileId(e.target.value)}
+              className={FIELD}
+            >
+              <option value="">Company default</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.companyName}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Controls the name, logo, and contact info on this estimate&apos;s PDF, email, and customer portal only.
+            </p>
+          </div>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"

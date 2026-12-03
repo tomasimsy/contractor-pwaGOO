@@ -41,7 +41,7 @@ function blankItem(groupName: string | null = null): DraftLineItem {
  * grouping is purely how this component chooses to render and edit
  * that array, not a different data structure.
  */
-export function LineItemEditor({ items, onChange, cards = false }: { items: DraftLineItem[]; onChange: (items: DraftLineItem[]) => void; /** Always the card layout, for narrow columns. */ cards?: boolean }) {
+export function LineItemEditor({ items, onChange, cards = false, light = false }: { items: DraftLineItem[]; onChange: (items: DraftLineItem[]) => void; /** Always the card layout, for narrow columns. */ cards?: boolean; /** Light chip and group surfaces (estimate form on the document layout). */ light?: boolean }) {
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
 
   function updateItem(index: number, changes: Partial<DraftLineItem>) {
@@ -104,7 +104,7 @@ export function LineItemEditor({ items, onChange, cards = false }: { items: Draf
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end">
-        <div className="text-xs font-medium text-muted-foreground bg-muted/60 px-2.5 py-1 rounded-md border border-border/40">
+        <div className={`text-xs font-medium text-muted-foreground px-2.5 py-1 rounded-md border border-border/40 ${light ? "bg-[#EEF0EC]" : "bg-muted/60"}`}>
           Items: <span className="font-semibold text-foreground">{items.length}</span>
         </div>
       </div>
@@ -127,7 +127,7 @@ export function LineItemEditor({ items, onChange, cards = false }: { items: Draf
           // exactly what made the input lose focus after one character.
           // Position stays stable while typing; only add/remove project
           // changes it, which already re-renders this list anyway.
-          <div key={groupIndex} className="rounded-lg border border-border/70 bg-muted/20">
+          <div key={groupIndex} className={`rounded-lg border border-border/70 ${light ? "bg-[#F8F9F7]" : "bg-muted/20"}`}>
             <div className="flex items-center gap-2 px-2.5 py-1.5">
               <button
                 type="button"
@@ -189,7 +189,7 @@ export function LineItemEditor({ items, onChange, cards = false }: { items: Draf
             <FolderPlus className="size-3.5" /> Add Project
           </button>
         </div>
-        <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-1.5 border border-border/50 text-xs">
+        <div className={`flex items-center gap-2 rounded-lg px-3 py-1.5 border border-border/50 text-xs ${light ? "bg-[#EEF0EC]" : "bg-muted/40"}`}>
           <span className="text-muted-foreground">Subtotal:</span>
           <span className="font-semibold text-foreground text-sm">{formatMoney(subtotal)}</span>
         </div>

@@ -70,7 +70,10 @@ const LABEL_DOC = "self-stretch bg-[#F8F9F7] px-2.5 py-2 text-[13px] font-medium
 const INPUT_DEFAULT = "w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
 const INPUT_DOC = "w-full border-0 bg-white px-2.5 py-2 text-[15px] font-medium text-[#1B2430] tabular-nums outline-none focus:bg-[#EEF6F5]";
 const TEXTAREA_DEFAULT = "w-full resize-none overflow-hidden rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
-const TEXTAREA_DOC = "w-full resize-none overflow-hidden border-0 bg-white px-2 py-1.5 text-sm text-[#1B2430] outline-none focus:bg-[#F8F9F7]";
+// Light field for the roof area form in the document layout. The shared
+// INPUT_DEFAULT uses bg-card, which renders dark on this theme.
+const FIELD_DOC_LIGHT = "w-full rounded-lg border border-[#D9DDD7] bg-white px-2 py-1.5 text-sm text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
+const TEXTAREA_DOC ="w-full resize-none overflow-hidden border-0 bg-white px-2 py-1.5 text-sm text-[#1B2430] outline-none focus:bg-[#F8F9F7]";
 const ROW_DOC = "grid grid-cols-[120px_minmax(0,1fr)] border-t border-[#E2E5E0]";
 const GRID_DOC = "grid grid-cols-1 border-b border-[#E2E5E0] sm:grid-cols-2";
 
@@ -662,7 +665,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         type="text"
         value={area.areaName}
         onChange={(e) => handleUpdateArea(area.id, { areaName: e.target.value })}
-        className="w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none"
+        className={doc ? FIELD_DOC_LIGHT : INPUT_DEFAULT}
         placeholder="e.g., Front Slope"
       />
     </div>
@@ -672,7 +675,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         type="text"
         value={area.measurements ?? ""}
         onChange={(e) => handleUpdateArea(area.id, { measurements: e.target.value })}
-        className="w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none"
+        className={doc ? FIELD_DOC_LIGHT : INPUT_DEFAULT}
         placeholder="e.g., 24 SQ, 12/12"
       />
     </div>
@@ -690,7 +693,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       ref={autoResizeTextarea}
       value={area.notes ?? ""}
       onChange={(e) => handleUpdateArea(area.id, { notes: e.target.value })}
-      className="w-full resize-none overflow-hidden rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+      className={`${doc ? TEXTAREA_DOC : TEXTAREA_DEFAULT} disabled:opacity-60 disabled:cursor-not-allowed`}
       placeholder="Any other notes for this area"
       rows={3}
       disabled // <-- disabled as requested
@@ -833,7 +836,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border border-border bg-card px-2 py-1.5 text-sm">
+      <div className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-sm ${doc ? "border border-[#E2E5E0] bg-white" : "border border-border bg-card"}`}>
         <span className="text-muted-foreground">Estimated Repair Cost</span>
         <span className="font-semibold text-foreground">
           {formatMoney(calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0, area.tax ?? 0))}
@@ -1005,7 +1008,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
               const t = areaTemplates.find((t) => t.id === e.target.value);
               if (t) handleAddFromTemplate(t);
             }}
-            className="rounded-lg border-2 border-dashed border-input bg-card px-3 py-2.5 text-sm font-semibold text-muted-foreground focus:border-ring focus:outline-none"
+            className={`rounded-lg border-2 border-dashed px-3 py-2.5 text-sm font-semibold text-muted-foreground focus:outline-none ${doc ? "border-[#C9D3CE] bg-white" : "border-input bg-card focus:border-ring"}`}
           >
             <option value="">Load a saved template…</option>
             {areaTemplates.map((t) => (
