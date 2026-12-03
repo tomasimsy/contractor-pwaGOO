@@ -300,7 +300,7 @@ function EstimateRoofListContent() {
                 {rows.map((estimate) => (
                   <tr key={estimate.id} className="hover:bg-muted/40">
                     <td className="px-2 py-2">
-                      <Link href={detailHref(estimate)} className="block font-medium text-foreground hover:text-primary">
+                      <Link href={detailHref(estimate)} className="block font-medium capitalize text-foreground hover:text-primary">
                         {estimate.title || "Untitled"}
                       </Link>
                       <div className="text-[11px] text-muted-foreground">{estimate.estimateNumber ?? estimate.id.slice(0, 8)}</div>
@@ -325,7 +325,7 @@ function EstimateRoofListContent() {
             {rows.map((estimate) => (
               <Link key={estimate.id} href={detailHref(estimate)} className="block px-3 py-2.5 hover:bg-muted/40">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium text-foreground">{estimate.title || "Untitled"}</span>
+                  <span className="truncate font-medium capitalize text-foreground">{estimate.title || "Untitled"}</span>
                   <span className="shrink-0 tabular-nums text-[13px] font-medium text-foreground">{formatMoney(estimate.total)}</span>
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">

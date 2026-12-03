@@ -424,7 +424,6 @@ function InvoicesListContent() {
               const balance = balanceOf(invoice);
               const overdue = invoice.status === "overdue";
               const client = invoice.clientId ? clientsById[invoice.clientId] : undefined;
-              const project = projectsById[invoice.projectId];
 
               return (
                 // Not a <Link>: the client and the payment button inside are their own interactive elements.
@@ -440,11 +439,7 @@ function InvoicesListContent() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold text-foreground">{invoice.invoiceNumber || invoice.id.slice(0, 8)}</div>
-                      <div className="truncate text-[12px] text-muted-foreground">
-                        {client?.name ?? "No client"}
-                        {project ? ` · ${project.name}` : ""}
-                      </div>
+                      <div className="font-semibold text-foreground">{client?.name ? `${client.name} · ` : ""}{invoice.invoiceNumber || invoice.id.slice(0, 8)}</div>
                     </div>
                     <div className="shrink-0 text-right">
                       <div className={`font-semibold tabular-nums ${overdue ? "text-danger" : "text-foreground"}`}>

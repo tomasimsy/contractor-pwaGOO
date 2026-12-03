@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Pencil, Trash2, Ban, Send, Download, Copy, Check } from "lucide-react";
+import { Pencil, Trash2, Ban, Send, Download, Copy, Check, Wallet } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
@@ -274,20 +274,72 @@ function InvoiceDetailContent() {
       ? "Cannot delete: this invoice has payments recorded against it. Void it instead, or delete the payments first if they were recorded in error."
       : null;
   const lineItemsTotal = invoice.lineItems.reduce((s, li) => s + li.total, 0);
+  // Mark Sent and Edit show for any draft, as before.
+  const canIssueOrEdit = canUpdate && isDraft;
+
+  const PHONE_BAR_BUTTON = "flex flex-1 flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-foreground disabled:opacity-40";
 
   return (
-    <PageContainer>
+    <PageContainer className="pb-4 sm:pb-0">
+      {/* Phone only: sticky top bar (same pattern as the estimate page) */}
+      <div className="sticky top-14 z-30 -mx-4 mb-3 flex items-center justify-between gap-2 border-b border-border bg-white px-4 py-2 sm:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link href="/invoices" className="shrink-0 text-xs font-medium text-muted-foreground">←</Link>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_PILL[invoice.status]}`}>{statusLabel(invoice.status)}</span>
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{formatMoney(invoice.total)}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={handleDownloadPdf} aria-label="Download PDF" className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-foreground">
+            <Download className="size-4" />
+          </button>
+          {canUpdate && !isDraft && !isTerminal && (
+            <button type="button" onClick={() => setVoidConfirmOpen(true)} aria-label="Void invoice" className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-danger">
+              <Ban className="size-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openDeleteConfirm}
+            disabled={!!deleteBlockedReason}
+            aria-label="Delete invoice"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-danger disabled:opacity-40"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Phone only: primary actions in a bottom bar above the app nav */}
+      {(canRecord || canIssueOrEdit) && (
+        <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-around gap-1 border-t border-border bg-white px-2 py-1 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:hidden">
+          {canRecord && (
+            <button type="button" onClick={() => paymentsRef.current?.openNewPayment()} className={PHONE_BAR_BUTTON}>
+              <Wallet className="size-4" /> Record payment
+            </button>
+          )}
+          {canIssueOrEdit && (
+            <>
+              <button type="button" onClick={() => handleStatus("sent")} className={PHONE_BAR_BUTTON}>
+                <Send className="size-4" /> Mark Sent
+              </button>
+              <Link href={`/invoices/${invoice.id}/edit`} className={PHONE_BAR_BUTTON}>
+                <Pencil className="size-4" /> Edit
+              </Link>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Invoice band: the page's identity, its one status, and its actions */}
       <div className={`rounded-xl px-4 py-3 sm:px-5 ${BAND}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl font-bold tracking-tight">{invoice.invoiceNumber || invoice.id.slice(0, 8)}</h1>
+              <h1 className="text-xl font-bold tracking-tight">{client?.name ? `${client.name} · ` : ""}{invoice.invoiceNumber || invoice.id.slice(0, 8)}</h1>
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_PILL[invoice.status]}`}>{statusLabel(invoice.status)}</span>
             </div>
             <p className="mt-0.5 text-[13px] text-[#fde3c8]">
               {[
-                client?.name ?? "No client",
                 project ? project.name : "No project",
                 invoice.issueDate ? `Issued ${invoice.issueDate}` : null,
                 invoice.dueDate ? `Due ${invoice.dueDate}` : null,
@@ -297,13 +349,13 @@ function InvoiceDetailContent() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden flex-wrap items-center gap-2 sm:flex">
             {canRecord && (
               <button type="button" onClick={() => paymentsRef.current?.openNewPayment()} className={BUTTON_SOLID}>
                 Record payment
               </button>
             )}
-            {canUpdate && isDraft && (
+            {canIssueOrEdit && (
               <button
                 type="button"
                 onClick={() => handleStatus("sent")}
@@ -316,7 +368,7 @@ function InvoiceDetailContent() {
             <button type="button" onClick={handleDownloadPdf} title="Download this invoice as a PDF" className={BUTTON_GHOST}>
               <Download className="size-3.5" /> PDF
             </button>
-            {canUpdate && isDraft && (
+            {canIssueOrEdit && (
               <Link href={`/invoices/${invoice.id}/edit`} title="Edit this draft invoice's line items and details" className={BUTTON_GHOST}>
                 <Pencil className="size-3.5" /> Edit
               </Link>

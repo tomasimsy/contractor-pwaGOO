@@ -1172,7 +1172,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
   if (!enabled) return <>{children}</>;
   return (
     <>
-      <nav aria-label="Estimate sections" className="mb-2 flex items-center gap-2 px-2 lg:hidden">
+      <nav aria-label="Estimate sections" className="mb-1.5 flex items-center gap-2 px-2 lg:hidden">
         <button
           type="button"
           aria-label="Previous section"
@@ -1182,7 +1182,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
         >
           ‹ Prev
         </button>
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
           <span className="truncate text-[11px] font-semibold text-[var(--doc-muted)]" aria-live="polite">
             Step {active + 1} of {labels.length}: {labels[active]}
           </span>
@@ -1824,12 +1824,12 @@ export function EstimateForm({
       }`}
     >
       {layout === "document" && (
-        <div className="col-span-full mb-3 flex flex-wrap items-center gap-3 px-2 lg:col-span-2 lg:px-0">
+        <div className="col-span-full mb-2 flex flex-wrap items-center gap-3 px-2 lg:col-span-2 lg:mb-3 lg:px-0">
           <Link href={basePath} className="shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
             ← Estimates
           </Link>
           <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--doc-line)]" />
-          <span className="font-[family-name:var(--font-doc-display)] text-lg font-semibold text-[var(--doc-hint)]">
+          <span className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-hint)] lg:text-lg">
             {title.trim() || "Untitled estimate"}
           </span>
         </div>
@@ -1853,8 +1853,8 @@ export function EstimateForm({
       )}
 
       {draftRestored && layout === "document" && (
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--doc-tint)] px-3 py-2 text-[13px] text-[var(--doc-accent-strong)]">
-          <span>Restored your unsaved draft from this browser.</span>
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--doc-tint)] px-3 py-1.5 text-xs text-[var(--doc-accent-strong)]">
+          <span>Unsaved draft restored</span>
           <button type="button" onClick={discardSavedDraft} className="shrink-0 font-semibold hover:underline">
             Discard draft
           </button>
@@ -1872,8 +1872,8 @@ export function EstimateForm({
           above the two-column split rather than competing with Line
           Items for the wide left column. */}
       {isDocLayout(layout) && (
-        <div className="mb-3 space-y-1.5">
-          <span className="block text-[13px] font-medium text-[var(--doc-label)]">Estimate type</span>
+        <div className="mb-2 space-y-1.5 lg:mb-3">
+          <span className="hidden text-[13px] font-medium text-[var(--doc-label)] lg:block">Estimate type</span>
           <EstimateTypeToggle estimateType={estimateType} setEstimateType={setEstimateType} typeLocked={typeLocked} />
         </div>
       )}
