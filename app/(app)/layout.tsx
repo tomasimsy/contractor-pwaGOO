@@ -58,7 +58,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (!user) return null; // redirect effect above is already firing
 
   return (
-    <div className="flex min-h-screen bg-muted/40">
+    <div className={`flex min-h-screen ${estimatePage ? "bg-[var(--doc-page)]" : "bg-muted/40"}`}>
       {!estimatePage && <Sidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         {!estimatePage && <AppHeader />}

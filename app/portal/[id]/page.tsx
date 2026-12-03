@@ -446,10 +446,6 @@ export default async function CustomerPortalPage({
                           <p className="text-[9px] font-bold uppercase tracking-wide text-gray-500">Labor</p>
                           <p className="font-bold text-[#1f2429]">{money(area.labor_cost ?? 0)}</p>
                         </div>
-                        <div className="rounded-sm border border-[#e2e5e8] bg-[#f7f8f9] px-2 py-1.5 text-center">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-gray-500">Tax</p>
-                          <p className="font-bold text-[#1f2429]">{money(area.tax ?? 0)}</p>
-                        </div>
                         <div className="rounded-sm border border-[#1f2429] bg-[#1f2429] px-2 py-1.5 text-center">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-white/70">Estimated Repair</p>
                           <p className="font-bold text-white">{money(area.estimated_repair_cost ?? 0)}</p>

@@ -181,11 +181,12 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
 
       const materialCost = input.materialCost ?? 0;
       const laborCost = input.laborCost ?? 0;
-      const tax = input.tax ?? 0;
       // Always derived here, never trusted from the caller — matches
       // calculateAreaRepairCost() in financialCalculations.ts exactly,
       // so the UI's live preview and the persisted value can't drift.
-      const estimatedRepairCost = calculateAreaRepairCost(materialCost, laborCost, tax);
+      // Area tax is no longer captured: the column is written as 0.
+      const tax = 0;
+      const estimatedRepairCost = calculateAreaRepairCost(materialCost, laborCost);
 
       console.log("Creating roofing area:", {
         id,
@@ -215,7 +216,7 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
           materials_included: input.materialsIncluded ?? null,
           material_cost: materialCost,
           labor_cost: laborCost,
-          tax,
+          tax: 0,
           estimated_repair_cost: estimatedRepairCost,
         });
 
@@ -251,7 +252,7 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
         materialsIncluded: input.materialsIncluded ?? null,
         materialCost,
         laborCost,
-        tax,
+        tax: 0,
         estimatedRepairCost,
         createdBy: null,
         createdAt: now,
@@ -297,16 +298,13 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
       if (changes.materialsIncluded !== undefined) updateData.materials_included = changes.materialsIncluded;
       if (changes.materialCost !== undefined) updateData.material_cost = changes.materialCost;
       if (changes.laborCost !== undefined) updateData.labor_cost = changes.laborCost;
-      if (changes.tax !== undefined) updateData.tax = changes.tax;
-      // Re-derived whenever any of its three inputs change (falling back
-      // to the current row's stored value for any input NOT part of
-      // this update) — never accepted directly from the caller, so it
-      // can never be set out of sync with material/labor/tax.
-      if (changes.materialCost !== undefined || changes.laborCost !== undefined || changes.tax !== undefined) {
+      // Re-derived whenever either input changes (falling back to the
+      // current row's stored value for an input not part of this update)
+      // — never accepted directly from the caller.
+      if (changes.materialCost !== undefined || changes.laborCost !== undefined) {
         updateData.estimated_repair_cost = calculateAreaRepairCost(
           updateData.material_cost ?? currentArea.material_cost,
-          updateData.labor_cost ?? currentArea.labor_cost,
-          updateData.tax ?? currentArea.tax
+          updateData.labor_cost ?? currentArea.labor_cost
         );
       }
 

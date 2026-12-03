@@ -42,6 +42,15 @@ import type { UUID } from "@/lib/services/types";
 
 const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+// The stored name of the catch-all area is still "General items" (lookups in
+// EstimateForm match on it). Only the displayed text changes.
+const GENERAL_AREA_STORED_NAME = "General items";
+const GENERAL_AREA_LABEL = "Other work (not roof)";
+const displayAreaName = (name: string) => (name === GENERAL_AREA_STORED_NAME ? GENERAL_AREA_LABEL : name);
+// An area "needs details" until it has a cost or a line item. Measurements are
+// no longer entered in this form, so they don't count toward completeness.
+const areaNeedsDetails = (cost: number, itemCount: number) => cost === 0 && itemCount === 0;
+
 export interface RoofingAreaSaveInput {
   id?: UUID;
   estimateId: UUID;
@@ -66,20 +75,38 @@ export interface RoofingAreaSaveInput {
 
 /* Field styles for the area editor. "document" rows read as a table: a tan label cell beside the input. */
 const LABEL_DEFAULT = "block text-[10px] font-medium text-foreground mb-0.5";
-const LABEL_DOC = "self-stretch bg-[#F8F9F7] px-2.5 py-2 text-[13px] font-medium text-[#1B2430]";
+// Document layout: one system for every field, label and button in an area.
+// Labels sit above inputs at every width; the numeric row, Repair Item text
+// and photos all share the same 40px control height and 8px radius.
+const LABEL_DOC = "block text-[13px] font-medium text-[var(--doc-label)]";
+const LABEL_STACK = LABEL_DOC;
 const INPUT_DEFAULT = "w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
-const INPUT_DOC = "w-full border-0 bg-white px-2.5 py-2 text-[15px] font-medium text-[#1B2430] tabular-nums outline-none focus:bg-[#EEF6F5]";
+// Field: white control with a visible hairline border; teal ring on focus.
+const FIELD_BOX_DOC = "w-full min-w-0 min-h-10 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 text-[14px] leading-5 text-[var(--doc-ink)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--doc-hint)] hover:border-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/20";
+const INPUT_DOC = `${FIELD_BOX_DOC} tabular-nums`;
+const FIELD_DOC_LIGHT = FIELD_BOX_DOC;
 const TEXTAREA_DEFAULT = "w-full resize-none overflow-hidden rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
-// Light field for the roof area form in the document layout. The shared
-// INPUT_DEFAULT uses bg-card, which renders dark on this theme.
-const FIELD_DOC_LIGHT = "w-full rounded-lg border border-[#D9DDD7] bg-white px-2 py-1.5 text-sm text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
-const TEXTAREA_DOC ="w-full resize-none overflow-hidden border-0 bg-white px-2 py-1.5 text-sm text-[#1B2430] outline-none focus:bg-[#F8F9F7]";
-const ROW_DOC = "grid grid-cols-[120px_minmax(0,1fr)] border-t border-[#E2E5E0]";
-const GRID_DOC = "grid grid-cols-1 border-b border-[#E2E5E0] sm:grid-cols-2";
+const TEXTAREA_DOC = `${FIELD_BOX_DOC} resize-none overflow-hidden py-2.5`;
+// Label column beside its field on desktop; stacked on phones.
+// Label directly above its field at every width: no side columns to squeeze.
+const ROW_DOC = "flex min-w-0 flex-col gap-1.5";
+const GRID_DOC = "grid grid-cols-1 gap-4 lg:grid-cols-2";
+// Buttons: one filled primary per area at most; everything else outlined or ghost.
+const BTN_DOC_PRIMARY = "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--doc-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50";
+const BTN_DOC_OUTLINE = "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-medium text-[var(--doc-accent-strong)] transition-colors hover:border-[var(--doc-accent)] hover:bg-[var(--doc-accent-tint)] disabled:cursor-not-allowed disabled:opacity-50";
+// Collapsible section header inside an area: a plain row with a Show/Hide
+// action in teal, not another box. No border, no fill, so areas stay the
+// only card on the page.
+const SECTION_HEAD_DOC = "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 py-2 text-left text-[14px] font-semibold text-[var(--doc-ink)] transition-colors hover:text-[var(--doc-accent-strong)] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--doc-accent)]";
+// Estimated cost: a read-only tinted readout, clearly not an input.
+const CALC_DOC = "flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-3";
 
 export interface RoofingAreasEditorV2Props {
   /** Reports each area's line items as they change (document layout tables). */
   onLineItemsChange?: (areaId: UUID, items: DraftAreaLineItem[]) => void;
+  /** Each area's line items, so the editor can warn when an area has both
+   * cost entries and line items (both count toward the total). */
+  areaLineItems?: Record<string, DraftAreaLineItem[]>;
   /** "document" uses the cost-estimate palette (tan headers, cream panels). */
   variant?: "default" | "document";
   estimateId: UUID;
@@ -133,7 +160,7 @@ export interface RoofingAreasEditorV2Ref {
 }
 
 function RoofingAreasEditorV2Inner(
-  { variant = "default", estimateId, companyId, areas, onChange, onSave, onDelete, onAreaLineItemsSaved, onLineItemsChange }: RoofingAreasEditorV2Props,
+  { variant = "default", estimateId, companyId, areas, onChange, onSave, onDelete, onAreaLineItemsSaved, onLineItemsChange, areaLineItems }: RoofingAreasEditorV2Props,
   ref: React.ForwardedRef<RoofingAreasEditorV2Ref>
 ) {
   const doc = variant === "document";
@@ -153,6 +180,29 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
   // (stable across a rename), not area name, so collapsing/typing
   // never fights with a key-driven remount.
   const [collapsedAreas, setCollapsedAreas] = useState<Record<string, boolean>>({});
+  // First time an area id is seen, it opens collapsed if it is already complete
+  // and stays open if it still needs details. After that the user's toggle wins,
+  // so typing into an open area never collapses it under the cursor.
+  useEffect(() => {
+    setCollapsedAreas((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const area of areas) {
+        if (next[area.id] !== undefined) continue;
+        const cost = calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0);
+        const itemCount = areaLineItems?.[area.id]?.length ?? 0;
+        next[area.id] = !areaNeedsDetails(cost, itemCount);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [areas, areaLineItems]);
+  const summaryFor = (area: (typeof areas)[number]) => {
+    const cost = calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0);
+    const itemCount = areaLineItems?.[area.id]?.length ?? 0;
+    const photoCount = (areaPhotos[area.id]?.before.length ?? 0) + (areaPhotos[area.id]?.after.length ?? 0);
+    return { cost, itemCount, photoCount, needsDetails: areaNeedsDetails(cost, itemCount) };
+  };
   useEffect(() => {
     const loadPhotos = async () => {
       const photos: { [areaId: string]: { before: RoofingPhoto[]; after: RoofingPhoto[] } } = {};
@@ -200,8 +250,8 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         materialsIncluded: template.materialsIncluded,
         materialCost: template.materialCost,
         laborCost: template.laborCost,
-        tax: template.tax,
-        estimatedRepairCost: calculateAreaRepairCost(template.materialCost, template.laborCost, template.tax),
+        
+        estimatedRepairCost: calculateAreaRepairCost(template.materialCost, template.laborCost),
         companyId: "" as UUID,
       };
       onChange([...areas, newArea as RoofingArea]);
@@ -242,7 +292,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
           scopeItems: area.scopeItems ?? null,
           materialCost: area.materialCost ?? 0,
           laborCost: area.laborCost ?? 0,
-          tax: area.tax ?? 0,
+          tax: 0,
         });
         setAreaTemplates((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       } catch (err) {
@@ -315,10 +365,16 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
   );
 
   const handleAddArea = useCallback(() => {
+    // One more than the highest "Area N" in use, so deleting Area 1 from
+    // [Area 1, Area 2] and adding again gives "Area 3", not a duplicate "Area 2".
+    const highestAreaNumber = areas.reduce((max, a) => {
+      const match = /^Area (\d+)$/.exec((a.areaName ?? "").trim());
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
     const newArea: Partial<RoofingArea> = {
       id: crypto.randomUUID() as UUID,
       estimateId,
-      areaName: `Area ${areas.length + 1}`,
+      areaName: `Area ${highestAreaNumber + 1}`,
       sequenceNumber: areas.length,
       scopeItems: "",
       areaTotal: 0,
@@ -365,8 +421,8 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       materialsIncluded: t.materialsIncluded,
       materialCost: t.materialCost,
       laborCost: t.laborCost,
-      tax: t.tax,
-      estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost, t.tax),
+      tax: 0,
+      estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost),
       companyId: "" as UUID,
     };
     onChange([...areas, newArea as RoofingArea]);
@@ -405,7 +461,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         materialsIncluded: area.materialsIncluded ?? null,
         materialCost: area.materialCost ?? 0,
         laborCost: area.laborCost ?? 0,
-        tax: area.tax ?? 0,
+        tax: 0,
       });
       // The step the parent cannot reach on its own.
       await lineItemEditorRefs.current[area.id]?.save(saved.companyId, saved.id);
@@ -486,7 +542,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
           materialsIncluded: area.materialsIncluded ?? null,
           materialCost: area.materialCost ?? 0,
           laborCost: area.laborCost ?? 0,
-          tax: area.tax ?? 0,
+          tax: 0,
         });
         // One button, two writes: the area's own fields (just saved
         // above) and this area's line items (below), using `saved`'s
@@ -593,11 +649,26 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
     );
   }
 
+  const allSummaries = areas.map(summaryFor);
+  const summaryTotals = {
+    needingDetails: allSummaries.filter((s) => s.needsDetails).length,
+    photos: allSummaries.reduce((n, s) => n + s.photoCount, 0),
+    cost: allSummaries.reduce((n, s) => n + s.cost, 0),
+  };
+
   return (
     <div className="space-y-3">
+      <div className={`flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px] ${doc ? "px-1 text-[var(--doc-muted)]" : "rounded-lg bg-muted px-2.5 py-2 text-muted-foreground"}`}>
+        <span><strong className="font-semibold text-foreground">{areas.length}</strong> {areas.length === 1 ? "area" : "areas"}</span>
+        <span><strong className="font-semibold text-foreground">{summaryTotals.photos}</strong> {summaryTotals.photos === 1 ? "photo" : "photos"}</span>
+        <span className={summaryTotals.needingDetails > 0 ? (doc ? "font-semibold text-[var(--doc-warn)]" : "font-semibold text-amber-800") : undefined}>
+          {summaryTotals.needingDetails} {summaryTotals.needingDetails === 1 ? "needs" : "need"} details
+        </span>
+        <span className="ml-auto text-[var(--doc-muted)]">Area costs <strong className="font-semibold tabular-nums text-foreground">{formatMoney(summaryTotals.cost)}</strong></span>
+      </div>
       {areas.map((area, idx) => (
         /* Each area is a TINTED card with a solid header bar. Every
-           area card used to be `bg-white` on a white page, so two
+           area card used to be `bg-[var(--doc-surface)]` on a white page, so two
            adjacent areas were indistinguishable — reported live: "I
            still can't distinguish between 2 areas, both are white."
            The card now sits on `bg-muted` with its FIELDS on `bg-card`,
@@ -605,36 +676,37 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
            the numbered header makes "which area am I in" readable at a
            glance while scrolling. Tokens only — no `dark:` variants,
            which key off the OS rather than this app's data-theme. */
-        <div key={area.id} className={doc ? "overflow-hidden border border-[#E2E5E0] bg-white" : "overflow-hidden rounded-xl border border-primary  shadow-sm"}>
+        <div key={area.id} className={doc ? "overflow-hidden rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)]" : "overflow-hidden rounded-xl border border-primary  shadow-sm"}>
           <div
-            className={`flex items-center justify-between gap-3 px-3 py-2.5 sm:px-4 cursor-pointer select-none ${doc ? "bg-[#F8F9F7]" : "bg-primary"}`}
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 cursor-pointer select-none ${doc ? "bg-[var(--doc-tint)]" : "bg-primary"}`}
             onClick={() => setCollapsedAreas((prev) => ({ ...prev, [area.id]: !prev[area.id] }))}
           >
-            <h3 className={`flex min-w-0 items-center gap-2 font-semibold ${doc ? "text-[#1B2430]" : "text-primary-foreground"}`}>
-              <span className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${doc ? "bg-[#E7F3F2] text-[#0B5F5E]" : "bg-primary-foreground/20"}`}>
+            <h3 className={`flex min-w-[11rem] flex-1 items-center gap-3 font-semibold ${doc ? "text-[var(--doc-ink)]" : "text-primary-foreground"}`}>
+              <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${doc ? "bg-[var(--doc-accent)] text-white" : "bg-primary-foreground/20"}`}>
                 {idx + 1}
               </span>
-              <span className="min-w-0 truncate break-words">{area.areaName || `Area ${idx + 1}`}</span>
-            </h3>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className={`text-xs font-semibold tabular-nums ${doc ? "text-[#1B2430]" : "text-primary-foreground/90"}`}>
-                {formatMoney(calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0, area.tax ?? 0))}
+              <span className="flex min-w-0 flex-col">
+                <span className="min-w-0 truncate break-words text-[15px] leading-5">
+                  {area.areaName ? displayAreaName(area.areaName) : <span className={doc ? "text-[var(--doc-warn)]" : "text-[var(--doc-warn)]"}>Unnamed area</span>}
+                </span>
+                {collapsedAreas[area.id] && (
+                  <span className={`truncate text-[12px] font-normal leading-4 ${doc ? "text-[var(--doc-muted)]" : "text-primary-foreground/80"}`}>
+                    {[
+                      area.measurements?.trim(),
+                      `${summaryFor(area).itemCount} ${summaryFor(area).itemCount === 1 ? "item" : "items"}`,
+                      `${summaryFor(area).photoCount} ${summaryFor(area).photoCount === 1 ? "photo" : "photos"}`,
+                    ].filter(Boolean).join(" · ")}
+                  </span>
+                )}
               </span>
-              {companyId && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleSaveAreaAsTemplate(area);
-                  }}
-                  disabled={savingTemplateAreaIds.has(area.id)}
-                  aria-label="Save as template"
-                  title="Save as template"
-                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground/80 transition-colors hover:bg-primary-foreground/15 hover:text-primary-foreground disabled:opacity-50"
-                >
-                  {savingTemplateAreaIds.has(area.id) ? "Saving…" : "Save as Template"}
-                </button>
+            </h3>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {summaryFor(area).needsDetails && (
+                <span className={doc ? "rounded-full bg-[var(--doc-notice)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--doc-notice-text)]" : "rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900"}>Needs details</span>
               )}
+              <span className={doc ? "text-[15px] font-semibold tabular-nums text-[var(--doc-ink)]" : "text-xs font-semibold tabular-nums text-primary-foreground/90"}>
+                {formatMoney(summaryFor(area).cost)}
+              </span>
               <button
                 type="button"
                 onClick={(e) => {
@@ -643,67 +715,45 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
                 }}
                 disabled={deletingAreaIds.has(area.id) || savingAreaIds.has(area.id)}
                 aria-label="Delete area"
-                className="shrink-0 rounded-md p-1 text-primary-foreground/80 transition-colors hover:bg-primary-foreground/15 hover:text-primary-foreground disabled:opacity-50"
+                title="Delete area"
+                className={doc
+                  ? "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-danger-tint)] hover:text-[var(--doc-danger)] disabled:opacity-50"
+                  : "shrink-0 rounded-md p-1 text-primary-foreground/80 transition-colors hover:bg-primary-foreground/15 hover:text-primary-foreground disabled:opacity-50"}
               >
                 <Trash2 className="size-4" />
               </button>
-              <ChevronDown
-                className={`size-4 shrink-0 text-primary-foreground/80 transition-transform ${collapsedAreas[area.id] ? "-rotate-90" : ""}`}
-              />
+              <span
+                aria-hidden
+                className={doc ? "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--doc-muted)]" : "contents"}
+              >
+                <ChevronDown
+                  className={`size-4 shrink-0 transition-transform ${doc ? "" : "text-primary-foreground/80"} ${collapsedAreas[area.id] ? "-rotate-90" : ""}`}
+                />
+              </span>
             </div>
           </div>
 
           {!collapsedAreas[area.id] && (
           <>
 
-  <div className="space-y-2 p-2">
-  {/* Row: Title + Measurements */}
-  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-    <div>
-      <label className="block text-[10px] font-medium text-foreground mb-0.5">Title</label>
-      <input
-        type="text"
-        value={area.areaName}
-        onChange={(e) => handleUpdateArea(area.id, { areaName: e.target.value })}
-        className={doc ? FIELD_DOC_LIGHT : INPUT_DEFAULT}
-        placeholder="e.g., Front Slope"
-      />
-    </div>
-    <div>
-      <label className="block text-[10px] font-medium text-foreground mb-0.5">Measurements</label>
-      <input
-        type="text"
-        value={area.measurements ?? ""}
-        onChange={(e) => handleUpdateArea(area.id, { measurements: e.target.value })}
-        className={doc ? FIELD_DOC_LIGHT : INPUT_DEFAULT}
-        placeholder="e.g., 24 SQ, 12/12"
-      />
-    </div>
-  </div>
-
-  {/* Scope / Work Description field removed from this form per
-      request — not needed per area. area.scopeItems itself is
-      untouched (still read wherever it was previously set), just no
-      longer editable here. */}
-
-  {/* Notes – full width, now DISABLED */}
+  <div className={doc ? "space-y-3 p-3" : "space-y-2 p-2"}>
+  {/* Title only. Measurements and Notes are hidden: Repair Item covers the
+      detail. Stored values are kept and still shown on the PDF/portal. */}
   <div>
-    <label className="block text-[10px] font-medium text-foreground mb-0.5">Notes</label>
-    <textarea
-      ref={autoResizeTextarea}
-      value={area.notes ?? ""}
-      onChange={(e) => handleUpdateArea(area.id, { notes: e.target.value })}
-      className={`${doc ? TEXTAREA_DOC : TEXTAREA_DEFAULT} disabled:opacity-60 disabled:cursor-not-allowed`}
-      placeholder="Any other notes for this area"
-      rows={3}
-      disabled // <-- disabled as requested
+    <label className={doc ? LABEL_STACK : "block text-[10px] font-medium text-foreground mb-0.5"}>Title</label>
+    <input
+      type="text"
+      value={area.areaName}
+      onChange={(e) => handleUpdateArea(area.id, { areaName: e.target.value })}
+      className={doc ? FIELD_DOC_LIGHT : INPUT_DEFAULT}
+      placeholder="e.g., Front Slope"
     />
   </div>
 
   {/* ---- Repair Item (collapsible, open by default) ---- */}
   <details
     open
-    className={doc ? "border border-[#E2E5E0] bg-[#F8F9F7] p-2" : "rounded-lg border border-border bg-card/50 p-2"}
+    className={doc ? "group border-t border-[var(--doc-line)] pt-1" : "rounded-lg border border-border bg-card/50 p-2"}
     // Still re-measure on open: a textarea's ref callback fires while
     // display:none if this is ever collapsed and reopened (or starts
     // collapsed for an area whose data was loaded some other way) —
@@ -714,10 +764,17 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       e.currentTarget.querySelectorAll("textarea").forEach((el) => autoResizeTextarea(el as HTMLTextAreaElement));
     }}
   >
-    <summary className="text-xs font-semibold uppercase tracking-wide text-muted-foreground cursor-pointer select-none">
-      Repair Item
+    <summary className={doc ? `${SECTION_HEAD_DOC} cursor-pointer list-none` : "text-xs font-semibold uppercase tracking-wide text-muted-foreground cursor-pointer select-none"}>
+      Repair item
+      {doc && (
+        <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--doc-accent-strong)]">
+          <span className="group-open:hidden">Show</span>
+          <span className="hidden group-open:inline">Hide</span>
+          <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+        </span>
+      )}
     </summary>
-    <div className="mt-2 space-y-2">
+    <div className={doc ? "space-y-4 pt-3" : "mt-2 space-y-2"}>
       <div className={doc ? GRID_DOC : "grid grid-cols-1 gap-2 sm:grid-cols-2"}>
         <div className={doc ? ROW_DOC : undefined}>
           <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Defect</label>
@@ -776,24 +833,26 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <div className={doc ? ROW_DOC : undefined}>
-          <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Qty</label>
+      {/* Two per row on phones, four across on desktop. Labels sit above
+          each input here so the Unit select has the full cell width. */}
+      <div className={doc ? "grid grid-cols-2 gap-3 lg:grid-cols-4" : "grid grid-cols-2 gap-2 lg:grid-cols-4"}>
+        <div className="min-w-0">
+          <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Qty</label>
           <input
             type="number"
             min="0"
             step="any"
             value={area.quantity ?? 1}
             onChange={(e) => handleUpdateArea(area.id, { quantity: parseFloat(e.target.value) || 0 })}
-            className={doc ? INPUT_DOC : INPUT_DEFAULT}
+            className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>
-        <div className={doc ? ROW_DOC : undefined}>
-          <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Unit</label>
+        <div className="min-w-0">
+          <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Unit</label>
           <select
             value={area.quantityUnit ?? ""}
             onChange={(e) => handleUpdateArea(area.id, { quantityUnit: (e.target.value || null) as RoofingAreaQuantityUnit | null })}
-            className={doc ? INPUT_DOC : INPUT_DEFAULT}
+            className={doc ? `${INPUT_DOC} mt-1 pr-7` : INPUT_DEFAULT}
           >
             <option value="">—</option>
             {ROOFING_AREA_QUANTITY_UNITS.map((u) => (
@@ -801,45 +860,41 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
             ))}
           </select>
         </div>
-        <div className={doc ? ROW_DOC : undefined}>
-          <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Material $</label>
+        <div className="min-w-0">
+          <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Material $</label>
           <input
             type="number"
             min="0"
             step="any"
             value={area.materialCost ?? 0}
             onChange={(e) => handleUpdateArea(area.id, { materialCost: parseFloat(e.target.value) || 0 })}
-            className={doc ? INPUT_DOC : INPUT_DEFAULT}
+            className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>
-        <div className={doc ? ROW_DOC : undefined}>
-          <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Labor $</label>
+        <div className="min-w-0">
+          <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Labor $</label>
           <input
             type="number"
             min="0"
             step="any"
             value={area.laborCost ?? 0}
             onChange={(e) => handleUpdateArea(area.id, { laborCost: parseFloat(e.target.value) || 0 })}
-            className={doc ? INPUT_DOC : INPUT_DEFAULT}
-          />
-        </div>
-        <div className={doc ? ROW_DOC : undefined}>
-          <label className={doc ? LABEL_DOC : LABEL_DEFAULT}>Tax $</label>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={area.tax ?? 0}
-            onChange={(e) => handleUpdateArea(area.id, { tax: parseFloat(e.target.value) || 0 })}
-            className={doc ? INPUT_DOC : INPUT_DEFAULT}
+            className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>
       </div>
 
-      <div className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-sm ${doc ? "border border-[#E2E5E0] bg-white" : "border border-border bg-card"}`}>
-        <span className="text-muted-foreground">Estimated Repair Cost</span>
-        <span className="font-semibold text-foreground">
-          {formatMoney(calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0, area.tax ?? 0))}
+      {(area.materialCost ?? 0) + (area.laborCost ?? 0) > 0 && (areaLineItems?.[area.id]?.length ?? 0) > 0 && (
+        <p role="status" className="rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-2 py-1.5 text-xs leading-snug text-[var(--doc-notice-text)]">
+          This area has material or labour costs and line items. Both count toward the total, so check the same work isn&apos;t entered twice.
+        </p>
+      )}
+      <div className={doc ? CALC_DOC : "flex items-center justify-between rounded-lg border border-border bg-card px-2 py-1.5 text-sm"}>
+        <span className={doc ? "text-[14px] font-semibold text-[var(--doc-accent-strong)]" : "text-muted-foreground"}>
+          Estimated repair cost{doc && <span className="ml-2 text-[12px] font-normal text-[var(--doc-muted)]">material + labor</span>}
+        </span>
+        <span className={doc ? "text-lg font-bold tabular-nums text-[var(--doc-accent-strong)]" : "font-semibold text-foreground"}>
+          {formatMoney(calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0))}
         </span>
       </div>
     </div>
@@ -849,7 +904,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
   {/* Kept mounted when hidden: the editor also loads the area items the pricing total uses. */}
   <div className={ROOFING_LINE_ITEMS_ENABLED ? undefined : "hidden"}>
   <div className={doc ? "space-y-1.5" : undefined}>
-    <label className={doc ? "block text-[13px] font-semibold text-[#1B2430]" : LABEL_DEFAULT}>{doc ? (area.areaName === "General items" ? "General items" : `Area #${areas.filter((x) => x.areaName !== "General items").indexOf(area) + 1}`) : "Line Items"}</label>
+    <label className={doc ? "block text-[13px] font-semibold text-[var(--doc-ink)]" : LABEL_DEFAULT}>{doc ? (area.areaName === GENERAL_AREA_STORED_NAME ? GENERAL_AREA_LABEL : `Area #${areas.filter((x) => x.areaName !== "General items").indexOf(area) + 1}`) : "Line Items"}</label>
     <RoofingAreaLineItemEditor
       ref={(el) => {
         lineItemEditorRefs.current[area.id] = el;
@@ -864,25 +919,35 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
 
   {/* ---- Photos (collapsible) ---- */}
 {/* Photo section – custom collapsible with chevron */}
-<div className={doc ? "border border-[#E2E5E0] bg-[#F8F9F7] p-2" : "rounded-lg border border-primary/25 bg-primary/5 p-2"}>
+<div className={doc ? "border-t border-[var(--doc-line)] pt-1" : "rounded-lg border border-primary/25 bg-primary/5 p-2"}>
   {/* Header – clickable to toggle */}
   <div
-    className="flex items-center justify-between cursor-pointer select-none"
+    className={doc ? `${SECTION_HEAD_DOC} cursor-pointer` : "flex items-center justify-between cursor-pointer select-none"}
     onClick={() => setPhotoOpen(prev => ({ ...prev, [area.id]: !prev[area.id] }))}
   >
-    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary">
-      <Camera className="size-3.5 text-primary" />
+    <div className={doc ? "flex items-center gap-2" : "flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary"}>
+      <Camera className={doc ? "size-4 text-[var(--doc-accent-strong)]" : "size-3.5 text-primary"} />
       Area Photos
+      <span className="font-semibold normal-case tracking-normal text-[var(--doc-muted)]">
+        ({(areaPhotos[area.id]?.before.length ?? 0) + (areaPhotos[area.id]?.after.length ?? 0)})
+      </span>
     </div>
-    <button
-      type="button"
-      className="text-primary transition-transform duration-200"
-      style={{ transform: photoOpen[area.id] ? 'rotate(180deg)' : 'rotate(0deg)' }}
-    >
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-      </svg>
-    </button>
+    {doc ? (
+      <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--doc-accent-strong)]">
+        {photoOpen[area.id] ? "Hide" : "Show"}
+        <ChevronDown className={`size-4 shrink-0 transition-transform ${photoOpen[area.id] ? "rotate-180" : ""}`} aria-hidden />
+      </span>
+    ) : (
+      <button
+        type="button"
+        className="text-primary transition-transform duration-200"
+        style={{ transform: photoOpen[area.id] ? 'rotate(180deg)' : 'rotate(0deg)' }}
+      >
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    )}
   </div>
 
   {/* Content – collapses/expands */}
@@ -892,9 +957,9 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
     }`}
   >
     {(["before", "after"] as const).map((type) => (
-      <div key={type} className="space-y-1.5">
+      <div key={type} className={doc ? "space-y-2 px-3 py-3" : "space-y-1.5"}>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold capitalize text-foreground">{type}</span>
+          <span className={doc ? "text-[13px] font-semibold capitalize text-[var(--doc-ink)]" : "text-xs font-semibold capitalize text-foreground"}>{type}</span>
           <input
             ref={(el) => {
               if (el) fileInputRefs.current[`${area.id}-${type}`] = el;
@@ -942,7 +1007,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
             }}
             disabled={uploading[`${area.id}-${type}`] || savingAreaIds.has(area.id)}
             title={savingAreaIds.has(area.id) ? "Saving area…" : ""}
-            className="flex items-center gap-1 rounded-md border border-primary/40 px-2 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className={doc ? BTN_DOC_OUTLINE : "flex items-center gap-1 rounded-md border border-primary/40 px-2 py-0.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"}
           >
             <Upload className="size-3" />
             Add {type === "before" ? "Before" : "After"}
@@ -987,7 +1052,9 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
           type="button"
           onClick={handleAddArea}
           disabled={savingAreaIds.size > 0 || deletingAreaIds.size > 0}
-          className="flex-1 rounded-lg border-2 border-dashed border-primary/50 py-2.5 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50"
+          className={doc
+            ? `${BTN_DOC_PRIMARY} flex-1 py-2.5 text-sm`
+            : "flex-1 rounded-lg border-2 border-dashed border-primary/50 py-2.5 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50"}
         >
           <Plus className="inline size-4 mr-1" /> Add Another Area
         </button>
@@ -1008,7 +1075,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
               const t = areaTemplates.find((t) => t.id === e.target.value);
               if (t) handleAddFromTemplate(t);
             }}
-            className={`rounded-lg border-2 border-dashed px-3 py-2.5 text-sm font-semibold text-muted-foreground focus:outline-none ${doc ? "border-[#C9D3CE] bg-white" : "border-input bg-card focus:border-ring"}`}
+            className={`rounded-lg border-2 border-dashed px-3 py-2.5 text-sm font-semibold text-muted-foreground focus:outline-none ${doc ? "border-[var(--doc-line)] bg-[var(--doc-surface)]" : "border-input bg-card focus:border-ring"}`}
           >
             <option value="">Load a saved template…</option>
             {areaTemplates.map((t) => (

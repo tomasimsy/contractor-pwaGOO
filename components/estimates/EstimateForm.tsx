@@ -107,7 +107,7 @@ const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency"
  *
  * With the app on LIGHT and the OS on DARK, an earlier version of this
  * form applied dark-mode colours over a white page: measured at
- * near-white text (lab 97.8) on a #ffffff background. Unreadable.
+ * near-white text (lab 97.8) on a var(--doc-surface) background. Unreadable.
  *
  * `bg-card`, `text-foreground`, `border-input`, `bg-muted`,
  * `text-muted-foreground`, `text-primary` all resolve through the CSS
@@ -162,11 +162,11 @@ function Section({
   if (style === "document") {
     // Estimate design: a white card with a serif heading.
     return (
-      <section className="rounded-xl border border-[#E2E5E0] bg-white p-4">
+      <section className="rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-4 lg:p-5">
         <header className="mb-2.5 flex items-center gap-2">
-          <Icon className="size-4 shrink-0 text-[#5B6675]" />
-          <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">{title}</h2>
-          {hint && <span className="ml-1 hidden text-[13px] text-[#8A93A0] sm:block">{hint}</span>}
+          <Icon className="size-4 shrink-0 text-[var(--doc-muted)]" />
+          <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">{title}</h2>
+          {hint && <span className="ml-1 hidden text-[13px] text-[var(--doc-hint)] sm:block">{hint}</span>}
           {headerRight && <span className="ml-auto">{headerRight}</span>}
         </header>
         <div className="space-y-3">{children}</div>
@@ -189,7 +189,7 @@ function Section({
   return (
     <section
       className={`overflow-hidden rounded-xl border shadow-xs ${
-        accent ? "border-primary/25 border-l-4 border-l-primary bg-primary/5" : "border-border bg-card"
+        accent ? "border-primary/25 bg-primary/5" : "border-border bg-card"
       }`}
     >
       <header
@@ -218,39 +218,63 @@ function Section({
 
 const STEP_LABELS = ["Client", "Job and roof areas", "Pricing"];
 
+/** Plain boolean check. A type guard here would narrow `layout` in the
+ * classic branch, where the document-only checks below would then fail. */
+const isDocLayout = (value: string): boolean => value === "document";
+
+/** Document-layout steps: one slide each on phones, stacked on desktop. */
+const DOC_STEP_LABELS = ["Who and where", "What", "Scope", "Price and send"];
+
 /** The area that holds item and labour rows which are not roof work. */
 const GENERAL_AREA_NAME = "General items";
 
 // Document-style tables (the cost-estimate layout).
 const DOC_TABLE = "w-full border-collapse text-[13px]";
-const DOC_BAND = "bg-[#F8F9F7] text-[#5B6675]";
-const DOC_BODY = "border border-[#E2E5E0] bg-white";
-const DOC_ROW = "border-t border-[#E2E5E0]";
-const DOC_LABEL = "w-28 bg-[#F8F9F7] px-3 py-1 text-[#5B6675]";
+const DOC_BAND = "bg-[var(--doc-tint)] text-[var(--doc-muted)]";
+const DOC_BODY = "bg-[var(--doc-surface)]";
+const DOC_ROW = "";
+const DOC_LABEL = "w-28 bg-[var(--doc-tint)] px-3 py-1 text-[var(--doc-muted)]";
 const DOC_VALUE = "px-3 py-1";
-const DOC_FIELD = "w-full rounded-lg border border-[#D0D5CD] bg-white px-2 py-1 text-[#1B2430]";
+const DOC_FIELD = "w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 py-1 text-[var(--doc-ink)]";
 // Inputs in the item, labour, and totals tables look like plain text until hovered or focused.
-const DOC_CELL_INPUT = "w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-[#1B2430] outline-none hover:border-[#D0D5CD] focus:border-[#0E7C7B]";
+const DOC_CELL_INPUT = "w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-[var(--doc-ink)] outline-none hover:border-[var(--doc-line)] focus:border-[var(--doc-accent-strong)]";
 
 /** Unsaved new-estimate drafts live in this browser only (no server write).
  * Roof areas are not part of the draft and are not kept here. */
 const DRAFT_STORAGE_KEY = "contractor-pwa:estimate-draft:new";
 
-function readSavedDraft(): EstimateDraft | null {
+/** Roof areas and their line items live outside EstimateDraft (roofScope),
+ * so they are saved next to the draft in the same envelope. */
+interface SavedRoofScope {
+  areas: RoofingArea[];
+  areaLineItems: Record<string, DraftAreaLineItem[]>;
+}
+
+function readSavedDraft(): { draft: EstimateDraft; roofScope: SavedRoofScope } | null {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { version?: number; draft?: Partial<EstimateDraft> };
+    const parsed = JSON.parse(raw) as {
+      version?: number;
+      draft?: Partial<EstimateDraft>;
+      roofScope?: Partial<SavedRoofScope>;
+    };
     if (parsed?.version !== 1 || !parsed.draft) return null;
-    return { ...createEmptyEstimateDraft(), ...parsed.draft };
+    return {
+      draft: { ...createEmptyEstimateDraft(), ...parsed.draft },
+      roofScope: {
+        areas: Array.isArray(parsed.roofScope?.areas) ? parsed.roofScope.areas : [],
+        areaLineItems: parsed.roofScope?.areaLineItems ?? {},
+      },
+    };
   } catch {
     return null;
   }
 }
 
-function writeSavedDraft(draft: EstimateDraft) {
+function writeSavedDraft(draft: EstimateDraft, roofScope: SavedRoofScope) {
   try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, draft }));
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, draft, roofScope }));
   } catch {
     // Storage full or blocked: the form still works, just without a draft.
   }
@@ -282,12 +306,12 @@ const FieldErrorContext = createContext<Partial<Record<EstimateDraftField, strin
 function FieldError({ field }: { field: EstimateDraftField }) {
   const message = useContext(FieldErrorContext)[field];
   if (!message) return null;
-  return <p className="text-[11px] font-medium leading-snug text-[#B42318]">{message}</p>;
+  return <p className="text-[11px] font-medium leading-snug text-[var(--doc-danger)]">{message}</p>;
 }
 
-const DOC_COMPACT_CONTROL ="h-8 w-full rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
+const DOC_COMPACT_CONTROL ="h-9 lg:h-8 w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 lg:px-2.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none";
 
-const FORM_CONTROL = "h-9 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none";
+const FORM_CONTROL = "h-9 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none";
 /** Pricing & Totals. Owns only its own collapse state; every figure and
  * setter comes in as a prop from EstimateForm, which owns the draft. */
 interface PricingSectionProps {
@@ -321,10 +345,10 @@ function TermsPicker({
   const [open, setOpen] = useState(false);
   const current = ESTIMATE_TERMS_TEMPLATE_OPTIONS.find((t) => t.key === termsTemplate)?.label ?? "Standard";
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+    <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
       <div className="flex items-center justify-between gap-2">
         <span>Terms</span>
-        <button type="button" onClick={() => setOpen((v) => !v)} className="text-[11px] font-medium text-[#0E7C7B] hover:underline">
+        <button type="button" onClick={() => setOpen((v) => !v)} className="text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">
           {open ? "Done" : "Change"}
         </button>
       </div>
@@ -335,7 +359,7 @@ function TermsPicker({
           ))}
         </select>
       ) : (
-        <span className="truncate text-[13px] font-medium text-[#1B2430]">{current}</span>
+        <span className="truncate text-[13px] font-medium text-[var(--doc-ink)]">{current}</span>
       )}
     </div>
   );
@@ -364,7 +388,7 @@ function OptionalField({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="text-[12px] font-semibold text-[#0E7C7B] hover:underline"
+          className="text-[12px] font-semibold text-[var(--doc-accent-strong)] hover:underline"
         >
           + Add {label.toLowerCase()}
         </button>
@@ -382,9 +406,9 @@ function OptionalField({
             value={value}
             onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
             aria-label={label}
-            className="h-[30px] w-20 rounded-md border border-[#8FC4C0] bg-white px-2 text-right text-[13px] text-[#0B5F5E] focus:border-[#0E7C7B] focus:outline-none"
+            className="h-[30px] w-20 rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-right text-[13px] text-[var(--doc-accent-strong)] focus:border-[var(--doc-accent-strong)] focus:outline-none"
           />
-          {suffix && <span className="text-[13px] text-[#0B5F5E]">{suffix}</span>}
+          {suffix && <span className="text-[13px] text-[var(--doc-accent-strong)]">{suffix}</span>}
           <button
             type="button"
             aria-label={`Remove ${label.toLowerCase()}`}
@@ -392,7 +416,7 @@ function OptionalField({
               onChange(0);
               setOpen(false);
             }}
-            className="ml-1 px-1 text-[16px] leading-none text-[#5B6675] hover:text-[#1B2430]"
+            className="ml-1 px-1 text-[16px] leading-none text-[var(--doc-muted)] hover:text-[var(--doc-ink)]"
           >
             ×
           </button>
@@ -453,41 +477,39 @@ function PricingSection({
           const itemLines = estimateType === "roofing" ? roofingAreas.flatMap((area) => areaLineItems[area.id] ?? []) : lineItems;
           const sumOf = (category: "material" | "labor") =>
             itemLines.filter((item) => (category === "labor") === (item.category === "labor")).reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-          // Roofing costs are entered on each area (Material / Labor / Tax) as well as
+          // Roofing costs are entered on each area (Material / Labor) as well as
           // in its line items, so the breakdown adds both sources.
-          const areaSum = (key: "materialCost" | "laborCost" | "tax") =>
+          const areaSum = (key: "materialCost" | "laborCost") =>
             estimateType === "roofing" ? roofingAreas.reduce((sum, area) => sum + (Number(area[key]) || 0), 0) : 0;
           const itemsSum = sumOf("material") + areaSum("materialCost");
           const laborSum = sumOf("labor") + areaSum("laborCost");
-          const taxSum = areaSum("tax");
           const hasClient = !!manualClientId;
           const hasTitle = !!title.trim();
           return (
             <div className="space-y-4">
-              <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#0B5F5E]">Estimate total</div>
-                <div className="mt-1 font-[family-name:var(--font-doc-display)] text-[30px] font-semibold leading-none text-[#0B5F5E]">{formatMoney(total)}</div>
-                <div className="mt-3 space-y-2 border-t border-[#8FC4C0] pt-3 text-[13px] text-[#0B5F5E]">
+              <div className="bg-[var(--doc-tint)] px-2 py-3 lg:rounded-xl lg:p-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-accent-strong)]">Estimate total</div>
+                <div className="mt-1 font-[family-name:var(--font-doc-display)] text-[30px] font-semibold leading-none text-[var(--doc-accent-strong)]">{formatMoney(total)}</div>
+                <div className="mt-3 space-y-2 border-t border-[var(--doc-line)] pt-3 text-[13px] text-[var(--doc-accent-strong)]">
                   <div className="flex justify-between"><span>Items</span><span className="font-medium">{formatMoney(itemsSum)}</span></div>
                   <div className="flex justify-between"><span>Labor</span><span className="font-medium">{formatMoney(laborSum)}</span></div>
-                  {taxSum > 0 && <div className="flex justify-between"><span>Area tax</span><span className="font-medium">{formatMoney(taxSum)}</span></div>}
                   <OptionalField label="Markup" value={markup} onChange={setMarkup} />
                   <OptionalField label="Discount" value={discount} onChange={setDiscount} error="discount" />
                   <OptionalField label="Tax" value={taxRate} onChange={setTaxRate} suffix="%" />
                   <OptionalField label="Deposit" value={depositAmount} onChange={setDepositAmount} error="deposit" />
                 </div>
-                <div className="mt-3 flex justify-between rounded-lg bg-[#0E7C7B] p-2.5 text-sm font-semibold text-white">
+                <div className="mt-3 flex justify-between rounded-lg bg-[var(--doc-accent)] p-2.5 text-sm font-semibold text-white">
                   <span>Balance after deposit</span>
                   <span>{formatMoney(Math.max(0, total - depositAmount))}</span>
                 </div>
                 <div className="mt-2"><FieldError field="total" /></div>
               </div>
 
-              <div className="rounded-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4 text-[13px]">
-                <div className="mb-2 font-semibold text-[#0B5F5E]">Before you create</div>
+              <div className="bg-[var(--doc-tint)] px-2 py-3 lg:rounded-xl lg:p-4 text-[13px]">
+                <div className="mb-2 font-semibold text-[var(--doc-accent-strong)]">Before you create</div>
                 <div className="flex flex-col gap-2">
-                  <span className={hasClient ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasClient ? "✓ Client chosen" : "○ Choose a client"}</span>
-                  <span className={hasTitle ? "text-[#0B5F5E]" : "text-[#B45309]"}>{hasTitle ? "✓ Title added" : "○ Add a title"}</span>
+                  <span className={hasClient ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-warn)]"}>{hasClient ? "✓ Client chosen" : "○ Choose a client"}</span>
+                  <span className={hasTitle ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-warn)]"}>{hasTitle ? "✓ Title added" : "○ Add a title"}</span>
                 </div>
               </div>
             </div>
@@ -590,15 +612,15 @@ function JobSection({
           const selectedClient = clients.find((c) => c.id === manualClientId);
           return (
             <>
-            <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">
-              <div id="client" className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <div id="client" className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="flex min-w-0 flex-col gap-1">
-                  <div className="flex items-baseline gap-2 text-xs font-medium text-[#5B6675]">
+                  <div className="flex items-baseline gap-2 text-xs font-medium text-[var(--doc-muted)]">
                     <span>Client</span>
-                    <span className="min-w-0 truncate text-[11px] font-normal text-[#8A93A0]">
+                    <span className="min-w-0 truncate text-[11px] font-normal text-[var(--doc-hint)]">
                       Phone {selectedClient?.phone || "—"} · Email {selectedClient?.email || "—"}
                     </span>
-                    <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">
+                    <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">
                       + New client
                     </button>
                   </div>
@@ -610,7 +632,7 @@ function JobSection({
                   </select>
                   <FieldError field="client" />
                 </div>
-                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
                   Property
                   <span className="flex items-center gap-2">
                     <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
@@ -621,11 +643,11 @@ function JobSection({
                     </select>
                     <FieldError field="property" />
                     {manualClientId && (
-                      <button type="button" onClick={() => setShowNewPropertyModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
+                      <button type="button" onClick={() => setShowNewPropertyModal(true)} className="shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">+ New</button>
                     )}
                   </span>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
                   Project
                   <span className="flex items-center gap-2">
                     <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
@@ -634,10 +656,9 @@ function JobSection({
                         <option key={p.id} value={p.id}>{p.name}</option>
                       ))}
                     </select>
-                    <button type="button" onClick={() => setShowNewProjectModal(true)} className="shrink-0 text-[11px] font-medium text-[#0E7C7B] hover:underline">+ New</button>
+                    <button type="button" onClick={() => setShowNewProjectModal(true)} className="shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">+ New</button>
                   </span>
                 </label>
-                <TermsPicker termsTemplate={termsTemplate} setTermsTemplate={setTermsTemplate} />
               </div>
             </div>
             </>
@@ -823,7 +844,7 @@ function ScopeTemplates({ layout, estimateType, roofAreasRef, savedAreaTemplates
                 const t = savedAreaTemplates.find((x) => x.id === e.target.value);
                 if (t) roofAreasRef.current?.addFromTemplate(t);
               }}
-              className="h-[34px] rounded-lg border border-[#D0D5CD] bg-white px-2 text-[13px] text-[#1B2430]"
+              className="h-[34px] rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-[13px] text-[var(--doc-ink)]"
             >
               <option value="">Load a saved template…</option>
               {savedAreaTemplates.map((t) => (
@@ -892,23 +913,7 @@ function ScopeSection({
     },
   };
   // Left rail that marks the block being edited.
-  const focusRail = areaFocused && (
-    <span aria-hidden className="pointer-events-none absolute -left-2.5 inset-y-0 w-1 rounded-full bg-[#0E7C7B]" />
-  );
 
-  const titleScopeFields = (
-    <div className="space-y-2">
-      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-        Title *
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Front slope repair" aria-label="Title" className={DOC_COMPACT_CONTROL} />
-        <FieldError field="title" />
-      </label>
-      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#5B6675]">
-        Scope overview, shown on the PDF
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Describe the work in a sentence or two" aria-label="Scope" className="resize-y rounded-lg border border-[#D0D5CD] bg-white px-2.5 py-1.5 text-[13px] text-[#1B2430] focus:border-[#0E7C7B] focus:outline-none" />
-      </label>
-    </div>
-  );
   return (
     <>
       {/* ---------- 5. ATTACHMENTS (estimate-level) ----------
@@ -916,7 +921,12 @@ function ScopeSection({
           their OWN photo uploads, and two identically-labelled sections
           on one page is exactly why the per-area one was unfindable. */}
 {showStep(2) && estimate && (
-  <Section icon={Camera} title="Estimate Photos" hint="Apply to the whole estimate" accent>
+  <Section
+    icon={Camera}
+    title={estimateType === "roofing" ? "Other job photos" : "Estimate Photos"}
+    hint={estimateType === "roofing" ? "Not tied to a roof area" : "Apply to the whole estimate"}
+    accent
+  >
     {/* Toggle button – placed inside the Section so it appears on the right */}
     <div className="flex justify-end -mt-1 mb-2">
       <button
@@ -989,20 +999,13 @@ function ScopeSection({
       })()}
 
     <div ref={focusBlockRef} {...focusHandlers} className={layout !== "document" ? "contents" : estimateType === "roofing" ? "relative z-30" : "hidden"}>
-    {layout === "document" && estimateType === "roofing" && (
-      // Shares one outline with the Area details card below: no bottom
-      // border here, the card's top border is the divider between them.
-      <div className="rounded-t-xl border border-b-0 border-[#8FC4C0] bg-[#F1F7F6] p-3">{titleScopeFields}</div>
-    )}
-    {layout === "document" && estimateType === "roofing" && focusRail}
-    <details open className={layout === "document" ? (estimateType === "roofing" ? "rounded-b-xl border border-[#8FC4C0] bg-[#F1F7F6] p-4" : "hidden") : "contents"}>
-      <summary className={layout === "document" ? "mb-2.5 cursor-pointer font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]" : "hidden"}>
-        Area details: defects, photos, notes and templates
-      </summary>
+    {/* Roof areas sit directly in the Scope step (no extra collapsible wrapper). */}
+    <div className={layout === "document" ? (estimateType === "roofing" ? "" : "hidden") : "contents"}>
     {companyId ? (
       <RoofingAreasEditorV2
         ref={roofAreasRef}
         variant={layout === "document" ? "document" : "default"}
+        areaLineItems={areaLineItems}
         onLineItemsChange={(areaId, items) => setAreaLineItems((prev) => ({ ...prev, [areaId]: items }))}
         // Empty until the estimate itself is first created — every
         // drafted area's own estimateId is patched to the real one at
@@ -1047,27 +1050,9 @@ function ScopeSection({
     ) : (
       <p className="text-sm text-muted-foreground">Loading company details…</p>
     )}
-    </details>
+    </div>
     </div>
 
-      {layout === "document" && estimateType === "roofing" && !estimate && (
-        <section id="photos" className="rounded-xl border border-[#E2E5E0] bg-white p-4">
-          <div className="mb-2.5 flex flex-wrap items-baseline gap-2">
-            <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">Photos</h2>
-            <span className="text-[13px] text-[#8A93A0]">Before and after, per area</span>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled
-              className="h-[84px] w-[120px] rounded-[10px] border border-dashed border-[#C4CAC0] bg-white text-[13px] font-medium text-[#5B6675] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              + Add photo
-            </button>
-          </div>
-          <p className="mt-3 text-xs text-[#8A93A0]">Photos are added to each area once the estimate is saved.</p>
-        </section>
-      )}
   </>
 )}
 
@@ -1081,18 +1066,16 @@ function ScopeSection({
           the UI offering it in the first place. */}
       {layout === "document" && estimateType !== "roofing" ? (
         <div ref={focusBlockRef} {...focusHandlers} className="relative z-30 space-y-3">
-          {focusRail}
-          <div className="rounded-xl border border-[#E2E5E0] bg-white p-3">{titleScopeFields}</div>
           {showStep(2) && (
             <Section icon={ListChecks} title="Scope — Line Items">
-              <div className="[&_.bg-background]:bg-white! [&_.text-foreground]:text-[#1B2430]! [&_.text-muted-foreground]:text-[#5B6675]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
+              <div className="[&_.bg-background]:bg-[var(--doc-surface)]! [&_.text-foreground]:text-[var(--doc-ink)]! [&_.text-muted-foreground]:text-[var(--doc-muted)]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
             </Section>
           )}
         </div>
       ) : (
         showStep(2) && estimateType !== "roofing" && (
           <Section icon={ListChecks} title="Scope — Line Items">
-            <div className="[&_.bg-background]:bg-white! [&_.text-foreground]:text-[#1B2430]! [&_.text-muted-foreground]:text-[#5B6675]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
+            <div className="[&_.bg-background]:bg-[var(--doc-surface)]! [&_.text-foreground]:text-[var(--doc-ink)]! [&_.text-muted-foreground]:text-[var(--doc-muted)]!"><LineItemEditor items={lineItems} onChange={setLineItems} light /></div>
           </Section>
         )
       )}
@@ -1100,6 +1083,62 @@ function ScopeSection({
   );
 }
 
+
+/** One numbered step of the document-layout form. On phones it is one slide
+ * in the SlideTrack; from lg up the steps stack in the left column. */
+function StepCard({ n, title, errors = 0, children }: { n: number; title: string; errors?: number; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-4 lg:p-5">
+      <header className="mb-3 flex items-center gap-2.5">
+        <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--doc-accent-tint)] text-[11px] font-bold text-[var(--doc-accent-strong)]">{n}</span>
+        <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">{title}</h2>
+        {errors > 0 && <span className="ml-auto text-[11px] font-semibold text-[var(--doc-danger)]">{errors} to fix</span>}
+      </header>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
+
+/** Estimate type switch. Lives in step 2 because it decides what step 3 holds. */
+function EstimateTypeToggle({ estimateType, setEstimateType, typeLocked }: { estimateType: EstimateType; setEstimateType: (value: EstimateType) => void; typeLocked: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Estimate type" className="inline-flex gap-0.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-tint)] p-0.5 text-[13px]">
+      {(["roofing", "standard"] as const).map((t) => {
+        const active = estimateType === t;
+        return (
+          <label
+            key={t}
+            className={`flex h-8 cursor-pointer items-center rounded-md px-3 transition-colors focus-within:ring-[3px] focus-within:ring-[var(--doc-accent)]/25 ${
+              active
+                ? "bg-[var(--doc-accent)] font-medium text-white"
+                : "text-[var(--doc-label)] hover:text-[var(--doc-ink)]"
+            } ${typeLocked ? "cursor-not-allowed opacity-70" : ""}`}
+          >
+            <input type="radio" name="estimate-type" value={t} checked={active} disabled={typeLocked} onChange={() => setEstimateType(t)} className="sr-only" />
+            {t === "roofing" ? "Roofing estimate" : "Standard estimate"}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Title and scope overview, shared by step 2. */
+function TitleScopeFields({ title, description, setTitle, setDescription }: { title: string; description: string; setTitle: (value: string) => void; setDescription: (value: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+        Title *
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example, Front slope repair" aria-label="Title" className={DOC_COMPACT_CONTROL} />
+        <FieldError field="title" />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+        Scope overview, shown on the PDF
+        <textarea ref={(el) => autoResizeTextarea(el)} value={description} onChange={(e) => { setDescription(e.target.value); autoResizeTextarea(e.target); }} rows={2} placeholder="Describe the work in a sentence or two" aria-label="Scope" className="resize-none overflow-hidden rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2.5 py-1.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none" />
+      </label>
+    </div>
+  );
+}
 
 /**
  * Mobile swipe track for the document layout. Sections sit side by side on
@@ -1133,18 +1172,18 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
   if (!enabled) return <>{children}</>;
   return (
     <>
-      <nav aria-label="Estimate sections" className="mb-2 flex items-center gap-2 lg:hidden">
+      <nav aria-label="Estimate sections" className="mb-2 flex items-center gap-2 px-2 lg:hidden">
         <button
           type="button"
           aria-label="Previous section"
           disabled={active === 0}
           onClick={() => goTo(active - 1)}
-          className="h-8 shrink-0 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] font-medium text-[#1B2430] disabled:opacity-40"
+          className="h-8 shrink-0 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2.5 text-[13px] font-medium text-[var(--doc-ink)] disabled:opacity-40"
         >
           ‹ Prev
         </button>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
-          <span className="truncate text-[11px] font-semibold text-[#5B6675]" aria-live="polite">
+          <span className="truncate text-[11px] font-semibold text-[var(--doc-muted)]" aria-live="polite">
             Step {active + 1} of {labels.length}: {labels[active]}
           </span>
           <div className="flex items-center gap-1.5">
@@ -1155,7 +1194,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
                 aria-label={`Show ${label}`}
                 aria-current={active === i ? "true" : undefined}
                 onClick={() => goTo(i)}
-                className={`h-1.5 rounded-full transition-all ${active === i ? "w-5 bg-[#0E7C7B]" : "w-1.5 bg-[#C4CAC0]"}`}
+                className={`h-1.5 rounded-full transition-all ${active === i ? "w-5 bg-[var(--doc-accent)]" : "w-1.5 bg-[var(--doc-line)]"}`}
               />
             ))}
           </div>
@@ -1165,7 +1204,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
           aria-label="Next section"
           disabled={active === labels.length - 1}
           onClick={() => goTo(active + 1)}
-          className="h-8 shrink-0 rounded-lg border border-[#D0D5CD] bg-white px-2.5 text-[13px] font-medium text-[#1B2430] disabled:opacity-40"
+          className="h-8 shrink-0 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2.5 text-[13px] font-medium text-[var(--doc-ink)] disabled:opacity-40"
         >
           Next ›
         </button>
@@ -1241,13 +1280,15 @@ export function EstimateForm({
       .then(setSavedAreaTemplates)
       .catch(() => setSavedAreaTemplates([]));
   }, [layout, profile?.companyId, roofingAreaTemplateService]);
+  // A named row (the "General items" catch-all) is never added twice, even
+  // when it arrives in the same batch as a restored draft.
   const addAreaRow = (name?: string) =>
-    setRoofingAreas((prev) => [
+    setRoofingAreas((prev) => (name && prev.some((a) => a.areaName === name) ? prev : [
       ...prev,
       {
         id: crypto.randomUUID(),
         estimateId: estimate?.id ?? "",
-        areaName: name ?? `Item ${prev.length + 1}`,
+        areaName: name ?? `Area ${prev.length + 1}`,
         sequenceNumber: prev.length,
         scopeItems: "",
         areaTotal: 0,
@@ -1262,7 +1303,7 @@ export function EstimateForm({
         tax: 0,
         estimatedRepairCost: 0,
       } as unknown as RoofingArea,
-    ]);
+    ]));
 
   const [projects, setProjects] = useState<Project[]>([]);
   // Every job, title, terms, profile and pricing field lives in one draft
@@ -1287,8 +1328,10 @@ export function EstimateForm({
       return;
     }
     const saved = readSavedDraft();
-    if (saved && !isBlankDraft(saved)) {
-      dispatch({ type: "restoreDraft", draft: saved });
+    if (saved && (!isBlankDraft(saved.draft) || saved.roofScope.areas.length > 0)) {
+      dispatch({ type: "restoreDraft", draft: saved.draft });
+      dispatchRoofScope({ type: "setAreas", update: () => saved.roofScope.areas });
+      dispatchRoofScope({ type: "setAreaLineItems", update: () => saved.roofScope.areaLineItems });
       setDraftRestored(true);
     }
     setDraftReady(true);
@@ -1299,9 +1342,10 @@ export function EstimateForm({
     if (!draftReady || estimate) return;
     // An empty draft is not worth keeping; clearing it stops a blank
     // "restored" notice on the next visit.
-    if (isBlankDraft(draft)) clearSavedDraft();
-    else writeSavedDraft(draft);
-  }, [draftReady, draft, estimate]);
+    const roofScopeToSave: SavedRoofScope = { areas: roofingAreas, areaLineItems };
+    if (isBlankDraft(draft) && roofingAreas.length === 0) clearSavedDraft();
+    else writeSavedDraft(draft, roofScopeToSave);
+  }, [draftReady, draft, roofingAreas, areaLineItems, estimate]);
   function discardSavedDraft() {
     clearSavedDraft();
     dispatch({
@@ -1361,6 +1405,11 @@ export function EstimateForm({
   useEffect(() => {
     autoResizeTextarea(descriptionRef.current);
   }, [description]);
+  // A textarea on a hidden carousel slide measures 0px, so re-fit every
+  // textarea in the form when the visible step changes.
+  useEffect(() => {
+    document.querySelectorAll<HTMLTextAreaElement>("form textarea").forEach((el) => autoResizeTextarea(el));
+  }, [step, layout]);
   // estimateType, termsTemplate and profileId come from the draft above.
   // Terms are frozen onto the estimate at save (only the KEY is persisted).
   /** Which customer-facing brand this estimate presents as (PDF/email/
@@ -1492,8 +1541,8 @@ export function EstimateForm({
           materialsIncluded: t.materialsIncluded,
           materialCost: t.materialCost,
           laborCost: t.laborCost,
-          tax: t.tax,
-          estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost, t.tax),
+          tax: 0,
+          estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost),
         } as RoofingArea,
       ]);
       return;
@@ -1523,8 +1572,8 @@ export function EstimateForm({
           materialsIncluded: t.materialsIncluded,
           materialCost: t.materialCost,
           laborCost: t.laborCost,
-          tax: t.tax,
-          estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost, t.tax),
+          tax: 0,
+          estimatedRepairCost: calculateAreaRepairCost(t.materialCost, t.laborCost),
         } as RoofingArea,
       ]);
     });
@@ -1581,7 +1630,7 @@ export function EstimateForm({
   // total of $24.
   // Roofing subtotal from the live form state, so it moves as the user types.
   // Same rule as the server (getScopeLines): every area line item, plus each
-  // area's repair cost (material + labor + tax).
+  // area's repair cost (material + labor).
   // Estimate-level line items (the lineItems state) count too, as the saved
   // total does.
   const roofingLiveSubtotal =
@@ -1590,7 +1639,7 @@ export function EstimateForm({
       (sum, area) =>
         sum +
         (areaLineItems[area.id] ?? []).reduce((s, item) => s + item.quantity * item.unitPrice, 0) +
-        calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0, area.tax ?? 0),
+        calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0),
       0
     );
   // Every figure comes from calculateEstimate (financialCalculations.ts formulas).
@@ -1732,6 +1781,31 @@ export function EstimateForm({
   }
 
 
+  // Document-layout step props, built once so each step reads the same values.
+  const jobSectionProps: JobSectionProps = {
+    layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
+    manualClientId, setManualClientId, selectedProject, clientProperties, propertyId, setPropertyId,
+    pickedProjectProperty, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
+    setShowNewPropertyModal,
+  };
+  const scopeSectionProps: ScopeSectionProps = {
+    layout, estimateType, estimate, companyId: profile?.companyId ?? "", showStep, roofAreasRef, roofingAreas,
+    setRoofingAreas, areaLineItems, setAreaLineItems, lineItems, setLineItems, estimatePhotos, setEstimatePhotos,
+    refreshRoofingTotals, title, description, setTitle, setDescription, areaFocused, setAreaFocused, focusBlockRef,
+  };
+  const pricingSectionProps: PricingSectionProps = {
+    layout, estimateType, roofingAreas, areaLineItems, lineItems, manualClientId, title, total, markup, discount,
+    taxRate, depositAmount, setMarkup, setDiscount, setTaxRate, setDepositAmount,
+  };
+  const checklist = [
+    { label: "Client chosen", ok: !!(manualClientId || projectId) },
+    { label: "Title added", ok: !!title.trim() },
+    estimateType === "roofing"
+      ? { label: "Roof areas added", ok: roofingAreas.length > 0 }
+      : { label: "Line items added", ok: lineItems.length > 0 },
+    { label: "Total above zero", ok: total > 0 },
+  ];
+
   return (
     <SectionStyleContext.Provider value={layout === "document" ? "document" : layout === "flat" ? "flat" : "card"}>
     <>
@@ -1743,37 +1817,21 @@ export function EstimateForm({
       onFocusCapture={(e) => {
         if (focusBlockRef.current && !focusBlockRef.current.contains(e.target as Node)) setAreaFocused(false);
       }}
-      className={`${layout === "document" ? "w-full rounded-2xl bg-[#F4F5F2] p-3 text-[#1B2430] sm:p-4 [&_.text-foreground]:text-[#1B2430] [&_.text-muted-foreground]:text-[#5B6675]" : "mx-auto max-w-6xl"} lg:pb-28 ${navHidden ? "pb-24" : "pb-40"} ${
+      className={`${layout === "document" ? "w-full bg-[var(--doc-page)] p-0 text-[var(--doc-ink)] lg:rounded-2xl lg:p-4 [&_.text-foreground]:text-[var(--doc-ink)] [&_.text-muted-foreground]:text-[var(--doc-muted)]" : "mx-auto max-w-6xl"} lg:pb-28 ${navHidden ? "pb-24" : "pb-40"} ${
         layout === "document"
           ? "w-full lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5"
           : "space-y-4"
       }`}
     >
       {layout === "document" && (
-        <div className="col-span-full mb-3 flex flex-wrap items-center gap-3 border-b border-[#E2E5E0] pb-3 lg:col-span-2">
-          <Link href={basePath} className="shrink-0 text-xs font-medium text-[#5B6675] hover:text-[#1B2430]">
+        <div className="col-span-full mb-3 flex flex-wrap items-center gap-3 px-2 lg:col-span-2 lg:px-0">
+          <Link href={basePath} className="shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
             ← Estimates
           </Link>
-          <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[#E2E5E0]" />
-          <span className="font-[family-name:var(--font-doc-display)] text-lg font-semibold text-[#8A93A0]">
+          <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--doc-line)]" />
+          <span className="font-[family-name:var(--font-doc-display)] text-lg font-semibold text-[var(--doc-hint)]">
             {title.trim() || "Untitled estimate"}
           </span>
-          <div role="radiogroup" aria-label="Estimate type" className="ml-auto flex gap-0.5 rounded-[10px] bg-[#EEF0EC] p-[3px] text-[13px]">
-            {(["roofing", "standard"] as const).map((t) => {
-              const active = estimateType === t;
-              return (
-                <label
-                  key={t}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 ${
-                    active ? "bg-white font-semibold text-[#1B2430] shadow-sm" : "text-[#5B6675]"
-                  } ${typeLocked ? "cursor-not-allowed opacity-70" : ""}`}
-                >
-                  <input type="radio" name="estimate-type" value={t} checked={active} disabled={typeLocked} onChange={() => setEstimateType(t)} className="sr-only" />
-                  {t === "roofing" ? "Roofing" : "Standard"}
-                </label>
-              );
-            })}
-          </div>
         </div>
       )}
 
@@ -1795,7 +1853,7 @@ export function EstimateForm({
       )}
 
       {draftRestored && layout === "document" && (
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-[#EEF6F5] px-3 py-2 text-[13px] text-[#0B5F5E]">
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--doc-tint)] px-3 py-2 text-[13px] text-[var(--doc-accent-strong)]">
           <span>Restored your unsaved draft from this browser.</span>
           <button type="button" onClick={discardSavedDraft} className="shrink-0 font-semibold hover:underline">
             Discard draft
@@ -1813,7 +1871,27 @@ export function EstimateForm({
           document metadata, not the workspace, so they run full-width
           above the two-column split rather than competing with Line
           Items for the wide left column. */}
-      <SlideTrack enabled={layout === "document"} labels={["Client & job", "Scope", "Pricing & totals"]}>
+      {isDocLayout(layout) && (
+        <div className="mb-3 space-y-1.5">
+          <span className="block text-[13px] font-medium text-[var(--doc-label)]">Estimate type</span>
+          <EstimateTypeToggle estimateType={estimateType} setEstimateType={setEstimateType} typeLocked={typeLocked} />
+        </div>
+      )}
+      <SlideTrack enabled={layout === "document"} labels={layout === "document" ? DOC_STEP_LABELS : ["Client & job", "Scope", "Pricing & totals"]}>
+      {isDocLayout(layout) ? (<>
+        <StepCard n={1} title="Who and where" errors={[fieldErrors.client, fieldErrors.property].filter(Boolean).length}>
+          <JobSection {...jobSectionProps} />
+        </StepCard>
+        <StepCard n={2} title="What" errors={fieldErrors.title ? 1 : 0}>
+          <TitleScopeFields title={title} description={description} setTitle={setTitle} setDescription={setDescription} />
+          <TermsPicker termsTemplate={termsTemplate} setTermsTemplate={setTermsTemplate} />
+        </StepCard>
+        <StepCard n={3} title="Scope">
+          <ScopeTemplates layout={layout} estimateType={estimateType} roofAreasRef={roofAreasRef} savedAreaTemplates={savedAreaTemplates} />
+          <ScopeSection {...scopeSectionProps} />
+        </StepCard>
+        <PricingSection {...pricingSectionProps} />
+      </>) : (<>
       <div className={layout === "document" ? "space-y-3 lg:col-start-1 lg:row-start-2" : "space-y-4"}>
 
       <ScopeTemplates
@@ -1827,9 +1905,6 @@ export function EstimateForm({
 
 
 
-      {layout === "document" && areaFocused && (
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-20 bg-[#1B2430]/95 transition-opacity duration-200" />
-      )}
       {layout === "document" && (
         <JobSection
           layout={layout}
@@ -2026,14 +2101,14 @@ export function EstimateForm({
       {showStep(3) && (
       <div className={layout === "document" ? "lg:col-start-2 lg:row-start-2 lg:row-span-2 lg:sticky lg:top-6 lg:self-start" : "mt-4 sm:max-w-sm lg:sticky lg:top-4 lg:mt-0 lg:max-w-none"}>
       {layout === "document" && (
-        <div className="mb-3 rounded-xl bg-white p-3 text-[13px] text-[#1B2430] shadow-sm">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#5B6675]">Summary</div>
+        <div className="mb-3 rounded-xl bg-[var(--doc-surface)] p-3 text-[13px] text-[var(--doc-ink)] shadow-sm">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--doc-muted)]">Summary</div>
           <div className="mt-1 truncate font-semibold">{title.trim() || "Untitled estimate"}</div>
-          <div className="truncate text-[#5B6675]">
+          <div className="truncate text-[var(--doc-muted)]">
             {reviewClientName || "No client yet"}
             {reviewPropertyLabel ? ` · ${reviewPropertyLabel}` : ""}
           </div>
-          <div className="mt-1 text-[#5B6675]">
+          <div className="mt-1 text-[var(--doc-muted)]">
             {reviewItemCount} {estimateType === "roofing" ? "roof area" : "line item"}
             {reviewItemCount === 1 ? "" : "s"}
           </div>
@@ -2060,7 +2135,41 @@ export function EstimateForm({
       </div>
       )}
       </div>
+      </>)}
       </SlideTrack>
+
+      {/* Desktop summary: sits beside the four steps and follows the page. */}
+      {layout === "document" && (
+        <aside className="hidden lg:sticky lg:top-6 lg:col-start-2 lg:row-start-2 lg:row-span-4 lg:block lg:self-start">
+          <div className="rounded-xl bg-[var(--doc-surface)] p-4 text-[13px] text-[var(--doc-ink)] shadow-sm">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--doc-muted)]">Summary</div>
+            <div className="mt-1 truncate font-semibold">{title.trim() || "Untitled estimate"}</div>
+            <div className="truncate text-[var(--doc-muted)]">
+              {reviewClientName || "No client yet"}
+              {reviewPropertyLabel ? ` · ${reviewPropertyLabel}` : ""}
+            </div>
+            <div className="mt-1 text-[var(--doc-muted)]">
+              {reviewItemCount} {estimateType === "roofing" ? "roof area" : "line item"}
+              {reviewItemCount === 1 ? "" : "s"}
+            </div>
+            <div className="mt-3 flex items-baseline justify-between pt-3">
+              <span className="text-[var(--doc-muted)]">Total</span>
+              <span className="text-base font-semibold tabular-nums">{formatMoney(total)}</span>
+            </div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="text-[var(--doc-muted)]">Balance after deposit</span>
+              <span className="font-semibold tabular-nums">{formatMoney(Math.max(0, total - depositAmount))}</span>
+            </div>
+            <ul className="mt-3 space-y-1.5 pt-3">
+              {checklist.map((c) => (
+                <li key={c.label} className={c.ok ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-warn)]"}>
+                  {c.ok ? "✓" : "○"} {c.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      )}
 
       {/* ---------- STICKY ACTIONS ----------
           Offset by the 65px mobile bottom nav so the Save button is
@@ -2077,7 +2186,7 @@ export function EstimateForm({
     </button>
   </div>
 )}
-<div className={`sticky bottom-0 z-30 border-t border-[#E2E5E0] bg-white/95 px-3 py-2 text-[#1B2430] backdrop-blur supports-[backdrop-filter]:bg-white/80 sm:px-4 [&_.text-foreground]:text-[#1B2430] [&_.text-muted-foreground]:text-[#5B6675] ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
+<div className={`sticky bottom-0 z-30 border-t border-[var(--doc-line)] bg-[color-mix(in_srgb,var(--doc-surface)_95%,transparent)] px-2 py-2 text-[var(--doc-ink)] backdrop-blur supports-[backdrop-filter]:bg-[color-mix(in_srgb,var(--doc-surface)_80%,transparent)] lg:px-4[&_.text-foreground]:text-[var(--doc-ink)] [&_.text-muted-foreground]:text-[var(--doc-muted)] ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
   <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
     <div className="min-w-0">
       <div className="text-[8px] font-bold uppercase tracking-wider text-muted-foreground">Total</div>
@@ -2087,14 +2196,14 @@ export function EstimateForm({
       <button
         type="button"
         onClick={() => router.back()}
-        className={buttonClass("secondary")}
+        className={buttonClass("secondary", "h-[34px] px-3 text-[13px]")}
       >
         Cancel
       </button>
       <button
         type="submit"
         disabled={saving}
-        className="inline-flex h-[34px] items-center rounded-lg bg-[#0E7C7B] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0B6666] disabled:opacity-50"
+        className="inline-flex h-[34px] items-center rounded-lg bg-[var(--doc-accent)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--doc-accent-hover)] disabled:opacity-50"
       >
         {saving ? "Saving…" : estimate ? "Save Changes" : "Create"}
       </button>

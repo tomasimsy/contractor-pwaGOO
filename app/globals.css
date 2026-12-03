@@ -66,6 +66,27 @@
   --success: #16794f;
   --success-foreground: #ffffff;
   --border-strong: #a1a1aa;
+  /* Estimate form palette (components/estimates). Light values match the
+     original hard-coded colours; dark values keep contrast on the dark app. */
+  --doc-page: #f4f5f2;
+  --doc-surface: #ffffff;
+  --doc-tint: #f4f7f6;
+  --doc-field: #f1f5f3;
+  --doc-line: #d0d5cd;
+  --doc-ink: #1b2430;
+  --doc-label: #3d4a57;
+  --doc-muted: #5b6675;
+  --doc-hint: #8a93a0;
+  --doc-accent: #0e7c7b;
+  --doc-accent-hover: #0b6a69;
+  --doc-accent-strong: #0b5f5e;
+  --doc-accent-tint: #e7f3f2;
+  --doc-warn: #b45309;
+  --doc-danger: #b42318;
+  --doc-danger-tint: #fef3f2;
+  --doc-notice: #fff8eb;
+  --doc-notice-line: #e9b949;
+  --doc-notice-text: #8a5a00;
 }
 
 :root[data-theme="dark"] {
@@ -89,6 +110,25 @@
   --success: #34b579;
   --success-foreground: #05170f;
   --border-strong: #52525b;
+  --doc-page: #0a0a0a;
+  --doc-surface: #141a21;
+  --doc-tint: #1b2330;
+  --doc-field: #0e131a;
+  --doc-line: #2e3945;
+  --doc-ink: #edf1f4;
+  --doc-label: #c5ced8;
+  --doc-muted: #a3adb9;
+  --doc-hint: #7d8794;
+  --doc-accent: #1b8f8d;
+  --doc-accent-hover: #22a19e;
+  --doc-accent-strong: #7fd6d4;
+  --doc-accent-tint: #15302f;
+  --doc-warn: #f6b26b;
+  --doc-danger: #f97066;
+  --doc-danger-tint: #3a1d1b;
+  --doc-notice: #3a2d12;
+  --doc-notice-line: #8a6a1f;
+  --doc-notice-text: #f5d08a;
 }
 
 body {

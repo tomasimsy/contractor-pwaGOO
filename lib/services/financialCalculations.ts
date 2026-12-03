@@ -57,13 +57,13 @@ export function calculateSubtotal(lineItems: Array<{ total: number }>): number {
   return lineItems.reduce((sum, item) => sum + item.total, 0);
 }
 
-/** The ONE Roof Area "Estimated Repair Cost" formula — material + labor
- * + tax. Used by both RoofingAreaService (so the stored value is always
- * derived, never caller-computed) and the RoofingAreasEditorV2 UI (for
- * the live read-only preview before saving), so the two can never drift
- * apart the way a duplicated formula would risk. */
-export function calculateAreaRepairCost(materialCost: number, laborCost: number, tax: number): number {
-  return materialCost + laborCost + tax;
+/** The ONE Roof Area "Estimated Repair Cost" formula — material + labor.
+ * Area tax was dropped: tax is applied once, by the estimate's tax rate.
+ * Used by both RoofingAreaService (so the stored value is always derived,
+ * never caller-computed) and the RoofingAreasEditorV2 UI (for the live
+ * read-only preview before saving), so the two can never drift apart. */
+export function calculateAreaRepairCost(materialCost: number, laborCost: number): number {
+  return materialCost + laborCost;
 }
 
 export interface DocumentTotal {

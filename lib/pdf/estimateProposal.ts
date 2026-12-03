@@ -80,7 +80,6 @@ export interface EstimateProposalData {
   depositAmount: number;
   totalMaterialCost: number;
   totalLaborCost: number;
-  totalRoofTax: number;
 }
 
 /** `origin` is needed to build absolute photo URLs — the caller
@@ -215,7 +214,6 @@ export async function loadEstimateProposalData(
 
   const totalMaterialCost = roofingAreas.reduce((sum, a) => sum + (Number(a.material_cost) || 0), 0);
   const totalLaborCost = roofingAreas.reduce((sum, a) => sum + (Number(a.labor_cost) || 0), 0);
-  const totalRoofTax = roofingAreas.reduce((sum, a) => sum + (Number(a.tax) || 0), 0);
 
   const propertyAddress = await loadJobPropertyAddress(supabase, estimate.project_id);
   const projectName = await loadJobProjectName(supabase, estimate.project_id);
@@ -242,7 +240,6 @@ export async function loadEstimateProposalData(
     depositAmount,
     totalMaterialCost,
     totalLaborCost,
-    totalRoofTax,
   };
 }
 
@@ -253,7 +250,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
   const {
     estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, estimatePhotosByType, photoUrl, origin,
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
-    totalMaterialCost, totalLaborCost, totalRoofTax,
+    totalMaterialCost, totalLaborCost,
   } = data;
   const contractTotal = data.contractTotal ?? total + approvedChangeOrderTotal;
 
@@ -309,7 +306,6 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
             <div style="display: flex; gap: 20px; font-size: 11px;">
               <div><span style="color:#6b7280;">Material:</span> <strong style="color:#111827;">${formatCurrency(totalMaterialCost)}</strong></div>
               <div><span style="color:#6b7280;">Labor:</span> <strong style="color:#111827;">${formatCurrency(totalLaborCost)}</strong></div>
-              <div><span style="color:#6b7280;">Tax:</span> <strong style="color:#111827;">${formatCurrency(totalRoofTax)}</strong></div>
             </div>
           `
           : ""
@@ -402,7 +398,6 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                     <div style="display:flex; gap:10px; border-top:1px solid #e5e7eb; padding-top:12px; margin-top:4px;">
                       ${statTile("Material", formatCurrency(area.material_cost || 0))}
                       ${statTile("Labor", formatCurrency(area.labor_cost || 0))}
-                      ${statTile("Tax", formatCurrency(area.tax || 0))}
                       ${statTile("Estimated Repair", formatCurrency(area.estimated_repair_cost || 0), true)}
                     </div>
                   </div>
