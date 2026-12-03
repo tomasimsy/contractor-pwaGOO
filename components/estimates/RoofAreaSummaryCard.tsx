@@ -13,6 +13,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { RoofingArea } from "@/lib/services/roofingAreaService";
+import type { EstimateAreaLineItem } from "@/lib/services/estimateAreaLineItemService";
 
 /** Column template shared with the table header in EstimateDetail. */
 export const ROOF_AREA_ROW_GRID =
@@ -53,7 +54,7 @@ function Field({ label, value, emphasize = false }: { label: string; value: stri
   );
 }
 
-export function RoofAreaSummaryCard({ area, index, areaSubtotal }: { area: RoofingArea; index: number; areaSubtotal: number }) {
+export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: { area: RoofingArea; index: number; areaSubtotal: number; items?: EstimateAreaLineItem[] }) {
   const [open, setOpen] = useState(false);
   const hasImages = (area.beforePhotos?.length ?? 0) > 0 || (area.afterPhotos?.length ?? 0) > 0;
   const hasDetail = area.defect || area.location || area.correctiveAction || area.materialsIncluded;
@@ -98,6 +99,22 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal }: { area: Roofi
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {items.length > 0 && (
+            <div>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">Line items</span>
+              <ul className="mt-1 divide-y divide-[#E2E5E0] rounded-md border border-[#E2E5E0] bg-white">
+                {items.map((li) => (
+                  <li key={li.id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px]">
+                    <span className="min-w-0 truncate text-[#1B2430]">{li.name}</span>
+                    <span className="shrink-0 text-xs text-[#5B6675]">
+                      {li.quantity} × {formatMoney(li.unitPrice)} = <strong className="text-[#1B2430]">{formatMoney(li.total)}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

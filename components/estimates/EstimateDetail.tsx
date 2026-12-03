@@ -289,6 +289,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           estimatePhotoService.getForEstimate(e.id).catch(() => ({ before: [], after: [] })),
         ]);
         setEstimatePhotos(estimatePhotoResult);
+        setScopeLines(scope);
+        // Roof areas and each area's line items feed the per-area cards.
+        // Additive: if they fail to load, the rest of the page still shows.
+        if (e.estimateType === "roofing") {
+          const areas = await roofingAreaService.listForEstimate(e.id, true).catch(() => [] as RoofingArea[]);
+          setRoofingAreas(areas);
+          const itemsByArea = await Promise.all(
+            areas.map((a) => estimateAreaLineItemService.listForArea(a.id).catch(() => [] as EstimateAreaLineItem[]))
+          );
+          setAreaLineItems(Object.fromEntries(areas.map((a, i) => [a.id, itemsByArea[i]])));
+        }
         setProject(p);
         // Properties are additive: a failed lookup just hides the property line.
         if (p?.propertyId) {
@@ -624,21 +635,23 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         </div>
   );
 
+  const BAR_BUTTON = "max-sm:h-auto max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:py-1.5 max-sm:text-[11px] max-sm:shadow-none";
   return (
-    <PageContainer className="font-[family-name:var(--font-doc-body)] sm:px-0 sm:py-0 lg:px-0">
+    <PageContainer className="font-[family-name:var(--font-doc-body)] pb-4 sm:px-0 sm:py-0 sm:pb-0 lg:px-0">
       {/* Top Toolbar / Header — wraps to a second row on narrow screens
           instead of squeezing six icon buttons into one, which is what
  "quick-access buttons aligned cleanly" actually requires on a
           phone; `justify-between` alone only worked down to tablet
           width. */}
-<div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E5E0] bg-white px-0 py-2 sm:mb-4 sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
+<div className="sticky top-14 z-30 -mx-4 mb-3 flex flex-nowrap items-center justify-between gap-2 border-b border-[#E2E5E0] bg-white px-4 py-2 sm:static sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
         <div className="min-w-0 flex items-center gap-3">
           <Link href={editBasePath} className="shrink-0 text-xs font-medium text-[#5B6675] hover:text-[#1B2430]">
-            ← Estimates
+            ← <span className="hidden sm:inline">Estimates</span>
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[#E2E5E0] sm:block" />
-          <h1 className="hidden truncate font-[family-name:var(--font-doc-display)] text-base font-semibold tracking-tight text-[#1B2430] capitalize sm:block sm:text-lg">{estimate.title || "Untitled Estimate"}</h1>
+          <h1 className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[#1B2430] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</h1>
           <Badge tone={STATUS_TONE[estimate.status]} className="shrink-0">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</Badge>
+          <span className="shrink-0 text-sm font-semibold text-[#1B2430] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
               doc comment: signed/invoiced describe the DOCUMENT,
@@ -647,9 +660,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               doesn't duplicate/clutter the common draft/active states. */}
           {project?.status === "completed" && <DocPill tone="done" className="shrink-0">✓ Completed</DocPill>}
           {project?.status === "archived" && <DocPill tone="neutral" className="shrink-0">Archived</DocPill>}
-          <span className="hidden md:inline text-xs text-muted-foreground truncate">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
+          <span className="hidden md:inline text-xs text-muted-foreground truncate capitalize">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
+          <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-5 gap-1 border-t border-[#E2E5E0] bg-white px-2 py-1.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:flex sm:items-center sm:gap-1.5 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
           <button
             type="button"
             onClick={() => {
@@ -657,36 +671,26 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               setMoneyTab("expenses");
               expensesPanelRef.current?.openNewExpense();
             }}
-            className={DOC_BUTTON}
+            className={`${DOC_BUTTON} ${BAR_BUTTON}`}
             title="Expense"
           >
             <Receipt className="size-3.5" />
-            <span className="hidden sm:inline">Expense</span>
+            <span className="sm:inline">Expense</span>
           </button>
           <button
             type="button"
             onClick={() => paymentsPanelRef.current?.openNewPayment()}
             disabled={invoices.length === 0 || !canEditPayments}
             title={invoices.length === 0 ? "Sign estimate to generate invoice." : "Payment"}
-            className={DOC_BUTTON}
+            className={`${DOC_BUTTON} ${BAR_BUTTON}`}
           >
             <Wallet className="size-3.5" />
-            <span className="hidden sm:inline">Payment</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-             
-            className={DOC_BUTTON}
-            title="PDF"
-          >
-            <Download className="size-3.5" />
-            <span className="hidden sm:inline">PDF</span>
+            <span className="sm:inline">Payment</span>
           </button>
           <button
             type="button"
             onClick={() => setEmailModalOpen(true)}
-            className={`relative ${DOC_BUTTON}`}
+            className={`relative ${DOC_BUTTON} ${BAR_BUTTON}`}
             title={
               emailStatus
                 ? `Email Customer — last send ${EMAIL_STATUS_DOT_LABEL[emailStatus]}`
@@ -702,7 +706,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 />
               )}
             </span>
-            <span className="hidden sm:inline">Email</span>
+            <span className="sm:inline">Email</span>
           </button>
           {/* Same sms: URI approach as SharePortalPanel (see its header
               comment for why: no SMS provider/credentials needed, opens
@@ -715,11 +719,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             if (!estimate.customerToken || !smsPhone) {
               return (
                 <span
-                  className={`${DOC_BUTTON} cursor-not-allowed opacity-50`}
+                  className={`${DOC_BUTTON} ${BAR_BUTTON} cursor-not-allowed opacity-50`}
                   title={!estimate.customerToken ? "No portal link yet — re-save this estimate to generate one." : "This client has no phone number on file."}
                 >
                   <MessageSquare className="size-3.5" />
-                  <span className="hidden sm:inline">SMS</span>
+                  <span className="sm:inline">SMS</span>
                 </span>
               );
             }
@@ -733,18 +737,29 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             return (
               <a
                 href={buildSmsHref(smsPhone, smsBody)}
-                className={DOC_BUTTON}
+                className={`${DOC_BUTTON} ${BAR_BUTTON}`}
                 title="Text the estimate link to the customer"
               >
                 <MessageSquare className="size-3.5" />
-                <span className="hidden sm:inline">SMS</span>
+                <span className="sm:inline">SMS</span>
               </a>
             );
           })()}
-                    <Link href={`${editBasePath}/${estimate.id}/edit`} className={DOC_BUTTON} title="Edit">
+                    <Link href={`${editBasePath}/${estimate.id}/edit`} className={`${DOC_BUTTON} ${BAR_BUTTON}`} title="Edit">
             <Pencil className="size-3.5" />
-            <span className="hidden sm:inline">Edit</span>
+            <span className="sm:inline">Edit</span>
           </Link>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+             
+            className={DOC_BUTTON}
+            title="PDF"
+          >
+            <Download className="size-3.5" />
+            <span className="hidden sm:inline">PDF</span>
+          </button>
           {/* Only the ONE legal direct transition (see
               ValidationService's PROJECT_TRANSITIONS: in_progress ->
               completed) shows this button — a project in draft/active/
@@ -844,53 +859,38 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
 {/* Info grid: client, estimate, project and type in four boxes, as in
     the estimate design. Same values and links as the old text lines. */}
-<div className="grid grid-cols-1 gap-x-3 text-[11px] sm:grid-cols-2 sm:gap-3 sm:text-[13px]">
-  <div className="min-w-0 py-2 sm:rounded-lg sm:border sm:border-[#E2E5E0] sm:p-3">
-    <div className="text-[11px] text-[#5B6675]">Client</div>
+<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px]">
+  <div className="flex flex-wrap items-baseline gap-x-2">
+    <span className="text-[#5B6675]">Client</span>
     {client ? (
-      <>
-        <Link href={`/clients/${client.id}`} className="font-semibold text-[#1B2430] hover:underline">
-          {client.name}
-        </Link>
-        {client.phone && (
-          <div>
-            <a href={`tel:${client.phone}`} className="text-[#5B6675] hover:underline">
-              {client.phone}
-            </a>
-          </div>
-        )}
-        {client.address && (
-          <div className="text-[#5B6675]">{client.address.replace(/\s*\n\s*/g, ", ")}</div>
-        )}
-        {property && (
-          <div className="text-[#5B6675]">Property: {formatPropertyAddress(property)}</div>
-        )}
-      </>
+      <Link href={`/clients/${client.id}`} className="font-semibold text-[#1B2430] hover:underline">
+        {client.name}
+      </Link>
     ) : (
-      <div className="text-[#5B6675]">No client</div>
+      <span className="text-[#5B6675]">No client</span>
+    )}
+    {client?.phone && (
+      <a href={`tel:${client.phone}`} className="text-[#5B6675] hover:underline">
+        {client.phone}
+      </a>
     )}
   </div>
-  {/* On phones the estimate number and project are two more cells in the
-      same row (contents); on sm+ they stay together in one box. */}
-  <div className="hidden sm:block sm:min-w-0 sm:rounded-lg sm:border sm:border-[#E2E5E0] sm:p-3">
-    <div className="min-w-0 py-2 sm:py-0">
-      <div className="text-[11px] text-[#5B6675]">Estimate no.</div>
-      <div className="font-semibold text-[#1B2430]">
-        {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {new Date(estimate.createdAt).toLocaleDateString()}
-      </div>
-    </div>
-    <div className="min-w-0 py-2 sm:mt-2 sm:py-0">
-      <div className="text-[11px] text-[#5B6675]">Project</div>
-      {project ? (
-        <Link href={`/projects/${project.id}`} className="font-semibold text-[#1B2430] hover:underline">
-          {project.name}
-        </Link>
-      ) : (
-        <div className="text-[#5B6675]">No project</div>
-      )}
-    </div>
+  <div className="flex flex-wrap items-baseline gap-x-2">
+    <span className="text-[#5B6675]">Project</span>
+    {project ? (
+      <Link href={`/projects/${project.id}`} className="font-semibold text-[#1B2430] hover:underline">
+        {project.name}
+      </Link>
+    ) : (
+      <span className="text-[#5B6675]">No project</span>
+    )}
   </div>
 </div>
+{(client?.address || property) && (
+  <div className="mt-0.5 text-xs text-[#5B6675]">
+    {property ? `Property: ${formatPropertyAddress(property)}` : client?.address?.replace(/\s*\n\s*/g, ", ")}
+  </div>
+)}
 
 
 </div>
@@ -930,7 +930,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   {roofingAreas.map((area, idx) => {
                     const items = areaLineItems[area.id] ?? [];
                     const areaSubtotal = calculateSubtotal(items.map((li) => ({ total: calculateLineItemTotal(li) })));
-                    return <RoofAreaSummaryCard key={area.id} area={area} index={idx} areaSubtotal={areaSubtotal} />;
+                    return <RoofAreaSummaryCard key={area.id} area={area} index={idx} areaSubtotal={areaSubtotal} items={items} />;
                   })}
                 </div>
               </div>

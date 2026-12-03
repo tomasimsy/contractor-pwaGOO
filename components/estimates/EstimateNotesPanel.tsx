@@ -12,7 +12,7 @@
  */
 import { buttonClass } from "@/components/ui/Button";
 import { useCallback, useEffect, useState } from "react";
-import { StickyNote, Loader2, Trash2, Pencil, Plus } from "lucide-react";
+import { StickyNote, Loader2, Trash2, Pencil, Plus, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { listEstimateNotes, addEstimateNote, updateEstimateNote, deleteEstimateNote, type EstimateNote } from "@/lib/notes/estimateNotes";
 
@@ -39,6 +39,8 @@ export function EstimateNotesPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+  // Collapsed by default, same as the Activity Timeline below it.
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(async () => {
     const knownUsers = currentUserId && currentUserLabel ? { [currentUserId]: currentUserLabel } : {};
@@ -100,17 +102,24 @@ export function EstimateNotesPanel({
 
   return (
     <section className="rounded-xl border border-[#E2E5E0] bg-white">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#E2E5E0] px-4 py-2.5">
+      {/* Header — the whole row toggles the notes open and closed */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`flex w-full items-center justify-between px-4 py-2.5 text-left ${open ? "border-b border-[#E2E5E0]" : ""}`}
+      >
         <h2 className="flex items-center gap-2 font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">
           <StickyNote className="size-3.5 text-[#0B5F5E]" /> Notes
         </h2>
-        <span className="text-[10px] font-medium text-[#8A93A0]">
+        <span className="flex items-center gap-2 text-[10px] font-medium text-[#8A93A0]">
           {notes?.length || 0}
+          <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
-      </div>
+      </button>
 
       {/* Content */}
+      {open && (
       <div className="p-3.5">
         {/* Add Note */}
         <div className="mb-3 space-y-1.5">
@@ -228,6 +237,7 @@ export function EstimateNotesPanel({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }
