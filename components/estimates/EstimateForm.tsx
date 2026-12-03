@@ -1,7 +1,7 @@
 "use client";
 import { openAuthedPdf } from "@/lib/supabase/authedFetch";
 
-import { useState } from "react";
+import { useRef, useState, type TouchEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -14,6 +14,23 @@ import { supabase } from "@/lib/supabase/client";
 import ClientSelector from "@/components/forms/ClientSelector";
 import { EstimateCamera } from "@/components/ui/EstimateCamera";
 import SignaturePad from "@/components/signature/SignaturePad";
+
+type SectionKey = "job" | "scope" | "pricing";
+
+const SECTION_TABS: { key: SectionKey; label: string }[] = [
+  { key: "job", label: "Job" },
+  { key: "scope", label: "Scope" },
+  { key: "pricing", label: "Pricing" },
+];
+
+/** Horizontal swipe distance (px) needed to change section on touch screens. */
+const SWIPE_THRESHOLD = 60;
+
+/**
+ * Swipes that start on these elements are left alone: dragging inside a text
+ * field moves the caret/selection, and the signature pad needs every stroke.
+ */
+const SWIPE_IGNORE_SELECTOR = "input, textarea, select, canvas, [contenteditable='true'], [data-no-swipe]";
 
 /**
  * The unified Estimate Create/Edit form. All state, calculation, and
@@ -38,6 +55,8 @@ export default function EstimateForm({
   const [targetTotalInput, setTargetTotalInput] = useState("");
   const [showCOSheet, setShowCOSheet] = useState(false);
   const [editingCO, setEditingCO] = useState<FormChangeOrder | null>(null);
+  const [activeTab, setActiveTab] = useState<SectionKey>("job");
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   if (mode === "edit" && form.loading) {
     return (
@@ -82,6 +101,39 @@ export default function EstimateForm({
     setShowCOSheet(true);
   };
 
+  // Below lg: only the active section is visible (all three stay mounted so
+  // photo/signature component state survives switching). At lg: all show.
+  const panelClass = (key: SectionKey) => (activeTab === key ? "block animate-in fade-in duration-200" : "hidden lg:block");
+
+  const goToTab = (key: SectionKey) => {
+    setActiveTab(key);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest(SWIPE_IGNORE_SELECTOR)) {
+      touchStart.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    // Only clearly horizontal swipes count, so normal scrolling never flips tabs.
+    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const idx = SECTION_TABS.findIndex((tab) => tab.key === activeTab);
+    const next = SECTION_TABS[idx + (dx < 0 ? 1 : -1)];
+    if (next) goToTab(next.key);
+  };
+
   const saveDisabled = form.saving || (mode === "edit" && form.isLocked);
   const saveLabel = form.saving ? "Saving..." : mode === "create" ? "Save" : "Update";
 
@@ -106,11 +158,55 @@ export default function EstimateForm({
           </button>
           <div className="lg:hidden w-8" />
         </div>
+        {/* Mobile/tablet section tabs. Below lg: the form shows one section at
+            a time; tap a tab or swipe the content left/right to move between
+            them. At lg: all three sections sit side by side and this bar hides. */}
+        <div className="lg:hidden max-w-6xl mx-auto px-3 pb-2">
+          <div role="tablist" aria-label="Estimate sections" className="grid grid-cols-3 gap-1 bg-gray-100 rounded-xl p-1">
+            {SECTION_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                id={`estimate-tab-${t.key}`}
+                aria-selected={activeTab === t.key}
+                aria-controls={`estimate-panel-${t.key}`}
+                onClick={() => goToTab(t.key)}
+                className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === t.key ? "bg-white text-green-700 shadow-sm" : "text-gray-500"
+                }`}
+              >
+                {t.label}
+                {t.key === "pricing" && (
+                  <span className="ml-1 text-xs font-semibold text-gray-400">{formatCurrency(form.revisedTotal)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-center gap-1.5 mt-2" aria-hidden="true">
+            {SECTION_TABS.map((t) => (
+              <span
+                key={t.key}
+                className={`h-1.5 rounded-full transition-all ${activeTab === t.key ? "w-4 bg-green-700" : "w-1.5 bg-gray-300"}`}
+              />
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="max-w-6xl mx-auto p-3 lg:p-4 lg:grid lg:grid-cols-3 lg:gap-4 lg:items-start">
-        {/* Main column */}
-        <div className="lg:col-span-2 space-y-3 min-w-0">
+      <div
+        className="max-w-6xl lg:max-w-7xl mx-auto p-3 lg:p-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-4 lg:items-start"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        {/* Column 1 — Job: who, what, photos, notes */}
+        <section
+          role="tabpanel"
+          id="estimate-panel-job"
+          aria-labelledby="estimate-tab-job"
+          className={`${panelClass("job")} space-y-3 min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pb-2`}
+        >
+          <h2 className="hidden lg:block text-[11px] font-bold text-gray-500 uppercase tracking-wider px-1">Job</h2>
           {/* Client */}
           <div className="bg-white rounded-xl p-3 shadow-sm border border-gray-100">
             <ClientSelector selectedId={form.clientId} onSelect={form.setClientId} companyId={form.companyId} />
@@ -175,6 +271,27 @@ export default function EstimateForm({
             )}
           </div>
 
+          {/* Notes */}
+          <div className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 transition-all duration-200 focus-within:border-green-500 focus-within:shadow-md">
+            <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Notes</label>
+            <textarea
+              value={form.notes}
+              onChange={(e) => form.setNotes(e.target.value)}
+              className="w-full text-xs text-gray-700 placeholder:text-gray-400 focus:outline-none resize-none"
+              rows={2}
+              placeholder="Notes for client (optional)..."
+            />
+          </div>
+        </section>
+
+        {/* Column 2 — Scope: projects, line items, change orders */}
+        <section
+          role="tabpanel"
+          id="estimate-panel-scope"
+          aria-labelledby="estimate-tab-scope"
+          className={`${panelClass("scope")} space-y-3 min-w-0`}
+        >
+          <h2 className="hidden lg:block text-[11px] font-bold text-gray-500 uppercase tracking-wider px-1">Scope</h2>
           {/* Projects / Line Items */}
           {form.isLocked && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
@@ -195,7 +312,19 @@ export default function EstimateForm({
             </button>
           )}
 
-          {/* Pricing summary — inline card on mobile/tablet, replaced by the sticky right panel at lg: */}
+          {/* Change Orders */}
+          {mode === "edit" && <ChangeOrdersSection form={form} onNew={openNewChangeOrder} onEdit={openEditChangeOrder} />}
+        </section>
+
+        {/* Column 3 — Pricing & closing: totals, assignments, signature, payments, actions */}
+        <section
+          role="tabpanel"
+          id="estimate-panel-pricing"
+          aria-labelledby="estimate-tab-pricing"
+          className={`${panelClass("pricing")} space-y-3 min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pb-2`}
+        >
+          <h2 className="hidden lg:block text-[11px] font-bold text-gray-500 uppercase tracking-wider px-1">Pricing</h2>
+          {/* Pricing summary — no save button below lg: (the bottom save bar covers it) */}
           <div className="lg:hidden">
             <PricingSummary
               form={form}
@@ -207,8 +336,19 @@ export default function EstimateForm({
             />
           </div>
 
-          {/* Change Orders */}
-          {mode === "edit" && <ChangeOrdersSection form={form} onNew={openNewChangeOrder} onEdit={openEditChangeOrder} />}
+          <div className="hidden lg:block">
+            <PricingSummary
+              form={form}
+              onOpenTargetModal={() => {
+                setTargetTotalInput("");
+                setShowTargetModal(true);
+              }}
+              showSaveButton
+              onSave={handleSave}
+              saveDisabled={saveDisabled}
+              saveLabel={saveLabel}
+            />
+          </div>
 
           {/* Assigned Agent / Subcontractors */}
           {mode === "edit" && <AssignmentsSection form={form} />}
@@ -251,18 +391,6 @@ export default function EstimateForm({
               </div>
             </div>
           )}
-
-          {/* Notes */}
-          <div className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 transition-all duration-200 focus-within:border-green-500 focus-within:shadow-md">
-            <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Notes</label>
-            <textarea
-              value={form.notes}
-              onChange={(e) => form.setNotes(e.target.value)}
-              className="w-full text-xs text-gray-700 placeholder:text-gray-400 focus:outline-none resize-none"
-              rows={2}
-              placeholder="Notes for client (optional)..."
-            />
-          </div>
 
           {/* Lifecycle action buttons */}
           {mode === "edit" && (
@@ -309,22 +437,7 @@ export default function EstimateForm({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Desktop sticky pricing panel */}
-        <div className="hidden lg:block lg:sticky lg:top-20 lg:self-start">
-          <PricingSummary
-            form={form}
-            onOpenTargetModal={() => {
-              setTargetTotalInput("");
-              setShowTargetModal(true);
-            }}
-            showSaveButton
-            onSave={handleSave}
-            saveDisabled={saveDisabled}
-            saveLabel={saveLabel}
-          />
-        </div>
+        </section>
       </div>
 
       {/* Mobile sticky bottom save bar — the app renders a persistent global
