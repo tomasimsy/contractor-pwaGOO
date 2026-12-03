@@ -102,6 +102,9 @@ export async function loadEstimateProposalData(
   let estimateItems: any[];
   let rawRoofingAreas: any[];
   let rawRoofingAreaPhotos: any[];
+  // Sum of roof-area line items. Only loaded on the owner path; the
+  // customer-portal RPC bundle does not carry area line items.
+  let roofAreaLineTotal = 0;
   let rawEstimatePhotos: any[];
   let changeOrders: any[];
   let company: CompanySettings;
@@ -159,9 +162,14 @@ export async function loadEstimateProposalData(
           .is("deleted_at", null)
           .order("display_order", { ascending: true });
         rawRoofingAreaPhotos = photos || [];
-        // Note: estimate_area_line_items are fetched by the original
-        // route but never referenced in the template — preserved as
-        // dead work there; not carried over here since nothing reads it.
+        // Area line items feed the roofing subtotal (same rule as
+        // roofingScopeLines in estimateService).
+        const { data: areaLines } = await supabase
+          .from("estimate_area_line_items")
+          .select("total")
+          .in("estimate_area_id", areaIds)
+          .is("deleted_at", null);
+        roofAreaLineTotal = (areaLines || []).reduce((s: number, l: { total?: number | null }) => s + (Number(l.total) || 0), 0);
       }
     }
 
@@ -192,7 +200,12 @@ export async function loadEstimateProposalData(
     after: rawEstimatePhotos.filter((p) => p.photo_type === "after"),
   };
 
-  const subtotal = estimateItems.reduce((sum: number, i: { total?: number }) => sum + (i.total || 0), 0);
+  // Roofing: roof-area line items + each area's estimated repair cost (the
+  // two additive sources estimateService uses). Standard: estimate items.
+  const areaRepairTotal = rawRoofingAreas.reduce((s, a) => s + (Number(a.estimated_repair_cost) || 0), 0);
+  const subtotal = estimate.estimate_type === "roofing"
+    ? roofAreaLineTotal + areaRepairTotal
+    : estimateItems.reduce((sum: number, i: { total?: number }) => sum + (i.total || 0), 0);
   const markupAmount = estimate.markup || 0;
   const discountAmount = estimate.discount || 0;
   // Tax is charged on (subtotal + markup - discount), the same base the

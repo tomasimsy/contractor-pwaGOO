@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     // there's no linked estimate to have a portal page for at all
     // (invoice.estimateId is nullable; not every invoice comes from one).
     const pdfUrl = estimateCustomerToken
-      ? `${origin}/portal/${estimateCustomerToken}`
+      ? `${origin}/portal/${invoice.estimate_id}?token=${encodeURIComponent(estimateCustomerToken)}`
       : invoice.customer_token
         ? `${origin}/api/invoices/${invoice.id}/pdf?customerToken=${encodeURIComponent(invoice.customer_token)}`
         : null;

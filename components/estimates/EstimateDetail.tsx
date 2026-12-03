@@ -726,7 +726,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             // Brand-resolved, not window.location.origin — see
             // lib/portalDomain.ts's header. `origin` is only the
             // fallback for a null/unrecognized profile.
-            const portalUrl = `${portalOrigin}/portal/${estimate.customerToken}`;
+            const portalUrl = `${portalOrigin}/portal/${estimate.id}?token=${encodeURIComponent(estimate.customerToken)}`;
             const greeting = client?.name ? `Hi ${client.name.split(" ")[0]}, ` : "Hi, ";
             const from = companySettings?.company_name ? ` from ${companySettings.company_name}` : "";
             const smsBody = `${greeting}here's your estimate${from}. You can review, approve, and download it here: ${portalUrl}`;
@@ -1304,7 +1304,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
           {estimate.customerToken ? (
             <SharePortalPanel
-              portalUrl={`${portalOrigin}/portal/${estimate.customerToken}`}
+              portalUrl={`${portalOrigin}/portal/${estimate.id}?token=${encodeURIComponent(estimate.customerToken)}`}
               clientName={client?.name ?? null}
               clientPhone={client?.phone ?? null}
               clientEmail={client?.email ?? null}

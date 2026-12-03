@@ -69,7 +69,11 @@ export default async function CustomerPortalPage({
 }) {
   const { id } = await params;
   const { token: queryToken } = await searchParams;
-  const token = queryToken ?? "";
+  // Preferred form is /portal/<estimateId>?token=<token>. Links sent
+  // before that fix used /portal/<token>, so the path segment is accepted
+  // as the token when no ?token= is present. The RPC matches only real
+  // tokens, so an estimate id in the path returns nothing.
+  const token = queryToken ?? id;
   const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   const { data } = token ? await supabase.rpc("get_customer_portal", { p_token: token }) : { data: null };
