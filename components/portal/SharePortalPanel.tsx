@@ -36,6 +36,7 @@ export function SharePortalPanel({
   clientEmail,
   documentLabel,
   companyName,
+  phoneCompact = false,
 }: {
   portalUrl: string;
   clientName: string | null;
@@ -43,6 +44,8 @@ export function SharePortalPanel({
   clientEmail: string | null;
   documentLabel: string;
   companyName?: string | null;
+  /** Phones: hide SMS here (it is in the estimate's bottom action bar). */
+  phoneCompact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +69,7 @@ export function SharePortalPanel({
   return (
     <div className="space-y-1.5">
       {/* Action buttons - super compact */}
-      <div className="grid grid-cols-3 gap-1">
+      <div className={`grid gap-1 ${phoneCompact ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3"}`}>
         <button
           type="button"
           onClick={copy}
@@ -79,13 +82,13 @@ export function SharePortalPanel({
         {phone ? (
           <a
             href={buildSmsHref(phone, smsBody)}
-            className="inline-flex h-5 items-center justify-center gap-0.5 rounded bg-[#0B5F5E] px-1.5 text-[9px] font-medium text-white hover:bg-[#0B6666]"
+            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} h-5 items-center justify-center gap-0.5 rounded bg-[#0B5F5E] px-1.5 text-[9px] font-medium text-white hover:bg-[#0B6666]`}
           >
             <MessageSquare className="size-2.5" /> SMS
           </a>
         ) : (
           <span
-            className="inline-flex h-5 cursor-not-allowed items-center justify-center gap-0.5 rounded border border-[#E2E5E0] bg-[#F8F9F7] px-1.5 text-[9px] font-medium text-[#8A93A0]"
+            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} h-5 cursor-not-allowed items-center justify-center gap-0.5 rounded border border-[#E2E5E0] bg-[#F8F9F7] px-1.5 text-[9px] font-medium text-[#8A93A0]`}
             title="No phone number on file"
           >
             <MessageSquare className="size-2.5" /> SMS

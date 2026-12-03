@@ -16,7 +16,7 @@
 import { useEffect, useState, useCallback, useRef, Fragment } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
+import { ChevronDown,
   Pencil, Trash2, GitPullRequest, Receipt, Wallet,
   FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw,
 } from "lucide-react";
@@ -102,6 +102,8 @@ const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
 const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   /** Which panel of the Money card is showing. Panels stay mounted (hidden, not unmounted) so their refs keep working. */
   const [moneyTab, setMoneyTab] = useState<'invoice' | 'expenses' | 'jobcost'>('invoice');
+  // Customer card: collapsed by default on phones; always open on desktop (lg+).
+  const [customerOpen, setCustomerOpen] = useState(false);
 
   const expensesPanelRef = useRef<ProjectExpensesPanelRef>(null);
   const paymentsPanelRef = useRef<InvoicePaymentsPanelRef>(null);
@@ -1252,7 +1254,15 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               costing, notes, activity. Same panels as before, grouped. */}
           <aside className="order-2 lg:col-start-2 lg:sticky lg:top-6 lg:self-start flex flex-col gap-4">
 <hr className="border-t-2 border-[#E2E5E0] lg:hidden" />
-<section className="rounded-2xl border border-[#E2E5E0] bg-white p-4 shadow-sm">
+<section className="max-lg:order-3 rounded-2xl border border-[#E2E5E0] bg-white p-4 shadow-sm">
+    <button type="button" onClick={() => setCustomerOpen((v) => !v)} aria-expanded={customerOpen}
+      className="flex w-full items-center justify-between lg:hidden">
+      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1B2430]">
+        <Share2 className="size-3 text-[#5B6675]" /> Customer
+      </span>
+      <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
+    </button>
+    <div className={`${customerOpen ? "" : "hidden"} lg:block`}>
     {/* Tab Navigation */}
     <div className="flex gap-1 border-b border-[#E2E5E0] pb-1.5">
       <button
@@ -1296,7 +1306,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={() => setEmailModalOpen(true)}
-              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#0B5F5E] px-2 text-[11px] font-medium text-white hover:bg-[#0B5F5E]"
+              className="hidden h-6 items-center gap-1 rounded-md bg-[#0B5F5E] px-2 text-[11px] font-medium text-white hover:bg-[#0B5F5E] sm:inline-flex"
             >
               <Mail className="size-3" /> Send Email
             </button>
@@ -1309,6 +1319,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               clientPhone={client?.phone ?? null}
               clientEmail={client?.email ?? null}
               documentLabel="estimate"
+              phoneCompact
             />
           ) : (
             <p className="text-[11px] text-[#5B6675] italic">
@@ -1381,9 +1392,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         </div>
       )}
     </div>
+    </div>
   </section>
 
-<div>
+<div className="max-lg:order-1">
             {estimate.projectId && (
               <SubAgentTabsPanel
                 ref={subAgentTabsRef}
@@ -1401,7 +1413,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </div>
 
 {/* Money card: invoices & payments, expenses and job costing as tabs (design: Money). */}
-<div className="rounded-2xl border border-[#c9e3d3] bg-[#edf7f1] p-4 [&_.bg-gray-50]:bg-white [&_.bg-gray-100]:bg-white [&_.bg-emerald-50]:bg-white">
+<div className="max-lg:order-2 rounded-2xl border border-[#c9e3d3] bg-[#edf7f1] p-4 [&_.bg-gray-50]:bg-white [&_.bg-gray-100]:bg-white [&_.bg-emerald-50]:bg-white">
             <div role="tablist" aria-label="Money" className="mb-3 flex gap-1 border-b border-[#E2E5E0] pb-2">
               {([
                 ["invoice", "Invoice & payments"],
@@ -1524,7 +1536,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </div>
           </div>
 
-<div>
+<div className="max-lg:order-4">
             <EstimateNotesPanel
               companyId={estimate.companyId}
               estimateId={estimate.id}
@@ -1533,7 +1545,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             />
           </div>
 
-<details className="group rounded-2xl border border-[#E2E5E0] bg-white p-5 shadow-sm">
+<details className="max-lg:order-5 group rounded-2xl border border-[#E2E5E0] bg-white p-5 shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               <span className="flex items-center gap-2">
                 <History className="size-4 text-[#0B5F5E]" /> Activity Timeline
