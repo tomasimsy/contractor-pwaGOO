@@ -632,21 +632,42 @@ function JobSection({
                   </select>
                   <FieldError field="client" />
                 </div>
-                <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
-                  Property
-                  <span className="flex items-center gap-2">
-                    <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
-                      <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
-                      {clientProperties.map((p) => (
-                        <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
-                      ))}
-                    </select>
-                    <FieldError field="property" />
-                    {manualClientId && (
-                      <button type="button" onClick={() => setShowNewPropertyModal(true)} className="shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">+ New</button>
-                    )}
-                  </span>
-                </label>
+                {projectId ? (
+                  <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+                    Property
+                    <span className="min-w-0 truncate text-sm font-normal text-[var(--doc-ink)]">
+                      {pickedProjectProperty
+                        ? (pickedProjectProperty.nickname || formatPropertyAddress(pickedProjectProperty))
+                        : "None on this project"}
+                    </span>
+                  </div>
+                ) : (
+                  <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+                    Property
+                    <span className="flex items-center gap-2">
+                      <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" disabled={!manualClientId || clientProperties.length === 0} className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
+                        <option value="">
+                          {!manualClientId
+                            ? "Choose a client first"
+                            : clientProperties.length === 0
+                              ? "This client has no properties yet"
+                              : clientProperties.length > 1
+                                ? "Choose a property…"
+                                : "No property"}
+                        </option>
+                        {clientProperties.map((p) => (
+                          <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
+                        ))}
+                      </select>
+                      <FieldError field="property" />
+                      {manualClientId && (
+                        <button type="button" onClick={() => setShowNewPropertyModal(true)} className={`shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline${clientProperties.length === 0 ? " rounded border border-[var(--doc-accent-strong)] px-1.5 py-0.5" : ""}`}>
+                          {clientProperties.length === 0 ? "+ Add property" : "+ New"}
+                        </button>
+                      )}
+                    </span>
+                  </label>
+                )}
                 <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
                   Project
                   <span className="flex items-center gap-2">

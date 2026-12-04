@@ -57,7 +57,13 @@ export interface RoofingAreaLineItemEditorHandle {
 
 export type DraftAreaLineItem = Omit<EstimateAreaLineItemCreateInput, "areaId" | "companyId">;
 
-const CATEGORIES: DraftAreaLineItem["category"][] = ["material", "labor", "other"];
+const CATEGORIES: DraftAreaLineItem["category"][] = ["material", "labor", "travel", "other"];
+/** Quick-add buttons: the three cost rows a roof area is priced with. */
+const QUICK_ADD: { category: DraftAreaLineItem["category"]; label: string }[] = [
+  { category: "labor", label: "Labor" },
+  { category: "material", label: "Material" },
+  { category: "travel", label: "Travel" },
+];
 const UNITS: NonNullable<DraftAreaLineItem["unit"]>[] = ["EA", "SF", "SQFT", "SQ", "LF", "FT", "HR", "DAY", "LS"];
 
 function toDraft(item: EstimateAreaLineItem): DraftAreaLineItem {
@@ -86,11 +92,9 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
    * EstimateService.
    */
   onSaved?: () => void;
-  /** Button text; the area editor's document layout names the area here. */
-  addLabel?: string;
   /** Reports the rows as they are on screen, so the form's tables can show them before save. */
   onItemsChange?: (items: DraftAreaLineItem[]) => void;
-}>(function RoofingAreaLineItemEditor({ areaId, companyId, disabled = false, onSaved, addLabel, onItemsChange }, ref) {
+}>(function RoofingAreaLineItemEditor({ areaId, companyId, disabled = false, onSaved, onItemsChange }, ref) {
   const { estimateAreaLineItemService } = useServices();
   const [items, setItems] = useState<DraftAreaLineItem[]>([]);
   useEffect(() => {
@@ -367,14 +371,19 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
         </table>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => addItem()}
-          className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
-        >
-          <Plus className="size-3.5" /> {addLabel ?? "Add line item"}
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {QUICK_ADD.map((q) => (
+            <button
+              key={q.category}
+              type="button"
+              onClick={() => addItem(q.category)}
+              className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+            >
+              <Plus className="size-3.5" /> {q.label}
+            </button>
+          ))}
+        </div>
         <div className="text-xs text-gray-600">
           Area subtotal: <span className="font-semibold text-gray-900">{subtotal.toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>
         </div>

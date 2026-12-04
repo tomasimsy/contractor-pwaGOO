@@ -9,6 +9,7 @@ import {
 } from "@/lib/company";
 import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
+import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import {
   getEstimateTermsTemplate, overrideForTemplateKey, renderTermsBodyHtml, DEFAULT_ESTIMATE_TERMS_TEMPLATE,
   type EstimateTermsTemplateKey,
@@ -54,6 +55,41 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Labor / Material / Travel rows under one roof area. Pass only the rows
+ * that should show (see isFilledAreaLineItem). Empty string when there are
+ * none, so an area without filled rows renders exactly as it did before. */
+function areaLineItemsTableHtml(rows: Array<Record<string, any>>): string {
+  if (rows.length === 0) return "";
+  const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "-");
+  const cell = "padding:4px 6px; border-bottom:1px solid #eef0f2; font-size:11px; color:#374151;";
+  const head = "text-align:left; font-size:10px; color:#6b7280; text-transform:uppercase; padding:4px 6px; border-bottom:1px solid #d1d5db;";
+  const body = rows
+    .map(
+      (li) => `
+        <tr>
+          <td style="${cell}">${categoryLabel(li.category)}</td>
+          <td style="${cell}">${escapeHtml(li.name || "-")}</td>
+          <td style="${cell}">${li.quantity || 0} ${escapeHtml(li.unit || "")}</td>
+          <td style="${cell}">${formatCurrency(li.unit_price || 0)}</td>
+          <td style="${cell} text-align:right; font-weight:600;">${formatCurrency(li.total || 0)}</td>
+        </tr>`
+    )
+    .join("");
+  return `
+    <table style="width:100%; border-collapse:collapse; margin-top:12px;">
+      <thead>
+        <tr>
+          <th style="${head}">Type</th>
+          <th style="${head}">Item</th>
+          <th style="${head}">Qty</th>
+          <th style="${head}">Unit Price</th>
+          <th style="${head} text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${body}</tbody>
+    </table>`;
+}
+
 export interface EstimateProposalData {
   estimate: Record<string, any>;
   client: Record<string, any> | null;
@@ -64,6 +100,8 @@ export interface EstimateProposalData {
   company: Awaited<ReturnType<typeof getCompanySettingsByCompanyId>>;
   roofingAreas: Array<Record<string, any>>;
   roofingAreaPhotos: Array<Record<string, any>>;
+  /** Every roof area's line items (blank rows filtered at render time). */
+  roofingAreaLineItems: Array<Record<string, any>>;
   estimatePhotosByType: { before: Array<Record<string, any>>; after: Array<Record<string, any>> };
   photoUrl: (storagePath: string) => string;
   /** Same origin photoUrl is built from — kept here too so
@@ -105,6 +143,10 @@ export async function loadEstimateProposalData(
   // Sum of roof-area line items. Only loaded on the owner path; the
   // customer-portal RPC bundle does not carry area line items.
   let roofAreaLineTotal = 0;
+  // Every area's line item rows (all categories). Blank rows are filtered
+  // out when drawn, not here, so the total above still counts exactly what
+  // the estimate counts.
+  let rawAreaLineItems: any[] = [];
   let rawEstimatePhotos: any[];
   let changeOrders: any[];
   let company: CompanySettings;
@@ -117,6 +159,7 @@ export async function loadEstimateProposalData(
     estimateItems = bundle.items || [];
     rawRoofingAreas = bundle.roofing_areas || [];
     rawRoofingAreaPhotos = bundle.roofing_area_photos || [];
+    rawAreaLineItems = bundle.roofing_area_line_items || [];
     rawEstimatePhotos = bundle.estimate_photos || [];
     changeOrders = bundle.change_orders || [];
 
@@ -166,10 +209,11 @@ export async function loadEstimateProposalData(
         // roofingScopeLines in estimateService).
         const { data: areaLines } = await supabase
           .from("estimate_area_line_items")
-          .select("total")
+          .select("*")
           .in("estimate_area_id", areaIds)
           .is("deleted_at", null);
-        roofAreaLineTotal = (areaLines || []).reduce((s: number, l: { total?: number | null }) => s + (Number(l.total) || 0), 0);
+        rawAreaLineItems = areaLines || [];
+        roofAreaLineTotal = rawAreaLineItems.reduce((s: number, l: { total?: number | null }) => s + (Number(l.total) || 0), 0);
       }
     }
 
@@ -192,6 +236,7 @@ export async function loadEstimateProposalData(
 
   const roofingAreas = rawRoofingAreas;
   const roofingAreaPhotos = rawRoofingAreaPhotos;
+  const roofingAreaLineItems = rawAreaLineItems;
 
   const photoUrl = (storagePath: string) => `${options.origin}/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
 
@@ -240,6 +285,7 @@ export async function loadEstimateProposalData(
     company,
     roofingAreas,
     roofingAreaPhotos,
+    roofingAreaLineItems,
     estimatePhotosByType,
     photoUrl,
     origin: options.origin,
@@ -261,7 +307,7 @@ export async function loadEstimateProposalData(
  * PDF) without a second copy of ~1500 lines of markup. */
 export function renderEstimateProposalHtml(data: EstimateProposalData): { docTitle: string; bodyHtml: string } {
   const {
-    estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, estimatePhotosByType, photoUrl, origin,
+    estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, roofingAreaLineItems, estimatePhotosByType, photoUrl, origin,
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
     totalMaterialCost, totalLaborCost,
   } = data;
@@ -413,6 +459,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                       ${statTile("Labor", formatCurrency(area.labor_cost || 0))}
                       ${statTile("Estimated Repair", formatCurrency(area.estimated_repair_cost || 0), true)}
                     </div>
+                    ${areaLineItemsTableHtml(roofingAreaLineItems.filter((li) => li.estimate_area_id === area.id && isFilledAreaLineItem(li)))}
                   </div>
                 `;
               })

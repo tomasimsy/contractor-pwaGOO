@@ -20,7 +20,7 @@ export interface EstimateAreaLineItem {
   id: UUID;
   areaId: UUID;
   companyId: UUID;
-  category: "material" | "labor" | "other";
+  category: "material" | "labor" | "travel" | "other";
   name: string;
   description: string | null;
   quantity: number;
@@ -36,7 +36,7 @@ export interface EstimateAreaLineItem {
 export interface EstimateAreaLineItemCreateInput {
   areaId: UUID;
   companyId: UUID;
-  category: "material" | "labor" | "other";
+  category: "material" | "labor" | "travel" | "other";
   name: string;
   description?: string | null;
   quantity: number;
@@ -47,7 +47,7 @@ export interface EstimateAreaLineItemCreateInput {
 }
 
 export interface EstimateAreaLineItemUpdateInput {
-  category?: "material" | "labor" | "other";
+  category?: "material" | "labor" | "travel" | "other";
   name?: string;
   description?: string | null;
   quantity?: number;

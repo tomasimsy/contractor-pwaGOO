@@ -30,7 +30,6 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useToast } from "@/components/ui/useToast";
 import { useServices } from "@/components/providers/ServicesProvider";
 import type { DraftAreaLineItem } from "./RoofingAreaLineItemEditor";
-import { ROOFING_LINE_ITEMS_ENABLED } from "@/lib/featureFlags";
 import { RoofingAreaLineItemEditor, type RoofingAreaLineItemEditorHandle } from "./RoofingAreaLineItemEditor";
 import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
 import { ROOFING_AREA_QUANTITY_UNITS, type RoofingAreaQuantityUnit } from "@/lib/services/roofingAreaService";
@@ -900,9 +899,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
     </div>
   </details>
 
-  {/* ---- Line Items ---- */}
-  {/* Kept mounted when hidden: the editor also loads the area items the pricing total uses. */}
-  <div className={ROOFING_LINE_ITEMS_ENABLED ? undefined : "hidden"}>
+  {/* ---- Line Items: Labor / Material / Travel rows, per area ---- */}
   <div className={doc ? "space-y-1.5" : undefined}>
     <label className={doc ? "block text-[13px] font-semibold text-[var(--doc-ink)]" : LABEL_DEFAULT}>{doc ? (area.areaName === GENERAL_AREA_STORED_NAME ? GENERAL_AREA_LABEL : `Area #${areas.filter((x) => x.areaName !== "General items").indexOf(area) + 1}`) : "Line Items"}</label>
     <RoofingAreaLineItemEditor
@@ -911,10 +908,8 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       }}
       areaId={area.id}
       companyId={area.companyId || null}
-      addLabel={doc ? `Add Line Item · Area #${idx + 1}` : undefined}
       onItemsChange={(items) => onLineItemsChange?.(area.id, items)}
     />
-  </div>
   </div>
 
   {/* ---- Photos (collapsible) ---- */}

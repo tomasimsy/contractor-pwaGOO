@@ -45,6 +45,7 @@ function roofingData(overrides: Partial<EstimateProposalData> = {}): EstimatePro
     company: { default_deposit_percentage: 50, name: "One Square Roofing" },
     roofingAreas: [area],
     roofingAreaPhotos: [],
+    roofingAreaLineItems: [],
     estimatePhotosByType: { before: [], after: [] },
     photoUrl: (p: string) => `/photo/${p}`,
     origin: "http://localhost:3000",

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { getEstimateTermsTemplate } from "@/lib/estimateTerms";
+import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
@@ -38,7 +39,7 @@ type PortalPayload = {
 type PortalPhoto = { id: string; photo_type: "before" | "after"; storage_path: string; display_order: number };
 type PortalAreaPhoto = PortalPhoto & { area_id: string; area_name: string };
 type PortalPhotosPayload = { estimate_photos: PortalPhoto[]; area_photos: PortalAreaPhoto[] };
-type PortalAreaLineItem = { id: string; name: string; quantity: number; unit_price: number; unit: string | null; total: number };
+type PortalAreaLineItem = { id: string; category: string | null; name: string; quantity: number; unit_price: number; unit: string | null; total: number };
 type PortalArea = {
   id: string; area_name: string | null; sequence_number: number; estimated_repair_cost: number | null;
   measurements: string | null; quantity: number | null; quantity_unit: string | null;
@@ -151,6 +152,9 @@ export default async function CustomerPortalPage({
   // means this page never breaks on a deploy where the DB migration
   // and the code land at slightly different times.
   const portalAreas = ((portalAreasData as PortalArea[] | null) ?? []).map((a) => ({ ...a, line_items: a.line_items ?? [] }));
+  // Every area's filled Labor / Material / Travel rows, shown in the
+  // signing panel. Blank rows (no name, $0) are left out.
+  const signingLineRows = portalAreas.flatMap((a) => a.line_items.filter(isFilledAreaLineItem));
 
   if (!estimate) {
     return (
@@ -456,19 +460,6 @@ export default async function CustomerPortalPage({
                         </div>
                       </div>
 
-                      {area.line_items.length > 0 && (
-                        <div className="space-y-1 border-t border-[#eef0f2] p-4 text-[11px]">
-                          {area.line_items.map((li) => (
-                            <div key={li.id} className="flex justify-between items-start gap-2 text-gray-700">
-                              <span className="break-words">
-                                {li.name || "—"}
-                                {li.quantity > 1 && <span className="text-gray-400"> × {li.quantity}{li.unit ? ` ${li.unit}` : ""}</span>}
-                              </span>
-                              <span className="font-medium shrink-0">{money(li.total)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
 
                       {(photos.before.length > 0 || photos.after.length > 0) && (
                         <div className="grid grid-cols-1 gap-3 border-t border-[#eef0f2] p-4 sm:grid-cols-2">
@@ -798,6 +789,36 @@ export default async function CustomerPortalPage({
 
         {/* SIGNATURE / APPROVAL — a sticky panel beside the document on desktop, below it on phones. */}
         <aside className="mt-6 lg:sticky lg:top-6 lg:mt-0">
+          {/* LINE ITEMS — same columns as the estimate PDF's item table. */}
+          {signingLineRows.length > 0 && (
+            <div className="mb-6">
+              <p className={sectionTitle}>Line Items</p>
+              <div className="overflow-x-auto rounded-md border border-[#e2e5e8]">
+                <table className="w-full text-[11px]">
+                  <thead className="bg-[#f7f8f9] text-[10px] uppercase tracking-wide text-gray-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-semibold">Type</th>
+                      <th className="px-3 py-2 text-left font-semibold">Item</th>
+                      <th className="px-3 py-2 text-left font-semibold">Qty</th>
+                      <th className="px-3 py-2 text-left font-semibold">Unit Price</th>
+                      <th className="px-3 py-2 text-right font-semibold">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#eef0f2] text-gray-700">
+                    {signingLineRows.map((li) => (
+                      <tr key={li.id}>
+                        <td className="px-3 py-2 capitalize">{li.category ?? "—"}</td>
+                        <td className="px-3 py-2 break-words">{li.name || "—"}</td>
+                        <td className="px-3 py-2">{li.quantity}{li.unit ? ` ${li.unit}` : ""}</td>
+                        <td className="px-3 py-2">{money(li.unit_price ?? 0)}</td>
+                        <td className="px-3 py-2 text-right font-bold text-[#1f2429]">{money(li.total ?? 0)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           {/* SIGNATURE / APPROVAL — matches the PDF's .signature-box:
               a plain bordered box, centered content. Green border only
               once actually signed, same accent this page already used. */}
