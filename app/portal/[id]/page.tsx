@@ -296,7 +296,7 @@ export default async function CustomerPortalPage({
         </div>
       )}
 
-      <main className="mx-auto max-w-xl px-3 py-6 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
+      <main style={{ backgroundColor: "pink" }} className="mx-auto max-w-xl px-3 py-6 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
         <div className="border border-[#e2e5e8] bg-white p-5 shadow-sm sm:p-8 lg:p-12">
 
