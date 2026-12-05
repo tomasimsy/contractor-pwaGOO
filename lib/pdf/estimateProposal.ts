@@ -454,11 +454,20 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                         }
                       </div>
                     </div>
+                    ${(() => {
+                      // A $0 figure adds nothing for the customer, so its tile is
+                      // left out; the whole row goes when all three are zero.
+                      const tiles = [
+                        { label: "Material", value: area.material_cost || 0, dark: false },
+                        { label: "Labor", value: area.labor_cost || 0, dark: false },
+                        { label: "Estimated Repair", value: area.estimated_repair_cost || 0, dark: true },
+                      ].filter((t) => Math.abs(t.value) > 0.005);
+                      if (tiles.length === 0) return "";
+                      return `
                     <div style="display:flex; gap:10px; border-top:1px solid #e5e7eb; padding-top:12px; margin-top:4px;">
-                      ${statTile("Material", formatCurrency(area.material_cost || 0))}
-                      ${statTile("Labor", formatCurrency(area.labor_cost || 0))}
-                      ${statTile("Estimated Repair", formatCurrency(area.estimated_repair_cost || 0), true)}
-                    </div>
+                      ${tiles.map((t) => statTile(t.label, formatCurrency(t.value), t.dark)).join("")}
+                    </div>`;
+                    })()}
                     ${areaLineItemsTableHtml(roofingAreaLineItems.filter((li) => li.estimate_area_id === area.id && isFilledAreaLineItem(li)))}
                   </div>
                 `;
