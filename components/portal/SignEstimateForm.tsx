@@ -118,9 +118,9 @@ export function SignEstimateForm({ token, signedValue, signedDate }: { token: st
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[11px] leading-snug text-muted-foreground">
         By signing you approve this estimate and the scope and pricing shown above.
       </p>
       <SignaturePad

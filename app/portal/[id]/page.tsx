@@ -262,7 +262,7 @@ export default async function CustomerPortalPage({
   // instead of a card title, which is what made this page read as a
   // different, unrelated piece of software from the PDF it's supposed
   // to mirror.
-  const sectionTitle = "text-[11px] font-bold uppercase tracking-wider text-[#1f2429] border-b border-[#e2e5e8] pb-1.5 mb-2.5";
+  const sectionTitle = "text-[11px] font-bold uppercase tracking-wider text-[#1f2429] border-b border-[#e2e5e8] pb-1 mb-2";
   const rowLabel = "text-[10px] font-bold uppercase tracking-wider text-gray-500";
 
   // One line item, laid out like the estimate page's table: item (with
@@ -277,9 +277,9 @@ export default async function CustomerPortalPage({
         {item.description && <div className="text-[10.5px] text-[#5B6675]">{item.description}</div>}
       </td>
       <td className="px-2 py-1.5 text-center text-[#1f2429]">{item.quantity ?? 0}</td>
-      <td className="px-2 py-1.5 text-center text-[#1f2429]">{item.unit ?? "—"}</td>
-      <td className="px-2 py-1.5 text-right text-[#1f2429]">{money(item.unit_price ?? 0)}</td>
-      <td className="px-2 py-1.5 text-right font-semibold text-[#1f2429]">{money(item.total ?? 0)}</td>
+      <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">{item.unit ?? "—"}</td>
+      <td className="hidden px-2 py-1.5 text-right text-[#1f2429] sm:table-cell">{money(item.unit_price ?? 0)}</td>
+      <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap text-[#1f2429]">{money(item.total ?? 0)}</td>
     </tr>
   );
 
@@ -289,21 +289,21 @@ export default async function CustomerPortalPage({
     // (PDF_STYLES' body/.document), so the portal and the PDF now look
     // like the same document instead of a phone-app UI next to a
     // printed page.
-    <div className="min-h-screen bg-[#eef0f2] pb-16">
+    <div className={`min-h-screen bg-[#eef0f2] ${isSigned ? "pb-16" : "pb-32 lg:pb-16"}`}>
       {!isSigned && (
         <div className="bg-amber-500 px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-amber-950">
           Your approval is needed
         </div>
       )}
 
-      <main className="mx-auto max-w-xl px-3 py-6 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
+      <main className="mx-auto max-w-xl px-2.5 py-4 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
-        <div className="border border-[#e2e5e8] bg-white p-5 shadow-sm sm:p-8 lg:p-12">
+        <div className="bg-white p-4 sm:border sm:border-[#e2e5e8] sm:p-8 sm:shadow-sm lg:p-12">
 
-          {/* HEADER — company on the left, doc title + estimate # on
-              the right, separated by a 2px rule, same shape as the
-              PDF's .header. */}
-          <div className="flex items-start justify-between gap-4 border-b-2 border-[#1f2429] pb-5 mb-6">
+          {/* HEADER — stacked on phones (company, then the Proposal
+              block, left-aligned); side by side from sm up, same shape
+              as the PDF's .header. */}
+          <div className="flex flex-col gap-2 border-b-2 border-[#1f2429] pb-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:pb-4 sm:mb-5">
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight text-[#1f2429]">{company.company_name}</h1>
               {company.dba && <p className="mt-0.5 text-[10.5px] text-gray-500">dba {company.dba}</p>}
@@ -311,7 +311,7 @@ export default async function CustomerPortalPage({
                 {[company.company_phone, company.company_email].filter(Boolean).join(" · ")}
               </p>
             </div>
-            <div className="text-right shrink-0">
+            <div className="text-left sm:text-right shrink-0">
               <p className="text-lg font-bold uppercase tracking-wide text-[#1f2429]">Proposal</p>
               <p className="mt-0.5 text-[10.5px] text-gray-500">#{estimate.estimate_number ?? estimate.id.slice(0, 8)}</p>
               <p className="text-[10.5px] text-gray-500">
@@ -320,29 +320,52 @@ export default async function CustomerPortalPage({
             </div>
           </div>
 
-          {/* DOWNLOAD PDF — a RELATIVE link, deliberately: this page is
-              already being viewed on the correctly-resolved brand domain
-              (see the profile_id -> portal_domain lookup above), so a
-              relative href automatically stays on that same domain
-              rather than needing to re-resolve/hardcode it here.
-              customerToken (not a staff session cookie) is what
-              authorizes this — same public/token-based auth the PDF
-              route already supports for the customer-token case. */}
-          <div className="flex justify-end -mt-3 mb-5">
-            <Link
-              href={`/api/estimates/${estimate.id}/pdf?customerToken=${encodeURIComponent(token ?? "")}`}
-              target="_blank"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e5e8] px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Download PDF
-            </Link>
+          {/* HERO — the one number the customer came for, first and
+              largest, with its status directly beneath (the reference
+              layout: amount → status pill → terms). Roofing estimates
+              show a flat "due within 30 days" term; standard estimates
+              keep their deposit display. */}
+          <div className="mb-4 border-b border-[#eef0f2] pb-4 sm:mb-5 sm:pb-5">
+            <p className={rowLabel}>Contract Total</p>
+            <p className="mt-1 text-[40px] font-extrabold leading-none tracking-tight text-[#1f2429] sm:text-[44px]">{money(contractTotal)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-gray-600">
+              <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                isSigned ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
+              }`}>
+                {isSigned ? "Approved" : "Awaiting approval"}
+              </span>
+              {hasAreas ? (
+                <span>Due within 30 days</span>
+              ) : estimate.deposit_amount ? (
+                <span>Deposit {money(estimate.deposit_amount)}</span>
+              ) : null}
+            </div>
+            {/* Status trail — same dot-and-label rhythm as the
+                reference: issued, then approved (or still pending). */}
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-500">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                Issued {new Date(estimate.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              </span>
+              {isSigned ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                  Approved{estimate.signature?.date ? ` ${new Date(estimate.signature.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-gray-300" />
+                  Approval pending
+                </span>
+              )}
+            </div>
           </div>
 
-          {/* THE CONTRACT: customer, scope, items and price, inside one thin border */}
-          <div className="mb-6 rounded-lg border border-[#cfd6cc] p-4 sm:p-5">
+          {/* THE CONTRACT: customer, scope, items and price, in one flow — no nested box */}
+          <div className="mb-4 sm:mb-5">
           {/* PREPARED FOR / PROJECT SCOPE — the PDF's own two-column
               info-grid: fixed-width label, value beside it. */}
-          <div className="flex flex-col gap-6 text-[11.5px] text-gray-700 sm:flex-row mb-6">
+          <div className="mb-4 flex flex-col gap-4 rounded-md bg-[#f7f8f9] p-3 text-[12px] text-gray-700 sm:mb-5 sm:flex-row sm:gap-6 sm:p-4">
             <div className="flex-1">
               <p className={sectionTitle}>Prepared For</p>
               <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5">{client?.name || "—"}</p>
@@ -359,29 +382,6 @@ export default async function CustomerPortalPage({
             </div>
           </div>
 
-          {/* CONTRACT TOTAL — the PDF's minimal summary bar (light gray
-              box, not a dark full-bleed banner). Roofing estimates show
-              a flat "due within 30 days" payment term instead of a
-              deposit split; standard estimates keep their existing
-              deposit-amount display. */}
-          <div className="flex items-center justify-between gap-4 rounded-md border border-[#e2e5e8] bg-[#f7f8f9] px-5 py-3.5 mb-6">
-            <div>
-              <p className={`${rowLabel} border-none pb-0 mb-0`}>Contract Total</p>
-              <p className="text-lg font-extrabold text-[#1f2429] leading-tight">{money(contractTotal)}</p>
-            </div>
-            {hasAreas ? (
-              <div className="text-right">
-                <p className={`${rowLabel} border-none pb-0 mb-0`}>Payment Terms</p>
-                <p className="text-[11px] font-bold text-[#1f2429] leading-tight">Due within 30 days</p>
-              </div>
-            ) : estimate.deposit_amount ? (
-              <div className="text-right">
-                <p className={`${rowLabel} border-none pb-0 mb-0`}>Deposit</p>
-                <p className="text-sm font-bold text-emerald-700 leading-tight">{money(estimate.deposit_amount)}</p>
-              </div>
-            ) : null}
-          </div>
-
           {/* ROOFING AREAS — a roofing estimate's real detail (defect,
               location, corrective action, materials, before/after
               photos, per-area line items) doesn't fit the compact
@@ -393,7 +393,7 @@ export default async function CustomerPortalPage({
           {hasAreas && (
             <div className="mb-6">
               <p className={sectionTitle}>Detailed Areas &amp; Scope of Work</p>
-              <div className="space-y-4">
+              <div className="space-y-2">
                 {portalAreas.map((area) => {
                   const photos = areaPhotosById[area.id] ?? { before: [], after: [] };
                   // Quantity/Location/Measurements are short facts — one
@@ -416,14 +416,17 @@ export default async function CustomerPortalPage({
                   ].filter((r): r is { label: string; value: string } => r !== null);
 
                   return (
-                    <div key={area.id} className="border border-[#e2e5e8] rounded-md">
-                      <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-[#e2e5e8] bg-[#f7f8f9]">
-                        <span className="font-bold text-[12px] text-[#1f2429] truncate">{area.area_name || `Area ${area.sequence_number + 1}`}</span>
-                        {/* <span className="font-bold text-[12px] text-[#1f2429] shrink-0">{money(area.estimated_repair_cost ?? 0)}</span> */}
-                      </div>
+                    // Areas open by default so the scope is readable at a
+                    // glance; each can still be collapsed to a single row.
+                    <details key={area.id} open className="group rounded-md bg-[#f7f8f9] px-3 py-2 open:pb-3">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
+                        <span className="min-w-0 truncate font-bold text-[#1f2429]">{area.area_name || `Area ${area.sequence_number + 1}`}</span>
+                        <span aria-hidden className="shrink-0 text-gray-400 transition-transform group-open:rotate-180">▾</span>
+                      </summary>
+                      <div className="mt-2.5">
 
                       {(quickFacts.length > 0 || narrativeFields.length > 0) && (
-                        <div className="p-4 text-[11px] space-y-3">
+                        <div className="text-[12px] space-y-3">
                           {quickFacts.map((row) => (
                             <p key={row.label} className="text-gray-700">
                               <span className="font-bold text-[#1f2429]">{row.label}:</span> {row.value}
@@ -442,20 +445,28 @@ export default async function CustomerPortalPage({
                           per area (statTile row in estimateProposal.ts),
                           so a customer sees material/labor/tax without
                           needing to open the attached PDF. */}
-                      <div className="grid grid-cols-2 gap-2 border-t border-[#eef0f2] p-4 text-[11px] sm:grid-cols-4">
-                        <div className="rounded-sm border border-[#e2e5e8] bg-[#f7f8f9] px-2 py-1.5 text-center">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-gray-500">Material</p>
-                          <p className="font-bold text-[#1f2429]">{money(area.material_cost ?? 0)}</p>
-                        </div>
-                        <div className="rounded-sm border border-[#e2e5e8] bg-[#f7f8f9] px-2 py-1.5 text-center">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-gray-500">Labor</p>
-                          <p className="font-bold text-[#1f2429]">{money(area.labor_cost ?? 0)}</p>
-                        </div>
-                        <div className="rounded-sm border border-[#1f2429] bg-[#1f2429] px-2 py-1.5 text-center">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-white/70">Estimated Repair</p>
-                          <p className="font-bold text-white">{money(area.estimated_repair_cost ?? 0)}</p>
-                        </div>
-                      </div>
+                      {/* Each figure is hidden when it's $0 — a zero
+                          material/labor/repair number adds nothing for
+                          the customer. The row itself disappears when
+                          all three are zero. */}
+                      {(() => {
+                        const costFigures = [
+                          { key: "material", label: "Material", value: area.material_cost ?? 0 },
+                          { key: "labor", label: "Labor", value: area.labor_cost ?? 0 },
+                          { key: "repair", label: "Estimated Repair", value: area.estimated_repair_cost ?? 0 },
+                        ].filter((t) => Math.abs(t.value) > 0.005);
+                        if (costFigures.length === 0) return null;
+                        return (
+                          <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#eef0f2] pt-3">
+                            {costFigures.map((t) => (
+                              <div key={t.key}>
+                                <p className="text-[9px] font-bold uppercase tracking-wide text-gray-500">{t.label}</p>
+                                <p className={`text-[13px] font-bold ${t.key === "repair" ? "text-[#1f2429]" : "text-gray-800"}`}>{money(t.value)}</p>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
 
                       {/* Labor / Material / Travel rows — same columns as the estimate PDF's area table. Blank rows (no name, $0) are left out. */}
@@ -463,25 +474,31 @@ export default async function CustomerPortalPage({
                         const rows = area.line_items.filter(isFilledAreaLineItem);
                         if (rows.length === 0) return null;
                         return (
-                          <div className="overflow-x-auto border-t border-[#eef0f2] p-4">
+                          <div className="mt-3 overflow-x-auto">
+                            {/* Phones drop Type and Unit Price (the
+                                line total and qty carry the number) so
+                                the table fits without sideways scroll. */}
                             <table className="w-full text-[11px]">
                               <thead className="text-[10px] uppercase tracking-wide text-gray-500">
                                 <tr>
-                                  <th className="py-1.5 text-left font-semibold">Type</th>
+                                  <th className="hidden py-1.5 text-left font-semibold sm:table-cell">Type</th>
                                   <th className="py-1.5 text-left font-semibold">Item</th>
                                   <th className="py-1.5 text-left font-semibold">Qty</th>
-                                  <th className="py-1.5 text-left font-semibold">Unit Price</th>
+                                  <th className="hidden py-1.5 text-left font-semibold sm:table-cell">Unit Price</th>
                                   <th className="py-1.5 text-right font-semibold">Total</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#eef0f2] text-gray-700">
                                 {rows.map((li) => (
                                   <tr key={li.id}>
-                                    <td className="py-1.5 capitalize">{li.category ?? "—"}</td>
-                                    <td className="py-1.5 break-words">{li.name || "—"}</td>
-                                    <td className="py-1.5">{li.quantity}{li.unit ? ` ${li.unit}` : ""}</td>
-                                    <td className="py-1.5">{money(li.unit_price ?? 0)}</td>
-                                    <td className="py-1.5 text-right font-bold text-[#1f2429]">{money(li.total ?? 0)}</td>
+                                    <td className="hidden py-1.5 capitalize sm:table-cell">{li.category ?? "—"}</td>
+                                    <td className="py-1.5 pr-2 break-words">
+                                      {li.name || "—"}
+                                      {li.category && <span className="block text-[10px] capitalize text-gray-500 sm:hidden">{li.category}</span>}
+                                    </td>
+                                    <td className="py-1.5 whitespace-nowrap">{li.quantity}{li.unit ? ` ${li.unit}` : ""}</td>
+                                    <td className="hidden py-1.5 sm:table-cell">{money(li.unit_price ?? 0)}</td>
+                                    <td className="py-1.5 pl-2 text-right font-bold whitespace-nowrap text-[#1f2429]">{money(li.total ?? 0)}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -491,7 +508,7 @@ export default async function CustomerPortalPage({
                       })()}
 
                       {(photos.before.length > 0 || photos.after.length > 0) && (
-                        <div className="grid grid-cols-1 gap-3 border-t border-[#eef0f2] p-4 sm:grid-cols-2">
+                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                           {photos.before.length > 0 && (
                             <div>
                               <p className={`${rowLabel} border-none pb-0 mb-1.5`}>Before</p>
@@ -530,7 +547,8 @@ export default async function CustomerPortalPage({
                       {quickFacts.length === 0 && narrativeFields.length === 0 && area.line_items.length === 0 && photos.before.length === 0 && photos.after.length === 0 && (
                         <p className="p-4 text-[11px] text-gray-400 italic">No additional details recorded for this area.</p>
                       )}
-                    </div>
+                      </div>
+                    </details>
                   );
                 })}
               </div>
@@ -550,8 +568,8 @@ export default async function CustomerPortalPage({
                   <tr className="text-[10px] font-bold uppercase tracking-wider text-gray-600">
                     <th className="px-2 py-1.5 text-left">Item</th>
                     <th className="px-2 py-1.5 text-center">Qty</th>
-                    <th className="px-2 py-1.5 text-center">Unit</th>
-                    <th className="px-2 py-1.5 text-right">Price</th>
+                    <th className="hidden px-2 py-1.5 text-center sm:table-cell">Unit</th>
+                    <th className="hidden px-2 py-1.5 text-right sm:table-cell">Price</th>
                     <th className="px-2 py-1.5 text-right">Total</th>
                   </tr>
                 </thead>
@@ -589,8 +607,8 @@ export default async function CustomerPortalPage({
                           {item.description && <div className="text-[10.5px] text-[#5B6675]">{item.description}</div>}
                         </td>
                         <td className="px-2 py-1.5 text-center text-[#1f2429]">1</td>
-                        <td className="px-2 py-1.5 text-center text-[#1f2429]">—</td>
-                        <td className="px-2 py-1.5 text-right text-[#1f2429]">{money(item.total)}</td>
+                        <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">—</td>
+                        <td className="hidden px-2 py-1.5 text-right text-[#1f2429] sm:table-cell">{money(item.total)}</td>
                         <td className="px-2 py-1.5 text-right font-semibold text-[#1f2429]">{money(item.total)}</td>
                       </tr>
                     ))}
@@ -607,7 +625,7 @@ export default async function CustomerPortalPage({
               same as the PDF. */}
               <hr className="border-t border-[#97999d] mb-6" />
 
-          <div className="rounded-md border border-[#e2e5e8] bg-[#f7f8f9] px-5 py-4 mb-6 text-[11px] overflow-hidden">
+          <div className="mb-4 rounded-md bg-[#f7f8f9] px-3 py-3 text-[12px] sm:mb-5 sm:text-[11px]">
             {hasAdjustments && (
               <div className="flex justify-between py-1 text-gray-600">
                 <span>Subtotal</span>
@@ -639,7 +657,7 @@ export default async function CustomerPortalPage({
               const isPaidInFull = totalBalance === 0;
 
               return (
-                <div className={`flex justify-between items-center mt-3 -mx-5 -mb-4 px-5 py-3 text-[13px] font-bold ${
+                <div className={`flex justify-between items-center mt-3 rounded-md px-4 py-3 text-[14px] font-bold sm:text-[13px] ${
                   isPaidInFull ? "bg-emerald-700 text-white" : "bg-[#16794f] text-white"
                 }`}>
                   <span>Balance Due</span>
@@ -745,7 +763,7 @@ export default async function CustomerPortalPage({
                   const isPaidInFull = status === "paid";
 
                   return (
-                    <div key={inv.id} className="rounded-md border border-[#e2e5e8] p-3 space-y-2 text-[11px]">
+                    <div key={inv.id} className="space-y-2 border-b border-[#eef0f2] pb-3 text-[11px] last:border-b-0">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 truncate">
                           <span className="font-mono font-bold text-[#1f2429]">
@@ -759,7 +777,7 @@ export default async function CustomerPortalPage({
                           {status.replace(/_/g, " ")}
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 bg-[#f7f8f9] px-2.5 py-1.5 rounded border border-[#e2e5e8]">
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-2">
                         <div className="flex justify-between text-gray-500">
                           <span>Total:</span>
                           <span className="font-medium text-[#1f2429]">{money(invTotal)}</span>
@@ -784,7 +802,7 @@ export default async function CustomerPortalPage({
           {company.payment_instructions && (
             <div className="mb-6">
               <p className={sectionTitle}>Payment Instructions</p>
-              <p className="text-[11px] text-gray-600 whitespace-pre-wrap leading-relaxed bg-[#f7f8f9] p-3 rounded border border-[#e2e5e8]">
+              <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-gray-600">
                 {company.payment_instructions}
               </p>
             </div>
@@ -814,16 +832,36 @@ export default async function CustomerPortalPage({
             );
           })()}
 
+          {/* DOWNLOAD PDF — at the end of the document, once the customer
+              has read everything. A RELATIVE href stays on the brand
+              domain this page was served from; customerToken (not a staff
+              session cookie) authorizes it, same as the PDF route's
+              customer-token case. */}
+          <div className="mt-6 flex justify-stretch sm:justify-end">
+            <Link
+              href={`/api/estimates/${estimate.id}/pdf?customerToken=${encodeURIComponent(token ?? "")}`}
+              target="_blank"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#e2e5e8] px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:flex-none sm:rounded-md sm:py-1.5 sm:text-xs"
+            >
+              Download PDF
+            </Link>
+          </div>
+
         </div>
 
-        {/* SIGNATURE / APPROVAL — a sticky panel beside the document on desktop, below it on phones. */}
-        <aside className="mt-6 lg:sticky lg:top-6 lg:mt-0">
+        {/* SIGNATURE / APPROVAL — a sticky panel beside the document on desktop.
+            On phones, while unsigned, it pins to the bottom of the screen so
+            the Sign & Approve button is always reachable; once signed it
+            drops back into the flow as a plain status block. */}
+        <aside className={`mt-6 lg:sticky lg:top-6 lg:mt-0 lg:inset-auto lg:bottom-auto lg:z-auto ${
+          isSigned ? "" : "fixed inset-x-0 bottom-0 z-30 border-t border-[#e2e5e8] bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+        }`}>
           {/* SIGNATURE / APPROVAL — matches the PDF's .signature-box:
               a plain bordered box, centered content. Green border only
               once actually signed, same accent this page already used. */}
           <div className="mb-2">
-            <p className={sectionTitle}>{isSigned ? "Approval Status" : "Authorize Estimate"}</p>
-            <div className={`rounded-md border p-5 text-center ${isSigned ? "border-emerald-300 bg-emerald-50" : "border-[#e2e5e8]"}`}>
+            <p className={`${sectionTitle} ${isSigned ? "" : "hidden lg:block"}`}>{isSigned ? "Approval Status" : "Authorize Estimate"}</p>
+            <div className={`text-center ${isSigned ? "rounded-md border p-5 border-emerald-300 bg-emerald-50" : "lg:rounded-md lg:border lg:border-[#e2e5e8] lg:p-5"}`}>
               <SignEstimateForm
                 token={token ?? ""}
                 signedValue={estimate.signature?.value ?? null}
