@@ -7,8 +7,6 @@ import {
   FileText,
   Receipt,
   Wallet,
-  Settings,
-  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hidesMobileBottomNav } from "@/lib/layout/mobileBottomNav";
@@ -21,12 +19,6 @@ const items: { label: string; href: string; icon: typeof LayoutDashboard; permis
     href: "/dashboard",
     icon: LayoutDashboard,
     permission: { resource: "dashboard", action: "view" },
-  },
-  {
-    label: "Timesheets",
-    href: "/timesheets",
-    icon: Clock,
-    permission: { resource: "time_entry", action: "view" },
   },
   {
     label: "Estimate Roof",
@@ -45,12 +37,6 @@ const items: { label: string; href: string; icon: typeof LayoutDashboard; permis
     href: "/expense-v2",
     icon: Wallet,
     permission: { resource: "expense", action: "view" },
-  },
-  {
-    label: "Settings",
-    href: "/settings",
-    icon: Settings,
-    permission: { resource: "company_settings", action: "view" },
   },
 ];
 
