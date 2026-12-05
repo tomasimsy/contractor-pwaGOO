@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 
 /**
@@ -35,8 +36,13 @@ export function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIosSafari, setIsIosSafari] = useState(false);
   const [dismissed, setDismissed] = useState(true); // assume hidden until checked
+  // The customer portal is a shared page, not part of the installable
+  // app — no install banner there.
+  const pathname = usePathname();
+  const isPortal = pathname?.startsWith("/portal/") ?? false;
 
   useEffect(() => {
+    if (isPortal) return;
     // Already installed? `display-mode: standalone` is the cross-browser
     // signal; `navigator.standalone` is the older iOS one. Showing an
     // install banner inside the installed app would be nonsense.
@@ -78,7 +84,7 @@ export function InstallPrompt() {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, []);
+  }, [isPortal]);
 
   function dismiss() {
     setDismissed(true);
@@ -98,7 +104,7 @@ export function InstallPrompt() {
     dismiss();
   }
 
-  if (dismissed) return null;
+  if (dismissed || isPortal) return null;
   // Nothing to offer: not installable via event, and not iOS Safari.
   if (!deferred && !isIosSafari) return null;
 

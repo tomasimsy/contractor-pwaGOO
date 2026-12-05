@@ -1083,7 +1083,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                         )}
                       </td>
                       <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.quantity}</td>
-                      <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? "—"}</td>
+                      <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? ""}</td>
                       <td className="px-2 py-1.5 text-right text-[#1B2430]">{formatMoney(item.unitPrice)}</td>
                       <td className="px-2 py-1.5 text-right font-semibold text-[#1B2430]">{formatMoney(item.total)}</td>
                     </tr>
@@ -1104,7 +1104,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                     )}
                   </td>
                   <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.quantity}</td>
-                  <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? "—"}</td>
+                  <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? ""}</td>
                   <td className="px-2 py-1.5 text-right text-[#1B2430]">{formatMoney(item.unitPrice)}</td>
                   <td className="px-2 py-1.5 text-right font-semibold text-[#1B2430]">{formatMoney(item.total)}</td>
                 </tr>

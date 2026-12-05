@@ -14,6 +14,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { RoofingArea } from "@/lib/services/roofingAreaService";
 import type { EstimateAreaLineItem } from "@/lib/services/estimateAreaLineItemService";
+import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 
 /** Column template shared with the table header in EstimateDetail. */
 export const ROOF_AREA_ROW_GRID =
@@ -60,6 +61,12 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
   const hasDetail = area.defect || area.location || area.correctiveAction || area.materialsIncluded;
   const hasQuantity = !!area.quantity;
   const repairCost = area.estimatedRepairCost || areaSubtotal || area.areaTotal;
+  const filledItems = items.filter(isFilledAreaLineItem);
+  const costSplit = [
+    { label: "Material", value: area.materialCost ?? 0 },
+    { label: "Labor", value: area.laborCost ?? 0 },
+    { label: "Tax", value: area.tax ?? 0 },
+  ].filter((c) => Math.abs(c.value) > 0.005);
 
   return (
     <div className="border-t border-[#E2E5E0] first:border-t-0">
@@ -75,9 +82,9 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
           {area.location && <span className="block truncate text-xs text-[#5B6675]">{area.location}</span>}
         </span>
         <span className="hidden text-right text-xs text-[#5B6675] sm:block">
-          {hasQuantity ? `${area.quantity}${area.quantityUnit ? ` ${area.quantityUnit}` : ""}` : "—"}
+          {hasQuantity ? `${area.quantity}${area.quantityUnit ? ` ${area.quantityUnit}` : ""}` : null}
         </span>
-        <span className="text-right text-sm font-semibold text-[#1B2430]">{formatMoney(repairCost)}</span>
+        <span className="text-right text-sm font-semibold text-[#1B2430]">{repairCost ? formatMoney(repairCost) : null}</span>
         <ChevronDown className={`size-4 text-[#5B6675] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
@@ -102,32 +109,49 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
             </div>
           )}
 
-          {items.length > 0 && (
+          {/* Same fields as the customer PDF and portal: type (labor /
+              material / travel / other), name, description, quantity and
+              unit, unit price, total. Blank rows are left out, as they are
+              on those. */}
+          {filledItems.length > 0 && (
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">Line items</span>
-              <ul className="mt-1 divide-y divide-[#E2E5E0] rounded-md border border-[#E2E5E0] bg-white">
-                {items.map((li) => (
-                  <li key={li.id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px]">
-                    <span className="min-w-0 truncate text-[#1B2430]">{li.name}</span>
-                    <span className="shrink-0 text-xs text-[#5B6675]">
-                      {li.quantity} × {formatMoney(li.unitPrice)} = <strong className="text-[#1B2430]">{formatMoney(li.total)}</strong>
-                    </span>
+              <ul className="mt-1 divide-y divide-[#E2E5E0]">
+                {filledItems.map((li) => (
+                  <li key={li.id} className="py-2 text-[13px]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 text-[#1B2430]">
+                        <span className="font-medium">{li.name || "—"}</span>
+                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">{li.category}</span>
+                      </span>
+                      <strong className="shrink-0 text-[#1B2430]">{formatMoney(li.total)}</strong>
+                    </div>
+                    <div className="text-xs text-[#5B6675]">
+                      {li.quantity}
+                      {li.unit ? ` ${li.unit}` : ""} × {formatMoney(li.unitPrice)}
+                    </div>
+                    {li.description && <p className="mt-0.5 whitespace-pre-wrap text-xs text-[#5B6675]">{li.description}</p>}
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E5E0] pt-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5B6675]">
-              <span>Material <strong className="text-[#1B2430]">{formatMoney(area.materialCost)}</strong></span>
-              <span>Labor <strong className="text-[#1B2430]">{formatMoney(area.laborCost)}</strong></span>
-              <span>Tax <strong className="text-[#1B2430]">{formatMoney(area.tax)}</strong></span>
+          {/* Only the cost splits and the photo note that have something in them. */}
+          {(costSplit.length > 0 || hasImages) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E5E0] pt-3">
+              {costSplit.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5B6675]">
+                  {costSplit.map((c) => (
+                    <span key={c.label}>
+                      {c.label} <strong className="text-[#1B2430]">{formatMoney(c.value)}</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {hasImages && <span className="text-xs font-medium text-[#0B5F5E]">Images available</span>}
             </div>
-            <span className={`text-xs font-medium ${hasImages ? "text-[#0B5F5E]" : "text-[#8A93A0]"}`}>
-              {hasImages ? "Images available" : "No images"}
-            </span>
-          </div>
+          )}
         </div>
       )}
     </div>

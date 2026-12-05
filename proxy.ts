@@ -13,8 +13,21 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./lib/supabase/env";
  * node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md
  * for this exact project); `middleware.ts` would silently not run.
  */
+/**
+ * Passes the request on unchanged except for one added header, `x-pathname`,
+ * which the root layout reads so /portal pages can leave out the PWA head
+ * tags. The cookie header is rebuilt from request.cookies so that a cookie
+ * refreshed earlier in this same call still reaches the page.
+ */
+function nextWithPath(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.set("cookie", request.cookies.toString());
+  headers.set("x-pathname", request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  let response = nextWithPath(request);
 
   const supabase = createServerClient(
     SUPABASE_URL,
@@ -26,7 +39,7 @@ export async function proxy(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
+          response = nextWithPath(request);
           cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },

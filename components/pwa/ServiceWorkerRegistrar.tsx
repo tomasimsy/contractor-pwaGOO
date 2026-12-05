@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 /**
  * Registers /sw.js. Renders nothing.
@@ -17,7 +18,13 @@ import { useEffect } from "react";
  *   npm run build && npm start
  */
 export function ServiceWorkerRegistrar() {
+  // The customer portal is a token link a customer opens once, not part
+  // of the installed app, so it never registers the service worker.
+  const pathname = usePathname();
+  const isPortal = pathname?.startsWith("/portal/") ?? false;
+
   useEffect(() => {
+    if (isPortal) return;
     if (process.env.NODE_ENV !== "production") return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
 
@@ -35,7 +42,7 @@ export function ServiceWorkerRegistrar() {
       window.addEventListener("load", register);
       return () => window.removeEventListener("load", register);
     }
-  }, []);
+  }, [isPortal]);
 
   return null;
 }

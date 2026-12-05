@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers/Providers";
@@ -15,23 +16,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
+/** Everything in the head that's the same on every page. */
+const sharedMetadata: Metadata = {
   title: "OSR Pros",
   description: "Contractor management platform",
-  // Next serves app/manifest.ts at this path; naming it explicitly is
-  // what puts <link rel="manifest"> in the document, which is the
-  // precondition for any browser to consider the app installable.
-  manifest: "/manifest.webmanifest",
   applicationName: "OSR Pros",
-  appleWebApp: {
-    // iOS has no manifest support: these meta tags are the ONLY way to
-    // get a standalone (chrome-less) launch and a home-screen title
-    // there. Without them an iOS "Add to Home Screen" opens a plain
-    // Safari tab with the URL bar visible.
-    capable: true,
-    title: "OSR Pros",
-    statusBarStyle: "default",
-  },
   icons: {
     icon: [
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
@@ -44,6 +33,30 @@ export const metadata: Metadata = {
   // (which carry tokens) out of results.
   formatDetection: { telephone: false },
 };
+
+/**
+ * The PWA head tags — the manifest link (what makes the app installable)
+ * and the iOS home-screen tags (iOS ignores manifests; these are the only
+ * way to get a standalone launch there). They're left off the customer
+ * portal: it's a token link a customer opens once, not part of the app,
+ * so it shouldn't offer to be installed. Other pages are unchanged.
+ * The path comes from proxy.ts's x-pathname header.
+ */
+const pwaMetadata: Metadata = {
+  // Next serves app/manifest.ts at this path; naming it explicitly is
+  // what puts <link rel="manifest"> in the document.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "OSR Pros",
+    statusBarStyle: "default",
+  },
+};
+
+export async function generateMetadata(): Promise<Metadata> {
+  const pathname = (await headers()).get("x-pathname") ?? "";
+  const onPortal = pathname.startsWith("/portal/");  return onPortal ? sharedMetadata : { ...sharedMetadata, ...pwaMetadata };
+}
 
 /**
  * `viewport` is a separate export from `metadata` in the App Router —

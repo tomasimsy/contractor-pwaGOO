@@ -1,7 +1,10 @@
-import type { MetadataRoute } from "next";
-
 /**
- * Web app manifest — served by Next at /manifest.webmanifest.
+ * Web app manifest — served at /manifest.webmanifest.
+ *
+ * Deliberately a route handler, not app/manifest.ts: Next injects a
+ * <link rel="manifest"> into EVERY page for a manifest.ts file, which
+ * would put the install hint on the customer portal too. app/layout.tsx
+ * adds the link itself, on every page except /portal.
  *
  * `start_url: "/dashboard"` rather than "/": launching the installed
  * app should land on the app, not the marketing/redirect root. An
@@ -21,8 +24,8 @@ import type { MetadataRoute } from "next";
  * reusing it for "any" yields a tiny glyph swimming in padding.
  * See scripts/generate-pwa-icons.mjs.
  */
-export default function manifest(): MetadataRoute.Manifest {
-  return {
+export function GET() {
+  const manifest = {
     name: "OSR Pros",
     short_name: "OSR Pros",
     description: "Estimates, invoices, expenses and projects for contractors.",
@@ -45,4 +48,5 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "Expenses", url: "/expenses" },
     ],
   };
+  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json" } });
 }
