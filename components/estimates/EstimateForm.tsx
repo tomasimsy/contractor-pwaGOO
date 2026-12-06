@@ -20,7 +20,7 @@
  */
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
-import { createContext, useContext, useEffect, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
   createEmptyRoofScope,
   roofScopeReducer,
@@ -224,6 +224,27 @@ const isDocLayout = (value: string): boolean => value === "document";
 
 /** Document-layout steps: one slide each on phones, stacked on desktop. */
 const DOC_STEP_LABELS = ["Who and where", "What", "Scope", "Price and send"];
+
+/** Which document step (index into DOC_STEP_LABELS) each validation field
+ * lives on, so a failed Create can jump the user straight to it. */
+const DOC_FIELD_STEP: Record<EstimateDraftField, number> = {
+  client: 0,
+  property: 0,
+  title: 1,
+  total: 3,
+  discount: 3,
+  deposit: 3,
+};
+
+/** Plain names for the missing-info summary shown on a failed Create. */
+const FIELD_LABEL: Record<EstimateDraftField, string> = {
+  client: "Client or project",
+  property: "Property",
+  title: "Title",
+  total: "Total",
+  discount: "Discount",
+  deposit: "Deposit",
+};
 
 /** The area that holds item and labour rows which are not roof work. */
 const GENERAL_AREA_NAME = "General items";
@@ -1188,7 +1209,12 @@ function TitleScopeFields({ title, description, setTitle, setDescription }: { ti
  * track is `display: contents`, so the sections sit in the form's own grid
  * exactly as before. When `enabled` is false it renders its children as-is.
  */
-function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: string[]; children: ReactNode }) {
+export interface SlideTrackHandle {
+  goTo: (index: number) => void;
+}
+
+const SlideTrack = forwardRef<SlideTrackHandle, { enabled: boolean; labels: string[]; errorIndices?: number[]; children: ReactNode }>(
+  function SlideTrack({ enabled, labels, errorIndices = [], children }, ref) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   useEffect(() => {
@@ -1209,6 +1235,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
     // Instant jump: buttons and dots should respond at once; swiping stays native.
     el?.scrollTo({ left: target * (el.clientWidth || 0), behavior: "instant" });
   };
+  useImperativeHandle(ref, () => ({ goTo }));
 
   if (!enabled) return <>{children}</>;
   return (
@@ -1228,16 +1255,23 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
             Step {active + 1} of {labels.length}: {labels[active]}
           </span>
           <div className="flex items-center gap-1.5">
-            {labels.map((label, i) => (
+            {labels.map((label, i) => {
+              const hasError = errorIndices.includes(i);
+              return (
               <button
                 key={label}
                 type="button"
-                aria-label={`Show ${label}`}
+                aria-label={hasError ? `Show ${label} (needs attention)` : `Show ${label}`}
                 aria-current={active === i ? "true" : undefined}
                 onClick={() => goTo(i)}
-                className={`h-1.5 rounded-full transition-all ${active === i ? "w-5 bg-[var(--doc-accent)]" : "w-1.5 bg-[var(--doc-line)]"}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  active === i
+                    ? hasError ? "w-5 bg-[var(--doc-danger)]" : "w-5 bg-[var(--doc-accent)]"
+                    : hasError ? "w-1.5 bg-[var(--doc-danger)]" : "w-1.5 bg-[var(--doc-line)]"
+                }`}
               />
-            ))}
+              );
+            })}
           </div>
         </div>
         <button
@@ -1258,7 +1292,7 @@ function SlideTrack({ enabled, labels, children }: { enabled: boolean; labels: s
       </div>
     </>
   );
-}
+});
 
 export function EstimateForm({
   estimate,
@@ -1300,6 +1334,8 @@ export function EstimateForm({
   // Collapsible sections — the form is long and dense, so let users hide what they don't need to see.
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [step, setStep] = useState(1);
+  // Lets a failed Create jump the phone slide-track to the step that needs fixing.
+  const slideRef = useRef<SlideTrackHandle>(null);
   const showStep = (n: number) => layout !== "steps" || step === n;
   const patchArea = (id: string, patch: Partial<RoofingArea>) =>
     setRoofingAreas((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
@@ -1698,6 +1734,10 @@ export function EstimateForm({
         validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length }).map((i) => [i.field, i.message])
       )
     : {};
+  // What's still missing, surfaced at the Create button once a save has been
+  // attempted, each tagged with the step it lives on (document layout).
+  const errorEntries = Object.entries(fieldErrors) as Array<[EstimateDraftField, string]>;
+  const errorStepIndices = Array.from(new Set(errorEntries.map(([field]) => DOC_FIELD_STEP[field])));
 
   // Read-only facts for the summary card (desktop sidebar) and the review dialog.
   const reviewClientName = clients.find((c) => c.id === (selectedProject?.clientId ?? manualClientId))?.name ?? "";
@@ -1715,7 +1755,15 @@ export function EstimateForm({
     // Same rules as before, now in one pure helper (validateEstimateDraft).
     // The property rule only applies to new estimates, as it always has.
     const issues = validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length });
-    if (issues.length > 0) return;
+    if (issues.length > 0) {
+      // On phones each step is a separate slide, so an error on a step the
+      // user can't see would make Create look like it did nothing. Take them
+      // to the first step that needs fixing; the summary at the Create button
+      // and the inline messages say exactly what's missing.
+      const firstStep = Math.min(...issues.map((i) => DOC_FIELD_STEP[i.field]));
+      if (layout === "document") slideRef.current?.goTo(firstStep);
+      return;
+    }
     // Every save goes through the review dialog first: a read-only summary
     // of the estimate, plus the business profile choice when there is one.
     setError(null);
@@ -1919,7 +1967,7 @@ export function EstimateForm({
           <EstimateTypeToggle estimateType={estimateType} setEstimateType={setEstimateType} typeLocked={typeLocked} />
         </div>
       )}
-      <SlideTrack enabled={layout === "document"} labels={layout === "document" ? DOC_STEP_LABELS : ["Client & job", "Scope", "Pricing & totals"]}>
+      <SlideTrack ref={slideRef} enabled={layout === "document"} errorIndices={errorStepIndices} labels={layout === "document" ? DOC_STEP_LABELS : ["Client & job", "Scope", "Pricing & totals"]}>
       {isDocLayout(layout) ? (<>
         <StepCard n={1} title="Who and where" errors={[fieldErrors.client, fieldErrors.property].filter(Boolean).length}>
           <JobSection {...jobSectionProps} />
@@ -2230,6 +2278,27 @@ export function EstimateForm({
   </div>
 )}
 <div className={`sticky bottom-0 z-30 border-t border-[var(--doc-line)] bg-[color-mix(in_srgb,var(--doc-surface)_95%,transparent)] px-2 py-2 text-[var(--doc-ink)] backdrop-blur supports-[backdrop-filter]:bg-[color-mix(in_srgb,var(--doc-surface)_80%,transparent)] lg:px-4[&_.text-foreground]:text-[var(--doc-ink)] [&_.text-muted-foreground]:text-[var(--doc-muted)] ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
+  {showFieldErrors && errorEntries.length > 0 && (
+    <div role="alert" aria-live="assertive" className="mx-auto mb-2 max-w-6xl rounded-lg border border-[var(--doc-danger)]/40 bg-[var(--doc-danger)]/10 px-3 py-2 text-[var(--doc-danger)]">
+      <div className="text-[13px] font-semibold">
+        {estimate ? "Can't save yet" : "Can't create yet"} — {errorEntries.length} {errorEntries.length === 1 ? "thing needs" : "things need"} fixing:
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {errorEntries.map(([field, message]) => (
+          <button
+            key={field}
+            type="button"
+            title={message}
+            onClick={() => { if (layout === "document") slideRef.current?.goTo(DOC_FIELD_STEP[field]); }}
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--doc-danger)]/40 bg-[var(--doc-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--doc-danger)] hover:bg-[var(--doc-danger)]/10"
+          >
+            {FIELD_LABEL[field]}
+            {layout === "document" && <span className="text-[11px] opacity-70">· {DOC_STEP_LABELS[DOC_FIELD_STEP[field]]}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )}
   <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
     <div className="min-w-0">
       <div className="text-[8px] font-bold uppercase tracking-wider text-muted-foreground">Total</div>
