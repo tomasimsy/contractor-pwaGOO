@@ -849,11 +849,11 @@ function ScopeTemplates({ layout, estimateType, roofAreasRef, savedAreaTemplates
   return (
     <>
       {layout === "document" && estimateType === "roofing" && (
-        <div className="col-span-full flex flex-wrap items-center gap-2 lg:col-span-2">
+        <div className="col-span-full flex items-center gap-2 lg:col-span-2">
           <button
             type="button"
             onClick={() => roofAreasRef.current?.addEmergencyArea()}
-            className={buttonClass("secondary", "h-8")}
+            className={buttonClass("secondary", "h-8 shrink-0")}
           >
             + {EMERGENCY_ROOF_AREA_TEMPLATE.label}
           </button>
@@ -865,7 +865,7 @@ function ScopeTemplates({ layout, estimateType, roofAreasRef, savedAreaTemplates
                 const t = savedAreaTemplates.find((x) => x.id === e.target.value);
                 if (t) roofAreasRef.current?.addFromTemplate(t);
               }}
-              className="h-[34px] rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-[13px] text-[var(--doc-ink)]"
+              className="h-[34px] min-w-0 flex-1 truncate rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-[13px] text-[var(--doc-ink)]"
             >
               <option value="">Load a saved template…</option>
               {savedAreaTemplates.map((t) => (
