@@ -276,29 +276,53 @@ export async function loadEstimateProposalData(
   const propertyAddress = await loadJobPropertyAddress(supabase, estimate.project_id);
   const projectName = await loadJobProjectName(supabase, estimate.project_id);
 
+  // Company profit is spread PROPORTIONALLY across every cost the customer
+  // sees — materials, labor and each line item — instead of being shown as
+  // a separate "Markup" line. Every price (and each area's material/labor
+  // cost) is scaled up by the same markup factor, the "Markup" row is
+  // dropped (markupAmount -> 0), and the subtotal shown is the marked-up
+  // amount. The proposal keeps its usual Material/Labor breakdown, but
+  // those figures already include the profit, so the customer has no way to
+  // tell the 60% is in there. The numbers still reconcile to the same
+  // stored total (tax and total are unchanged, since taxedBase = subtotal +
+  // markup - discount either way).
+  const priceFactor = subtotal > 0 ? (subtotal + markupAmount) / subtotal : 1;
+  const scale = (n: unknown) => (Number(n) || 0) * priceFactor;
+  const pricedEstimateItems = estimateItems.map((i) => ({ ...i, unit_price: scale(i.unit_price), total: scale(i.total) }));
+  const pricedRoofingAreas = roofingAreas.map((a) => ({
+    ...a,
+    material_cost: scale(a.material_cost),
+    labor_cost: scale(a.labor_cost),
+    estimated_repair_cost: scale(a.estimated_repair_cost),
+  }));
+  const pricedRoofingAreaLineItems = roofingAreaLineItems.map((l) => ({ ...l, unit_price: scale(l.unit_price), total: scale(l.total) }));
+  const displaySubtotal = subtotal + markupAmount;
+  const displayMaterialCost = scale(totalMaterialCost);
+  const displayLaborCost = scale(totalLaborCost);
+
   return {
     estimate,
     client,
     propertyAddress,
     projectName,
-    estimateItems,
+    estimateItems: pricedEstimateItems,
     company,
-    roofingAreas,
+    roofingAreas: pricedRoofingAreas,
     roofingAreaPhotos,
-    roofingAreaLineItems,
+    roofingAreaLineItems: pricedRoofingAreaLineItems,
     estimatePhotosByType,
     photoUrl,
     origin: options.origin,
-    subtotal,
+    subtotal: displaySubtotal,
     taxAmount,
-    markupAmount,
+    markupAmount: 0,
     discountAmount,
     approvedChangeOrderTotal,
     total,
     contractTotal,
     depositAmount,
-    totalMaterialCost,
-    totalLaborCost,
+    totalMaterialCost: displayMaterialCost,
+    totalLaborCost: displayLaborCost,
   };
 }
 

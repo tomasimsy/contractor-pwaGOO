@@ -323,11 +323,14 @@ interface PricingSectionProps {
   manualClientId: string;
   title: string;
   total: number;
+  /** Computed profit in dollars (cost × markupPercent), for display only. */
   markup: number;
+  /** Company profit as a percent of the cost; the editable field. */
+  markupPercent: number;
   discount: number;
   taxRate: number;
   depositAmount: number;
-  setMarkup: (n: number) => void;
+  setMarkupPercent: (n: number) => void;
   setDiscount: (n: number) => void;
   setTaxRate: (n: number) => void;
   setDepositAmount: (n: number) => void;
@@ -437,10 +440,11 @@ function PricingSection({
   title,
   total,
   markup,
+  markupPercent,
   discount,
   taxRate,
   depositAmount,
-  setMarkup,
+  setMarkupPercent,
   setDiscount,
   setTaxRate,
   setDepositAmount,
@@ -493,7 +497,22 @@ function PricingSection({
                 <div className="mt-3 space-y-2 border-t border-[var(--doc-line)] pt-3 text-[13px] text-[var(--doc-accent-strong)]">
                   <div className="flex justify-between"><span>Items</span><span className="font-medium">{formatMoney(itemsSum)}</span></div>
                   <div className="flex justify-between"><span>Labor</span><span className="font-medium">{formatMoney(laborSum)}</span></div>
-                  <OptionalField label="Markup" value={markup} onChange={setMarkup} />
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-1.5">
+                      Profit
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={markupPercent}
+                        onChange={(e) => setMarkupPercent(parseFloat(e.target.value) || 0)}
+                        aria-label="Profit percent"
+                        className="h-[26px] w-14 rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-1.5 text-right text-[13px] text-[var(--doc-accent-strong)] focus:border-[var(--doc-accent-strong)] focus:outline-none"
+                      />
+                      <span>%</span>
+                    </span>
+                    <span className="font-medium">{formatMoney(markup)}</span>
+                  </div>
                   <OptionalField label="Discount" value={discount} onChange={setDiscount} error="discount" />
                   <OptionalField label="Tax" value={taxRate} onChange={setTaxRate} suffix="%" />
                   <OptionalField label="Deposit" value={depositAmount} onChange={setDepositAmount} error="deposit" />
@@ -519,12 +538,13 @@ function PricingSection({
         {/* Four fields in a tight grid */}
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           <div className="space-y-0.5">
-            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Markup</label>
+            <label className="block text-[9px] font-medium text-foreground/70 uppercase tracking-wider">Profit %</label>
             <input
               type="number"
               step="any"
-              value={markup}
-              onChange={(e) => setMarkup(parseFloat(e.target.value) || 0)}
+              min="0"
+              value={markupPercent}
+              onChange={(e) => setMarkupPercent(parseFloat(e.target.value) || 0)}
               className="w-full rounded border border-input bg-background px-1.5 py-1 text-xs focus:border-ring focus:outline-none"
             />
           </div>
@@ -1335,7 +1355,7 @@ export function EstimateForm({
     undefined,
     () => draftFromEstimate(estimate, { roofV2, urlProjectId: searchParams.get("projectId") ?? "", lineItems: initialLineItems })
   );
-  const { projectId, propertyId, title, description, estimateType, termsTemplate, profileId, markup, discount, taxRate, depositAmount } = draft;
+  const { projectId, propertyId, title, description, estimateType, termsTemplate, profileId, markupPercent, discount, taxRate, depositAmount } = draft;
   const manualClientId = draft.clientId;
 
   // Autosave for new estimates. Restore runs once on mount; saving waits
@@ -1383,7 +1403,7 @@ export function EstimateForm({
   const setEstimateType = (value: EstimateType) => dispatch({ type: "setEstimateType", value });
   const setTermsTemplate = (value: EstimateTermsTemplateKey) => dispatch({ type: "setTermsTemplate", value });
   const setProfileId = (value: string) => dispatch({ type: "setProfile", profileId: value });
-  const setMarkup = (value: number) => dispatch({ type: "setMarkup", value });
+  const setMarkupPercent = (value: number) => dispatch({ type: "setMarkupPercent", value });
   const setDiscount = (value: number) => dispatch({ type: "setDiscount", value });
   const setTaxRate = (value: number) => dispatch({ type: "setTaxRate", value });
   const setDepositAmount = (value: number) => dispatch({ type: "setDeposit", value });
@@ -1458,7 +1478,7 @@ export function EstimateForm({
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
-  useEffect(() => { setError(null); }, [markup, discount, taxRate]);
+  useEffect(() => { setError(null); }, [markupPercent, discount, taxRate]);
   /** Lets "Save changes" persist roof areas too — the per-area
    * "Save Area" button is gone, so this form is now the ONLY way area
    * edits reach the database. */
@@ -1716,7 +1736,7 @@ export function EstimateForm({
           description: description || null,
           projectId,
           clientId: selectedProject?.clientId ?? (manualClientId || null),
-          markup,
+          markup: calc.markup,
           discount,
           taxRate,
           depositAmount,
@@ -1759,7 +1779,7 @@ export function EstimateForm({
             title: title.trim(),
             description: description || undefined,
             lineItems: persistableLineItems,
-            markup,
+            markup: calc.markup,
             discount,
             taxRate,
             depositAmount,
@@ -1815,8 +1835,9 @@ export function EstimateForm({
     refreshRoofingTotals, title, description, setTitle, setDescription, areaFocused, setAreaFocused, focusBlockRef,
   };
   const pricingSectionProps: PricingSectionProps = {
-    layout, estimateType, roofingAreas, areaLineItems, lineItems, manualClientId, title, total, markup, discount,
-    taxRate, depositAmount, setMarkup, setDiscount, setTaxRate, setDepositAmount,
+    layout, estimateType, roofingAreas, areaLineItems, lineItems, manualClientId, title, total,
+    markup: calc.markup, markupPercent, discount,
+    taxRate, depositAmount, setMarkupPercent, setDiscount, setTaxRate, setDepositAmount,
   };
   const checklist = [
     { label: "Client chosen", ok: !!(manualClientId || projectId) },
@@ -2144,11 +2165,12 @@ export function EstimateForm({
         manualClientId={manualClientId}
         title={title}
         total={total}
-        markup={markup}
+        markup={calc.markup}
+        markupPercent={markupPercent}
         discount={discount}
         taxRate={taxRate}
         depositAmount={depositAmount}
-        setMarkup={setMarkup}
+        setMarkupPercent={setMarkupPercent}
         setDiscount={setDiscount}
         setTaxRate={setTaxRate}
         setDepositAmount={setDepositAmount}

@@ -31,6 +31,13 @@ import type { Estimate, EstimateLineItem } from "./estimateService";
 
 export type EstimateType = "standard" | "roofing";
 
+/** Default company profit added to every NEW estimate, as a percent of
+ * cost (materials + labor + everything). The contractor can override it
+ * per estimate. Existing estimates are never changed: they open at the
+ * percent their stored markup already represents (0 for the many that
+ * never used markup). */
+export const DEFAULT_PROFIT_PERCENT = 60;
+
 /** A line item row as the form edits it. Same fields the save path takes,
  * plus a stable `id` used only inside the draft (stripped before saving). */
 export type EstimateDraftLineItem = Omit<EstimateLineItem, "total">;
@@ -51,7 +58,21 @@ export interface EstimateDraft {
    * estimateType is "standard".
    */
   roofingSubtotal: number;
+  /**
+   * Flat-dollar markup. Kept for backward compatibility and as the value
+   * actually stored on the estimate (invoices, the proposal PDF and the
+   * reconciliation integrity check all read dollars). When markupPercent
+   * is non-zero it is the source of truth and this field is derived from
+   * it (subtotal * markupPercent / 100) by calculateEstimate.
+   */
   markup: number;
+  /**
+   * Company profit as a percent of the cost (subtotal). Non-zero means
+   * the dollar markup auto-calculates from the live cost; zero falls back
+   * to the flat `markup` above (so older estimates and other callers are
+   * unaffected).
+   */
+  markupPercent: number;
   discount: number;
   taxRate: number;
   depositAmount: number;
@@ -107,6 +128,7 @@ export type EstimateDraftAction =
   | { type: "replaceLineItems"; items: EstimateDraftLineItem[] }
   | { type: "setRoofingSubtotal"; value: number }
   | { type: "setMarkup"; value: number }
+  | { type: "setMarkupPercent"; value: number }
   | { type: "setDiscount"; value: number }
   | { type: "setTaxRate"; value: number }
   | { type: "setDeposit"; value: number }
@@ -142,6 +164,13 @@ export function draftFromEstimate(
     profileId: estimate?.profileId ?? "",
     termsTemplate: estimate?.termsTemplate ?? DEFAULT_ESTIMATE_TERMS_TEMPLATE,
     markup: estimate?.markup ?? 0,
+    // A new estimate gets the company default; an existing one opens at the
+    // percent its stored markup already represents, so its total never moves.
+    markupPercent: estimate
+      ? estimate.subtotal > 0
+        ? (estimate.markup / estimate.subtotal) * 100
+        : 0
+      : DEFAULT_PROFIT_PERCENT,
     discount: estimate?.discount ?? 0,
     taxRate: estimate?.taxRate ?? 0,
     depositAmount: estimate?.depositAmount ?? 0,
@@ -161,6 +190,7 @@ export function createEmptyEstimateDraft(): EstimateDraft {
     lineItems: [],
     roofingSubtotal: 0,
     markup: 0,
+    markupPercent: 0,
     discount: 0,
     taxRate: 0,
     depositAmount: 0,
@@ -216,6 +246,8 @@ export function estimateDraftReducer(
       return { ...state, roofingSubtotal: action.value };
     case "setMarkup":
       return { ...state, markup: action.value };
+    case "setMarkupPercent":
+      return { ...state, markupPercent: action.value };
     case "setDiscount":
       return { ...state, discount: action.value };
     case "setTaxRate":
@@ -249,16 +281,23 @@ export function calculateEstimate(draft: EstimateDraft): EstimateCalculation {
           draft.lineItems.map((li) => ({ total: calculateLineItemTotal(li) }))
         );
 
+  // When a profit percent is set it drives the markup, auto-calculating
+  // from the live cost; otherwise fall back to the flat-dollar markup so
+  // older estimates and other callers behave exactly as before.
+  const markup = draft.markupPercent
+    ? subtotal * (draft.markupPercent / 100)
+    : draft.markup;
+
   const doc = calculateDocumentTotal(
     subtotal,
-    draft.markup,
+    markup,
     draft.discount,
     draft.taxRate
   );
 
   return {
     subtotal,
-    markup: draft.markup,
+    markup,
     discount: draft.discount,
     taxRate: draft.taxRate,
     taxedBase: doc.taxedBase,
