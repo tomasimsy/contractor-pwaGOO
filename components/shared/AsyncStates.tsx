@@ -8,7 +8,7 @@
  * looks — one visual treatment, reused everywhere.
  */
 
-export function LoadingState({ label = "Loading..." }: { label?: string }) {
+export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (
     <div role="status" className="flex items-center gap-2 py-4 text-sm text-gray-500">
       <span className="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600" aria-hidden />

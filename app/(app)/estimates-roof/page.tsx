@@ -9,6 +9,7 @@
  * roofing create route.
  */
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { Home, Plus, Search } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -52,7 +53,6 @@ const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "d
   converted_to_invoice: "success",
 };
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 type EstimateProfit = { netProfit: number; margin: number } | null;

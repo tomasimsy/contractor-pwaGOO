@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatMoney } from "@/lib/format";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { Plus, Trash2, ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import type { EstimateLineItem } from "@/lib/services/estimateService";
@@ -14,7 +15,6 @@ const CHOICE_CATEGORIES: DraftLineItem["category"][] = ["material", "labor"];
 const categoryChoices = (current: DraftLineItem["category"]) => (current === "other" ? CATEGORIES : CHOICE_CATEGORIES);
 const UNITS: NonNullable<DraftLineItem["unit"]>[] = ["EA", "SF", "SQFT", "SQ", "LF", "FT", "HR", "DAY", "LS"];
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 type Entry = { item: DraftLineItem; index: number };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Pencil, Trash2, Check, X, GitPullRequest, History, FileText } from "lucide-react";
@@ -26,7 +27,6 @@ const STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" | "warning" |
   invoiced: "success",
 };
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 function ChangeOrderDetailContent() {
   const params = useParams();

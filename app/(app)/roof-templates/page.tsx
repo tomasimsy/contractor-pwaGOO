@@ -9,6 +9,7 @@
  * itself, not from here.
  */
 import { useEffect, useState, useCallback } from "react";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { LayoutTemplate, Trash2, FilePlus2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -23,7 +24,6 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import type { RoofingAreaTemplate } from "@/lib/services/roofingAreaTemplateService";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 function RoofTemplatesContent() {
   const { roofingAreaTemplateService } = useServices();

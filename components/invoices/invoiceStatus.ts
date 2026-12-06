@@ -1,5 +1,9 @@
 import type { InvoiceStatus } from "@/lib/services/invoiceService";
 
+// Re-exported from the shared formatter so invoice surfaces that already
+// import from here keep working, with no second implementation to drift.
+export { formatMoney } from "@/lib/format";
+
 /** One status->tone mapping shared by the Invoice list, detail, and any
  * other surface that badges an invoice — so "overdue" is never red in
  * one place and grey in another. */
@@ -13,8 +17,6 @@ export const INVOICE_STATUS_TONE: Record<InvoiceStatus, "neutral" | "success" | 
   cancelled: "danger",
   void: "neutral",
 };
-
-export const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** True once an invoice has actually gone out but no payment has fully
  * cleared it yet — the "chase this" set a red badge should call out.

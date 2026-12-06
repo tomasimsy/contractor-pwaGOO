@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -35,7 +36,6 @@ const STATUS_STYLE: Record<EstimateStatus, string> = {
 
 const STATUSES: EstimateStatus[] = ["draft", "sent", "viewed", "approved", "rejected", "converted_to_invoice"];
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const statusLabel = (s: EstimateStatus) => s.replace(/_/g, " ");
 
 /** Where a row opens: roofing estimates open the new form (flat layout); standard estimates open their view page. */

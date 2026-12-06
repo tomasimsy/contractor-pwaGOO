@@ -14,6 +14,7 @@
  * shared calculateRevisedEstimateTotal(), same as before extraction.
  */
 import { useEffect, useState, useCallback, useRef, Fragment } from "react";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown,
@@ -39,6 +40,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonLines } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { buttonClass } from "@/components/ui/Button";
 import { DocPill, CompletedBanner, DOC_BUTTON, DOC_BUTTON_PRIMARY, DOC_BUTTON_TEAL, DOC_BUTTON_DANGER } from "@/components/ui/DocKit";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -88,7 +90,6 @@ const CHANGE_ORDER_STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" 
   invoiced: "success",
 };
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { estimateId: string; editBasePath?: string }) {
   const router = useRouter();
@@ -206,6 +207,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
    * expenses" refusal show inline in the modal instead of only as a
    * page-level banner far from the button the user just pressed. */
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -385,7 +387,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const canSendInvoice = usePermission("invoice", "update");
   const draftInvoice = invoices.find((i) => i.lifecycleStatus === "draft") ?? null;
   async function handleSendDraftInvoice(inv: Invoice) {
-    if (!window.confirm(`Send invoice ${inv.invoiceNumber} for ${formatMoney(inv.total)}? It will be locked. Change orders approved after this need a new invoice.`)) return;
+    const confirmed = await askConfirm({
+      title: `Send invoice ${inv.invoiceNumber}?`,
+      message: `Send invoice ${inv.invoiceNumber} for ${formatMoney(inv.total)}? It will be locked. Change orders approved after this need a new invoice.`,
+      confirmLabel: "Send invoice",
+    });
+    if (confirmed === null) return;
     setError(null);
     setNotice(null);
     try {
@@ -557,7 +564,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     window.open(`/api/estimates/${estimate.id}/pdf`, "_blank");
   }
 
-  if (loading) return <PageContainer><div className="py-16 text-center text-sm font-medium text-muted-foreground animate-pulse">Loading estimate details...</div></PageContainer>;
+  if (loading) return <PageContainer><div className="py-16 text-center text-sm font-medium text-muted-foreground animate-pulse">Loading estimate details…</div></PageContainer>;
   if (error && !estimate) return <PageContainer><div className="rounded-xl bg-danger/10 p-4 text-sm font-medium text-danger">{error}</div></PageContainer>;
   if (!estimate) return <PageContainer><EmptyState title="Estimate not found" description="It may have been deleted or the link is incorrect." /></PageContainer>;
 
@@ -602,7 +609,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </div> */}
           {estimate.markup !== 0 && (
             <div className="flex justify-between text-[#1B2430]">
-              <span>Markup</span>
+              <span>Profit</span>
               <span className="text-[#1B2430]">{formatMoney(estimate.markup)}</span>
             </div>
           )}
@@ -1736,6 +1743,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </div>
         </div>
       </Modal>
+      {confirmDialog}
     </PageContainer>
   );
 }

@@ -12,6 +12,7 @@
  * status rather than a duplicated flag on the estimate itself).
  */
 import { buttonClass } from "@/components/ui/Button";
+import { formatMoney } from "@/lib/format";
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -66,7 +67,6 @@ const STATUS_ROW_BG: Record<EstimateStatus, string> = {
   converted_to_invoice: "bg-emerald-500/[0.06] hover:bg-emerald-500/[0.10]",
 };
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** Desktop 20 rows, mobile 15 — matched to viewport, not a fixed
  * constant, since a phone screen still shouldn't try to match desktop

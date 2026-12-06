@@ -1,6 +1,7 @@
 "use client";
 
 import { isRevenueInvoice } from "@/lib/services/financialEngine";
+import { formatMoney } from "@/lib/format";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -19,7 +20,6 @@ import type { Invoice } from "@/lib/services/invoiceService";
 import type { ProjectStatus } from "@/lib/services";
 import { isNeverInvoiced } from "@/components/projects/projectStatus";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 type SortKey = "name" | "createdAt" | "status" | "profit";
 

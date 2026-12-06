@@ -4,6 +4,7 @@
  * body, one teal action colour). Presentation only: no data or handlers.
  */
 import type { ReactNode } from "react";
+import { buttonClass } from "./Button";
 
 /** A white bordered card with an optional heading row. */
 export function DocCard({
@@ -60,8 +61,13 @@ export function CompletedBanner({ text }: { text: ReactNode }) {
   );
 }
 
-/** Button styles used in the new action bars. */
-export const DOC_BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#D0D5CD] bg-white px-3 text-sm font-medium text-[#1B2430] hover:bg-[#F4F5F2] disabled:opacity-50";
-export const DOC_BUTTON_PRIMARY = "inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1B2430] px-3.5 text-sm font-semibold text-white hover:bg-[#2B3644] disabled:opacity-50";
-export const DOC_BUTTON_TEAL = "inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0E7C7B] px-3.5 text-sm font-semibold text-white hover:bg-[#0B6666] disabled:opacity-50";
-export const DOC_BUTTON_DANGER = "inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#F1B5AE] bg-white px-3 text-sm font-medium text-[#B42318] hover:bg-[#FDECEA] disabled:opacity-50";
+/**
+ * Button styles used in the action bars. These now derive from the shared
+ * buttonClass() so the app has a single button definition and one height —
+ * the estimate action bars used to be 2px taller with 14px text, which is
+ * the inconsistency this removes.
+ */
+export const DOC_BUTTON = buttonClass("secondary");
+export const DOC_BUTTON_PRIMARY = buttonClass("primary");
+export const DOC_BUTTON_TEAL = buttonClass("teal");
+export const DOC_BUTTON_DANGER = buttonClass("danger");

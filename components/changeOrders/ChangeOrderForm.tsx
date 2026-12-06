@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatMoney } from "@/lib/format";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -9,7 +10,6 @@ import type { ChangeOrder, ChangeOrderLineItem } from "@/lib/services/changeOrde
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /**
  * Shared by Create and Edit — all data access through

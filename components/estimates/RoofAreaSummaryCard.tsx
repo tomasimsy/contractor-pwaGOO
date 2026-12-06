@@ -11,6 +11,7 @@
  * RoofingAreasEditorV2 / the Edit page for the full photo UI).
  */
 import { useState } from "react";
+import { formatMoney } from "@/lib/format";
 import { ChevronDown } from "lucide-react";
 import type { RoofingArea } from "@/lib/services/roofingAreaService";
 import type { EstimateAreaLineItem } from "@/lib/services/estimateAreaLineItemService";
@@ -20,7 +21,6 @@ import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 export const ROOF_AREA_ROW_GRID =
   "grid grid-cols-[28px_minmax(0,1fr)_auto_16px] items-center gap-2 sm:grid-cols-[40px_minmax(0,1fr)_96px_110px_16px] sm:gap-3";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 const TRUNCATE_AT = 90;
 

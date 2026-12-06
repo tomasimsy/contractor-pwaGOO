@@ -3,8 +3,9 @@
 
 import type { CompanySettings } from "@/lib/company";
 
-export const formatCurrency = (amount: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount || 0);
+// Re-exported from the shared formatter; the PDF layer keeps the
+// formatCurrency name it has always used, with no second implementation.
+export { formatCurrency } from "@/lib/format";
 
 export const formatDate = (date: string | null | undefined) => {
   if (!date) return "Not set";

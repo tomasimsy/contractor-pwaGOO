@@ -19,6 +19,7 @@
  * ad hoc here.
  */
 import Link from "next/link";
+import { formatMoney } from "@/lib/format";
 import { buttonClass } from "@/components/ui/Button";
 import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
@@ -75,7 +76,6 @@ import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
 import type { CompanyProfile } from "@/lib/services/companyProfileService";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /* ------------------------------------------------------------------
  * PRESENTATION ONLY

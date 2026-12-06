@@ -25,6 +25,7 @@
  *   these sets, never affecting Area 1/3's rendered button state.
  */
 import { useState, useCallback, useRef, useEffect, useImperativeHandle, forwardRef } from "react";
+import { formatMoney } from "@/lib/format";
 import { Plus, Trash2, Upload, Camera, ChevronDown } from "lucide-react";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useToast } from "@/components/ui/useToast";
@@ -39,7 +40,6 @@ import { EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import type { RoofingAreaTemplate } from "@/lib/services/roofingAreaTemplateService";
 import type { UUID } from "@/lib/services/types";
 
-const formatMoney = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 // The stored name of the catch-all area is still "General items" (lookups in
 // EstimateForm match on it). Only the displayed text changes.
