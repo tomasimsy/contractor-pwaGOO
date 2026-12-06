@@ -303,6 +303,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           setAreaLineItems(Object.fromEntries(areas.map((a, i) => [a.id, itemsByArea[i]])));
         }
         setProject(p);
+        // The resolved company identity (real company name, email, footer,
+        // Business-Profile overrides) — read, but previously never stored, so
+        // the "Email Customer" modal fell back to the "Your Company"
+        // placeholder and a blank from-address instead of real data.
+        setCompanySettings(companySettingsResult);
         // Properties are additive: a failed lookup just hides the property line.
         if (p?.propertyId) {
           propertyService.getById(p.propertyId, true).then(setProperty).catch(() => setProperty(null));
