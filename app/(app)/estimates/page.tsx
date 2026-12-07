@@ -27,12 +27,8 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import type { EstimateStatus } from "@/lib/services";
 import { supabase } from "@/lib/supabase/client";
 import { isStaleDraft } from "@/components/estimates/estimateStatus";
-import {
-  getEmailStatusesForEstimates,
-  EMAIL_STATUS_DOT_COLOR,
-  EMAIL_STATUS_DOT_LABEL,
-  type EstimateEmailStatus,
-} from "@/lib/email/emailTracking";
+import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/email/emailTracking";
+import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 
 type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
 type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
@@ -252,6 +248,8 @@ function EstimatesListContent() {
     />
   ) : (
     <>
+      {/* Key to the email status colors, only when something on this page has one. */}
+      {Object.keys(emailStatusById).length > 0 && <EmailStatusLegend className="mb-2" />}
       {/* Desktop & Tablet Table — one page of ~10 rows, no giant
           vertically scrolling list (see usePageSize/pagination below). */}
       <div className="hidden overflow-x-auto rounded-xl border border-emerald-200/60 bg-white sm:block shadow-sm">
@@ -278,17 +276,12 @@ function EstimatesListContent() {
                     href={`/estimates/${estimate.id}`}
                     className="inline-flex items-center gap-1.5 font-semibold text-emerald-900 hover:text-emerald-700 transition-colors capitalize "
                   >
-                    {emailStatus && (
-                      <span
-                        className={`size-1.5 shrink-0 rounded-full ${EMAIL_STATUS_DOT_COLOR[emailStatus]}`}
-                        title={`Email ${EMAIL_STATUS_DOT_LABEL[emailStatus]}`}
-                      />
-                    )}
                     {estimate.title?.trim() || "No Title"}
                   </Link>
                   {(estimate.estimateNumber || estimate.id) && (
-                    <div className="text-[11px] text-emerald-600/60">
-                      {estimate.estimateNumber ?? estimate.id.slice(0, 8)}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-600/60">
+                      <span>{estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
+                      {emailStatus && <EmailStatusChip status={emailStatus} />}
                     </div>
                   )}
                 </td>
@@ -376,12 +369,6 @@ function EstimatesListContent() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h3 className="flex items-center gap-1.5 truncate text-sm font-bold text-white capitalize">
-                    {emailStatus && (
-                      <span
-                        className={`size-1.5 shrink-0 rounded-full ring-1 ring-white/40 ${EMAIL_STATUS_DOT_COLOR[emailStatus]}`}
-                        title={`Email ${EMAIL_STATUS_DOT_LABEL[emailStatus]}`}
-                      />
-                    )}
                     {estimate.title?.trim() || "Untitled"}
                   </h3>
 
@@ -429,8 +416,9 @@ function EstimatesListContent() {
 
               {/* Bottom Row: Date and Status Badge */}
               <div className="flex items-center justify-between border-t border-white/20 pt-2.5">
-                <div className="text-[10px] text-white/70">
+                <div className="flex items-center gap-2 text-[10px] text-white/70">
                   {new Date(estimate.createdAt).toLocaleDateString()}
+                  {emailStatus && <EmailStatusChip status={emailStatus} tone="dark" />}
                 </div>
 
                 <div className="flex items-center gap-2">

@@ -13,42 +13,10 @@
  * clicked/bounced only.
  */
 import { useEffect, useState } from "react";
-import { Mail, CheckCircle2, MailOpen, MousePointerClick, AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
-import { listEmailsForEstimate, type EstimateEmailRecord, type EstimateEmailStatus } from "@/lib/email/emailTracking";
-
-const STATUS_LABEL: Record<EstimateEmailStatus, string> = {
-  sent: "Sent",
-  delivered: "Delivered",
-  opened: "Opened",
-  clicked: "Clicked",
-  bounced: "Bounced",
-  complained: "Marked as spam",
-  failed: "Failed",
-};
-
-function StatusBadge({ status }: { status: EstimateEmailStatus }) {
-  const styles: Record<EstimateEmailStatus, string> = {
-    sent: "bg-muted text-muted-foreground",
-    delivered: "bg-blue-100 text-blue-700",
-    opened: "bg-green-100 text-green-700",
-    clicked: "bg-[#F8F9F7] text-[#0B5F5E]",
-    bounced: "bg-destructive/10 text-destructive",
-    complained: "bg-destructive/10 text-destructive",
-    failed: "bg-destructive/10 text-destructive",
-  };
-  const Icon =
-    status === "clicked" ? MousePointerClick :
-    status === "opened" ? MailOpen :
-    status === "bounced" || status === "complained" || status === "failed" ? AlertTriangle :
-    status === "delivered" ? CheckCircle2 : Mail;
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${styles[status]}`}>
-      <Icon className="size-2.5" />
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
+import { listEmailsForEstimate, type EstimateEmailRecord } from "@/lib/email/emailTracking";
+import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 
 function formatWhen(iso: string | null): string {
   if (!iso) return "";
@@ -81,6 +49,8 @@ export function EmailHistoryPanel({ estimateId }: { estimateId: string }) {
   }
 
   return (
+    <div className="space-y-2">
+    <EmailStatusLegend />
     <ul className="space-y-1.5">
       {emails.map((e) => (
         <li key={e.id} className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-card px-2 py-1.5">
@@ -97,9 +67,10 @@ export function EmailHistoryPanel({ estimateId }: { estimateId: string }) {
                     : ""}
             </div>
           </div>
-          <StatusBadge status={e.status} />
+          <EmailStatusChip status={e.status} />
         </li>
       ))}
     </ul>
+    </div>
   );
 }

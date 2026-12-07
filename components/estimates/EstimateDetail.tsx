@@ -26,10 +26,10 @@ import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
   listEmailsForEstimate,
   getBestEmailStatus,
-  EMAIL_STATUS_DOT_COLOR,
   EMAIL_STATUS_DOT_LABEL,
   type EstimateEmailStatus,
 } from "@/lib/email/emailTracking";
+import { EmailStatusChip } from "@/components/estimates/EmailStatusIndicator";
 import { supabase } from "@/lib/supabase/client";
 import { resolvePortalOrigin, DEFAULT_ORIGIN } from "@/lib/portalDomain";
 import { getCompanyProfileById } from "@/lib/company";
@@ -711,16 +711,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 : "Email Customer"
             }
           >
-            <span className="relative">
-              <Mail className="size-3.5" />
-              {emailStatus && (
-                <span
-                  className={`absolute -right-0.5 -top-0.5 size-1.5 rounded-full ring-1 ring-card ${EMAIL_STATUS_DOT_COLOR[emailStatus]}`}
-                  aria-hidden="true"
-                />
-              )}
-            </span>
+            <Mail className="size-3.5" />
             <span className="sm:inline">Email</span>
+            {/* The last send's status, as a word next to its colored dot: always
+                visible (the hover text above alone can't be seen on a phone). */}
+            {emailStatus && <EmailStatusChip status={emailStatus} className="max-sm:bg-transparent max-sm:px-0 max-sm:ring-0 max-sm:py-0 max-sm:text-[10px]" />}
           </button>
           {/* Same sms: URI approach as SharePortalPanel (see its header
               comment for why: no SMS provider/credentials needed, opens
