@@ -3,7 +3,7 @@ import { createSupabaseCompanyDocumentService } from "@/lib/services/supabase/co
 import { createValidationService } from "@/lib/services/validationService";
 import { COMPANY_DOCUMENT_CATEGORIES, type CompanyDocumentCategory } from "@/lib/services/companyDocumentService";
 import { NextRequest, NextResponse } from "next/server";
-import { checkUpload, DOCUMENT_EXTENSIONS, PHOTO_EXTENSIONS } from "@/lib/uploads/validateUpload";
+import { checkUploadFile, DOCUMENT_EXTENSIONS, PHOTO_EXTENSIONS } from "@/lib/uploads/validateUpload";
 
 /**
  * Uploads a company document (or the company logo — see the `kind`
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     const file = formData.get("file") as File | null;
     const kind = (formData.get("kind") as string | null) ?? "document";
     // Logos are images only (the logo control accepts image/*); documents also allow PDF and Office files.
-    const check = checkUpload(file, kind === "logo" ? PHOTO_EXTENSIONS : DOCUMENT_EXTENSIONS);
+    const check = await checkUploadFile(file, kind === "logo" ? PHOTO_EXTENSIONS : DOCUMENT_EXTENSIONS);
     if (check.error) return NextResponse.json({ error: check.error }, { status: 400 });
     const category = formData.get("category") as string | null;
     const name = (formData.get("name") as string | null) ?? file?.name ?? "Untitled";

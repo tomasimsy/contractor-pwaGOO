@@ -1,4 +1,5 @@
 import { businessDateString } from "@/lib/businessDate";
+import { escapeHtml } from "@/lib/html";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -154,10 +155,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           <div>${renderCompanyHeaderBlock(company, request.nextUrl.origin)}</div>
           <div>
             <div class="doc-title">INVOICE</div>
-            <div class="doc-meta"><strong>#${invoice.invoice_number || invoice.id.slice(0, 8)}</strong></div>
+            <div class="doc-meta"><strong>#${escapeHtml(invoice.invoice_number || invoice.id.slice(0, 8))}</strong></div>
             <div class="doc-meta">Issued ${formatDate(invoice.issue_date)}</div>
             <div class="doc-meta">Due ${formatDate(invoice.due_date)}</div>
-            <div class="status-badge">${status.replace(/_/g, " ")}</div>
+            <div class="status-badge">${escapeHtml(status.replace(/_/g, " "))}</div>
           </div>
         </div>
 
@@ -165,12 +166,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           <div class="section-title">Bill To</div>
           <div class="info-grid">
             <div class="info-col">
-              <div class="info-row"><div class="info-label">Name</div><div class="info-value">${client?.name || "No client"}</div></div>
-              <div class="info-row"><div class="info-label">Phone</div><div class="info-value">${client?.phone || "Not provided"}</div></div>
+              <div class="info-row"><div class="info-label">Name</div><div class="info-value">${escapeHtml(client?.name || "No client")}</div></div>
+              <div class="info-row"><div class="info-label">Phone</div><div class="info-value">${escapeHtml(client?.phone || "Not provided")}</div></div>
             </div>
             <div class="info-col">
-              <div class="info-row"><div class="info-label">Email</div><div class="info-value">${client?.email || "Not provided"}</div></div>
-              <div class="info-row"><div class="info-label">Address</div><div class="info-value">${client?.address || "Not provided"}</div></div>
+              <div class="info-row"><div class="info-label">Email</div><div class="info-value">${escapeHtml(client?.email || "Not provided")}</div></div>
+              <div class="info-row"><div class="info-label">Address</div><div class="info-value">${escapeHtml(client?.address || "Not provided")}</div></div>
             </div>
           </div>
         </div>
@@ -178,7 +179,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         ${invoice.description ? `
           <div class="section">
             <div class="section-title">Description</div>
-            <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${invoice.description}</div>
+            <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${escapeHtml(invoice.description)}</div>
           </div>` : ""}
 
         <div class="section">
@@ -198,10 +199,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <tbody>
                 ${lineItems.map((item) => `
                   <tr>
-                    <td>${item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : "-"}</td>
-                    <td>${item.name || "-"}</td>
-                    <td>${item.description || "-"}</td>
-                    <td>${item.quantity ?? 0}</td>
+                    <td>${escapeHtml(item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : "-")}</td>
+                    <td>${escapeHtml(item.name || "-")}</td>
+                    <td>${escapeHtml(item.description || "-")}</td>
+                    <td>${escapeHtml(item.quantity ?? 0)}</td>
                     <td>${formatCurrency(item.unit_price ?? 0)}</td>
                     <td><strong>${formatCurrency(item.total ?? 0)}</strong></td>
                   </tr>`).join("")}
@@ -218,8 +219,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <tbody>
                 ${changeOrders.map((co) => `
                   <tr>
-                    <td>${co.change_order_number || "-"}</td>
-                    <td>${co.title || "-"}</td>
+                    <td>${escapeHtml(co.change_order_number || "-")}</td>
+                    <td>${escapeHtml(co.title || "-")}</td>
                     <td>${formatDate(co.approved_at)}</td>
                     <td><strong>${formatCurrency((co.total_amount ?? 0) + (co.tax ?? 0))}</strong></td>
                   </tr>`).join("")}
@@ -248,8 +249,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 ${paymentRows.map((p) => `
                   <tr>
                     <td>${formatDate(p.payment_date)}</td>
-                    <td>${formatPaymentMethod(p.method)}</td>
-                    <td>${p.reference_number || "-"}</td>
+                    <td>${escapeHtml(formatPaymentMethod(p.method))}</td>
+                    <td>${escapeHtml(p.reference_number || "-")}</td>
                     <td><strong>${formatCurrency(p.amount ?? 0)}</strong></td>
                   </tr>`).join("")}
               </tbody>
@@ -259,20 +260,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
         <div class="section">
           <div class="section-title">Payment Instructions</div>
-          <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${company.payment_instructions}</div>
+          <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${escapeHtml(company.payment_instructions)}</div>
         </div>
 
         ${invoice.notes ? `
           <div class="section">
             <div class="section-title">Notes</div>
-            <div style="font-size:10.5px; line-height:1.6; color:#6b7280; white-space: pre-wrap;">${invoice.notes}</div>
+            <div style="font-size:10.5px; line-height:1.6; color:#6b7280; white-space: pre-wrap;">${escapeHtml(invoice.notes)}</div>
           </div>` : ""}
 
         <div class="section">
           <div class="section-title">Customer Signature</div>
           <div class="signature-box">${renderSignature(signature)}</div>
           ${signedOnEstimate
-            ? `<div style="font-size:9.5px; color:#6b7280; margin-top:4px;">Approved on estimate ${parentEstimateNumber ?? ""} — this invoice bills the approved scope.</div>`
+            ? `<div style="font-size:9.5px; color:#6b7280; margin-top:4px;">Approved on estimate ${escapeHtml(parentEstimateNumber)} — this invoice bills the approved scope.</div>`
             : ""}
           ${renderCompanySignatureLine(company)}
         </div>

@@ -9,6 +9,7 @@ import {
 } from "@/lib/company";
 import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
+import { escapeHtml } from "@/lib/html";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import {
   getEstimateTermsTemplate, overrideForTemplateKey, renderTermsBodyHtml, DEFAULT_ESTIMATE_TERMS_TEMPLATE,
@@ -51,10 +52,6 @@ async function loadJobProjectName(supabase: SupabaseClient, projectId: string | 
   return (project as { name?: string | null } | null)?.name ?? null;
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
 /** Labor / Material / Travel rows under one roof area. Pass only the rows
  * that should show (see isFilledAreaLineItem). Empty string when there are
  * none, so an area without filled rows renders exactly as it did before. */
@@ -67,9 +64,9 @@ function areaLineItemsTableHtml(rows: Array<Record<string, any>>): string {
     .map(
       (li) => `
         <tr>
-          <td style="${cell}">${categoryLabel(li.category)}</td>
+          <td style="${cell}">${escapeHtml(categoryLabel(li.category))}</td>
           <td style="${cell}">${escapeHtml(li.name || "-")}</td>
-          <td style="${cell}">${li.quantity || 0} ${escapeHtml(li.unit || "")}</td>
+          <td style="${cell}">${escapeHtml(li.quantity || 0)} ${escapeHtml(li.unit || "")}</td>
           <td style="${cell}">${formatCurrency(li.unit_price || 0)}</td>
           <td style="${cell} text-align:right; font-weight:600;">${formatCurrency(li.total || 0)}</td>
         </tr>`
@@ -353,9 +350,9 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       <div style="text-align: right;">
         <div style="font-size: 15px; font-weight: 700; color: #111827; letter-spacing: 0.05em;">PROPOSAL</div>
         <div style="font-size: 12px; font-weight: 600; color: #4b5563; margin-top: 2px;">
-          #${estimate.estimate_number || estimate.id.slice(0, 8)}
+          #${escapeHtml(estimate.estimate_number || estimate.id.slice(0, 8))}
         </div>
-        ${estimate.title ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${estimate.title}</div>` : ""}
+        ${estimate.title ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${escapeHtml(estimate.title)}</div>` : ""}
         <div style="font-size: 10px; color: #9ca3af; margin-top: 4px;">Issued ${formatDate(estimate.created_at)}</div>
       </div>
     </div>
@@ -364,16 +361,16 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
     <div style="display: flex; gap: 24px; margin-bottom: 24px; font-size: 11.5px; color: #374151;">
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
-        <div style="font-weight: 700; color: #111827; font-size: 12.5px; margin-bottom: 2px;">${client?.name || "No client"}</div>
-        <div>${client?.phone || ""}</div>
-        <div>${client?.email || ""}</div>
-        <div>${client?.address || ""}</div>
+        <div style="font-weight: 700; color: #111827; font-size: 12.5px; margin-bottom: 2px;">${escapeHtml(client?.name || "No client")}</div>
+        <div>${escapeHtml(client?.phone)}</div>
+        <div>${escapeHtml(client?.email)}</div>
+        <div>${escapeHtml(client?.address)}</div>
         ${projectName ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Project:</span> ${escapeHtml(projectName)}</div>` : ""}
         ${propertyAddress ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Property:</span> ${escapeHtml(propertyAddress)}</div>` : ""}
       </div>
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Project Scope</div>
-        <div style="line-height: 1.5; color: #4b5563; white-space: pre-wrap;">${estimate.description || "No project overview provided."}</div>
+        <div style="line-height: 1.5; color: #4b5563; white-space: pre-wrap;">${escapeHtml(estimate.description || "No project overview provided.")}</div>
       </div>
     </div>
 
@@ -401,7 +398,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
               <div style="font-size: 11px; font-weight: 700; color: #111827; margin-top: 2px;">Due within 30 days</div>
             `
             : `
-              <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Due Today (${company.default_deposit_percentage}%)</div>
+              <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Due Today (${escapeHtml(company.default_deposit_percentage)}%)</div>
               <div style="font-size: 15px; font-weight: 700; color: #059669; margin-top: 2px;">${formatCurrency(depositAmount)}</div>
             `
         }
@@ -438,7 +435,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                   <div style="background-color:${cardBg}; border:1px solid #e5e7eb; border-radius:8px; padding:20px; margin-bottom:28px; page-break-inside:avoid;">
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e5e7eb; padding-bottom:12px; margin-bottom:16px;">
                       <div style="font-size:13.5px; font-weight:800; color:#111827; letter-spacing:0.02em;">
-                        Area ${idx + 1} &mdash; ${area.area_name || "Untitled Area"}
+                        Area ${idx + 1} &mdash; ${escapeHtml(area.area_name || "Untitled Area")}
                       </div>
                       <div style="font-size:12px; font-weight:700; color:#1f2937; background:#ffffff; border:1px solid #d1d5db; padding:4px 10px; border-radius:4px;">
                         ${formatCurrency(area.estimated_repair_cost || 0)}
@@ -453,10 +450,10 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                         }
                       </div>
                       <div style="width:54%; flex-grow:1; font-size:11.5px; color:#374151; line-height:1.5;">
-                        ${labelValueBlock("Title / Area Name", `<span style="font-weight:600; color:#1f2937; font-size:12px;">${area.area_name || "-"}</span>`)}
-                        ${area.quantity ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Quantity:</strong> ${area.quantity}${area.quantity_unit ? ` ${area.quantity_unit}` : ""}</div>` : ""}
+                        ${labelValueBlock("Title / Area Name", `<span style="font-weight:600; color:#1f2937; font-size:12px;">${escapeHtml(area.area_name || "-")}</span>`)}
+                        ${area.quantity ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Quantity:</strong> ${escapeHtml(area.quantity)}${area.quantity_unit ? ` ${escapeHtml(area.quantity_unit)}` : ""}</div>` : ""}
                         ${area.measurements ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Measurements:</strong> ${escapeHtml(area.measurements)}</div>` : ""}
-                        ${area.location ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Location:</strong> ${area.location}</div>` : ""}
+                        ${area.location ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Location:</strong> ${escapeHtml(area.location)}</div>` : ""}
                         ${
                           [
                             area.scope_items ? { label: "Scope", value: area.scope_items } : null,
@@ -469,7 +466,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                             .map(
                               (f) => `
                                 <div style="margin-top:10px;">
-                                  <div style="font-weight:700; color:#111827; margin-bottom:3px;">${f.label}</div>
+                                  <div style="font-weight:700; color:#111827; margin-bottom:3px;">${escapeHtml(f.label)}</div>
                                   <div style="font-size:11px;">${renderTermsBodyHtml(f.value)}</div>
                                 </div>
                               `
@@ -520,10 +517,10 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
               const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "-");
               const itemRow = (item: Item) => `
                 <tr>
-                  <td>${categoryLabel(item.category)}</td>
-                  <td>${item.name || "-"}</td>
-                  <td>${item.description || "-"}</td>
-                  <td>${item.quantity || 0} ${item.unit || ""}</td>
+                  <td>${escapeHtml(categoryLabel(item.category))}</td>
+                  <td>${escapeHtml(item.name || "-")}</td>
+                  <td>${escapeHtml(item.description || "-")}</td>
+                  <td>${escapeHtml(item.quantity || 0)} ${escapeHtml(item.unit)}</td>
                   <td>${formatCurrency(item.unit_price || 0)}</td>
                   <td><strong>${formatCurrency(item.total || 0)}</strong></td>
                 </tr>
@@ -558,7 +555,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                   const groupTotal = groupItems.reduce((sum, i) => sum + (i.total || 0), 0);
                   return `
                     <div style="margin-top:${ungroupedHtml || groupName !== groupOrder[0] ? "14px" : "0"};">
-                      <div style="font-size:11.5px; font-weight:700; color:#111827; margin-bottom:4px;">${groupName}</div>
+                      <div style="font-size:11.5px; font-weight:700; color:#111827; margin-bottom:4px;">${escapeHtml(groupName)}</div>
                       ${tableOpen}${groupItems.map(itemRow).join("")}${tableClose}
                       <div style="display:flex; justify-content:flex-end; gap:8px; padding:5px 3px 0; font-size:10.5px; font-weight:700; color:#111827;">
                         <span style="color:#6b7280; font-weight:600;">Project Total</span>
@@ -583,14 +580,14 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
         <div class="summary-row muted"><span>Subtotal</span><span>${formatCurrency(subtotal)}</span></div>
         ${markupAmount ? `<div class="summary-row muted"><span>Markup</span><span>${formatCurrency(markupAmount)}</span></div>` : ""}
         ${discountAmount ? `<div class="summary-row muted"><span>Discount</span><span>-${formatCurrency(discountAmount)}</span></div>` : ""}
-        ${taxAmount ? `<div class="summary-row muted"><span>Tax (${estimate.tax_rate}%)</span><span>${formatCurrency(taxAmount)}</span></div>` : ""}
+        ${taxAmount ? `<div class="summary-row muted"><span>Tax (${escapeHtml(estimate.tax_rate)}%)</span><span>${formatCurrency(taxAmount)}</span></div>` : ""}
         ${approvedChangeOrderTotal ? `<div class="summary-row muted"><span>Approved Change Orders</span><span>${formatCurrency(approvedChangeOrderTotal)}</span></div>` : ""}
         ${
           estimate.estimate_type === "roofing"
             ? `<div class="summary-row muted"><span>Payment Terms</span><span>Due within 30 days</span></div>`
             : `
               <div class="summary-row"><span>Due Today</span><span>${formatCurrency(depositAmount)}</span></div>
-              <div class="summary-row muted"><span>Deposit Required (${company.default_deposit_percentage}%)</span><span>${formatCurrency(depositAmount)}</span></div>
+              <div class="summary-row muted"><span>Deposit Required (${escapeHtml(company.default_deposit_percentage)}%)</span><span>${formatCurrency(depositAmount)}</span></div>
             `
         }
         <div class="summary-row balance"><span>Total</span><span>${formatCurrency(contractTotal)}</span></div>
@@ -612,12 +609,12 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; font-size: 11px; line-height: 1.6; color: #374151;">
         ${
           company.payment_instructions
-            ? `<div style="white-space:pre-wrap;">${company.payment_instructions}</div>`
+            ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
             : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
         }
         <div style="border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; font-size: 10px; color: #6b7280;">
-          Make checks payable to: <strong style="color: #111827;">${company.company_name}</strong><br>
-          Mailing address: <span style="color: #111827;">${company.company_address}</span>
+          Make checks payable to: <strong style="color: #111827;">${escapeHtml(company.company_name)}</strong><br>
+          Mailing address: <span style="color: #111827;">${escapeHtml(company.company_address)}</span>
         </div>
       </div>
     </div>
@@ -633,7 +630,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
          everywhere BUT this PDF. -->
 
     <div class="section" style="page-break-inside:avoid;">
-      <div class="section-title">${termsTemplate.label}</div>
+      <div class="section-title">${escapeHtml(termsTemplate.label)}</div>
       <div style="font-size:10.5px; line-height:1.65; color:#374151;">
         ${renderTermsBodyHtml(termsTemplate.body)}
       </div>

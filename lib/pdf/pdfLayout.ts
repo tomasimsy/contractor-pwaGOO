@@ -2,6 +2,8 @@
 // Both routes reuse this so the two documents stay visually consistent.
 
 import type { CompanySettings } from "@/lib/company";
+import { escapeHtml } from "@/lib/html";
+import { isSafeDrawnSignature } from "@/lib/signatureValidation";
 
 // Re-exported from the shared formatter; the PDF layer keeps the
 // formatCurrency name it has always used, with no second implementation.
@@ -29,15 +31,24 @@ export function renderSignature(signature: Signature) {
     return `<div class="sig-empty">Not Signed</div>`;
   }
   if (signature.type === "draw") {
+    // The value came from a customer on a public link. Only a base64 PNG data
+    // URL is safe inside src="..."; anything else (older bad rows included)
+    // renders as a plain "signed" line instead of being put into the page.
+    if (!isSafeDrawnSignature(signature.value)) {
+      return `
+        <div class="sig-typed">Signature on file</div>
+        <div class="sig-date">Signed ${escapeHtml(formatDate(signature.date))}</div>
+      `;
+    }
     return `
       <img src="${signature.value}" class="sig-image" alt="Customer signature" />
-      <div class="sig-date">Signed ${formatDate(signature.date)}</div>
+      <div class="sig-date">Signed ${escapeHtml(formatDate(signature.date))}</div>
     `;
   }
-  // "type" signature — a typed name
+  // "type" signature — a typed name, escaped because the customer typed it.
   return `
-    <div class="sig-typed">${signature.value}</div>
-    <div class="sig-date">Signed ${formatDate(signature.date)}</div>
+    <div class="sig-typed">${escapeHtml(signature.value)}</div>
+    <div class="sig-date">Signed ${escapeHtml(formatDate(signature.date))}</div>
   `;
 }
 
@@ -154,7 +165,7 @@ export function pdfDocument(opts: {
     <html>
     <head>
       <meta charset="utf-8">
-      <title>${opts.docTitle}</title>
+      <title>${escapeHtml(opts.docTitle)}</title>
       <style>${PDF_STYLES}</style>
     </head>
     <body>
@@ -187,19 +198,23 @@ export function renderCompanyHeaderBlock(company: CompanySettings, origin?: stri
     : company.logo_url && company.logo_url.startsWith("http")
       ? company.logo_url
       : null;
+  const websites = [company.company_website, company.company_website_2]
+    .filter(Boolean)
+    .map((site) => escapeHtml(site))
+    .join(" &middot; ");
   return `
     <div style="display:flex; align-items:center; gap:10px;">
-      ${logoUrl ? `<img src="${logoUrl}" alt="${company.company_name} logo" style="height:40px; width:auto; max-width:120px; object-fit:contain;">` : ""}
+      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(company.company_name)} logo" style="height:40px; width:auto; max-width:120px; object-fit:contain;">` : ""}
       <div>
-        <div class="company-name">${company.company_name}</div>
-        ${company.dba ? `<div class="company-dba" style="font-size:12px;font-weight:400;color:#4b5563;">DBA ${company.dba}</div>` : ""}
+        <div class="company-name">${escapeHtml(company.company_name)}</div>
+        ${company.dba ? `<div class="company-dba" style="font-size:12px;font-weight:400;color:#4b5563;">DBA ${escapeHtml(company.dba)}</div>` : ""}
       </div>
     </div>
     <div class="company-details">
-      ${company.company_address}<br>
-      ${company.company_phone} &middot; ${company.company_email}
-      ${[company.company_website, company.company_website_2].filter(Boolean).join(" &middot; ") ? `<br>${[company.company_website, company.company_website_2].filter(Boolean).join(" &middot; ")}` : ""}
-      ${company.license_number ? `<br>License #${company.license_number}` : ""}
+      ${escapeHtml(company.company_address)}<br>
+      ${escapeHtml(company.company_phone)} &middot; ${escapeHtml(company.company_email)}
+      ${websites ? `<br>${websites}` : ""}
+      ${company.license_number ? `<br>License #${escapeHtml(company.license_number)}` : ""}
     </div>
   `;
 }
@@ -210,7 +225,7 @@ export function renderCompanySignatureLine(company: CompanySettings) {
   if (!company.signature_name) return "";
   return `
     <div class="sig-date" style="margin-top:10px;">
-      ${company.signature_name}${company.signature_title ? `, ${company.signature_title}` : ""} — ${company.company_name}
+      ${escapeHtml(company.signature_name)}${company.signature_title ? `, ${escapeHtml(company.signature_title)}` : ""} — ${escapeHtml(company.company_name)}
     </div>
   `;
 }
@@ -219,9 +234,9 @@ export function renderCompanySignatureLine(company: CompanySettings) {
 export function renderCompanyFooterBlock(company: CompanySettings) {
   return `
     <div class="footer">
-      <p>${company.company_name} &middot; ${company.company_phone}</p>
-      ${company.dba ? `<p>DBA ${company.dba}</p>` : ""}
-      <p>${company.footer_message}</p>
+      <p>${escapeHtml(company.company_name)} &middot; ${escapeHtml(company.company_phone)}</p>
+      ${company.dba ? `<p>DBA ${escapeHtml(company.dba)}</p>` : ""}
+      <p>${escapeHtml(company.footer_message)}</p>
     </div>
   `;
 }

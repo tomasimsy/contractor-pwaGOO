@@ -2,6 +2,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createSupabaseSubcontractorDocumentService } from "@/lib/services/supabase/subcontractorDocumentService";
 import { createValidationService } from "@/lib/services/validationService";
 import { SUB_DOCUMENT_TYPES, type SubDocumentType } from "@/lib/services/subcontractorDocumentService";
+import { checkUploadFile, SUBCONTRACTOR_DOCUMENT_EXTENSIONS } from "@/lib/uploads/validateUpload";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -16,10 +17,6 @@ import { NextRequest, NextResponse } from "next/server";
  * policies check. Files are read back through
  * /api/company-documents/download, which serves this bucket.
  */
-
-/** Certificates and W-9s arrive as PDFs or phone photos. */
-const ALLOWED_EXT = new Set(["pdf", "jpg", "jpeg", "png", "webp", "heic", "doc", "docx"]);
-const MAX_BYTES = 15 * 1024 * 1024;
 
 const text = (v: FormDataEntryValue | null) => {
   const s = typeof v === "string" ? v.trim() : "";
@@ -38,13 +35,12 @@ export async function POST(request: NextRequest) {
     if (!docType || !SUB_DOCUMENT_TYPES.includes(docType as SubDocumentType)) {
       return NextResponse.json({ error: "Missing or invalid document type" }, { status: 400 });
     }
+    // Size limit, extension allowlist and a check that the file's contents are
+    // really that type. The stored content type comes from the extension, never
+    // from the browser's file.type, so a file can't be saved as a type it isn't.
+    const check = await checkUploadFile(file, SUBCONTRACTOR_DOCUMENT_EXTENSIONS);
+    if (check.error !== undefined) return NextResponse.json({ error: check.error }, { status: 400 });
     const ext = (file.name.split(".").pop() || "").toLowerCase();
-    if (!ALLOWED_EXT.has(ext)) {
-      return NextResponse.json({ error: "Upload a PDF, photo or Word document." }, { status: 400 });
-    }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: "File is larger than 15 MB." }, { status: 400 });
-    }
 
     const supabase = await createServerSupabaseClient();
     const {
@@ -68,7 +64,7 @@ export async function POST(request: NextRequest) {
     const storagePath = `documents/${profile.company_id}/subcontractors/${subcontractorId}/${Date.now()}.${ext}`;
     const { error: uploadError } = await supabase.storage
       .from("company-documents")
-      .upload(storagePath, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false });
+      .upload(storagePath, Buffer.from(await file.arrayBuffer()), { contentType: check.contentType, upsert: false });
     if (uploadError) {
       return NextResponse.json({ error: `Failed to upload file: ${uploadError.message}` }, { status: 500 });
     }
@@ -82,7 +78,7 @@ export async function POST(request: NextRequest) {
       docType: docType as SubDocumentType,
       name: text(formData.get("name")) ?? file.name,
       storagePath,
-      fileType: file.type || "application/octet-stream",
+      fileType: check.contentType,
       fileSize: file.size,
       issuedDate: text(formData.get("issuedDate")),
       expirationDate: text(formData.get("expirationDate")),

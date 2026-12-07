@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getResendClient, getFromAddress } from "@/lib/email/resendClient";
+import { escapeHtml } from "@/lib/html";
 import { resolvePortalOrigin } from "@/lib/portalDomain";
 import { getCompanySettingsByCompanyId, getCompanyProfileById } from "@/lib/company";
 import { formatCurrency, formatDate } from "@/lib/pdf/pdfLayout";
@@ -150,10 +151,10 @@ export async function POST(request: NextRequest) {
         <div style="max-width: 560px; margin: 0 auto; padding: 32px 24px;">
           <div style="background:#ffffff; border:1px solid #e5e7eb; border-radius: 10px; padding: 32px;">
             <div style="font-size: 13px; font-weight: 700; color: #111827; letter-spacing: 0.02em; margin-bottom: 24px;">
-              ${company.company_name}
+              ${escapeHtml(company.company_name)}
             </div>
             <div style="font-size: 14px; line-height: 1.6; color: #1f2429; white-space: pre-wrap;">
-              ${messageBody}
+              ${escapeHtml(messageBody)}
             </div>
             ${
               pdfUrl

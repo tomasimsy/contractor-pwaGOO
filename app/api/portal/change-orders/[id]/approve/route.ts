@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToCompany } from "@/lib/push/sendPush";
+import { validateSignatureInput } from "@/lib/signatureValidation";
 
 /**
  * Customer-portal Change Order approval — follows the EXACT security
@@ -34,6 +35,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     if (!token || !signatureType || !signatureValue) {
       return NextResponse.json({ ok: false, message: "Missing required fields." }, { status: 400 });
+    }
+
+    // The link token is the only credential on this route, so the signature
+    // is untrusted input: only a drawn PNG or a plain typed name is accepted.
+    const signatureCheck = validateSignatureInput(signatureType, signatureValue);
+    if (!signatureCheck.ok) {
+      return NextResponse.json({ ok: false, message: signatureCheck.message }, { status: 400 });
     }
 
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -76,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const services = createServerAppServices(supabase, async () => null);
     const result = await services.changeOrderWorkflow.approveChangeOrder(changeOrderId, {
       type: signatureType,
-      value: signatureValue,
+      value: signatureCheck.value,
       date: new Date().toISOString(),
     });
 

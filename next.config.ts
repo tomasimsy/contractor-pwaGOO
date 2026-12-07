@@ -1,5 +1,61 @@
 import type { NextConfig } from "next";
 
+// ---------------------------------------------------------------------------
+// Security headers (applied to every response).
+//
+// Content-Security-Policy notes — read before tightening:
+//  - script-src keeps 'unsafe-inline' because Next's App Router writes inline
+//    bootstrap/RSC scripts; removing it needs per-request nonces, which forces
+//    every page to render dynamically. What the policy still does: no scripts
+//    from other sites, no <object>/<embed>, no framing by other sites, forms
+//    post only to this site, and the page can only talk to this site, the
+//    Supabase project and the OCR CDN below, so injected markup can't send data
+//    anywhere else.
+//  - cdn.jsdelivr.net: receipt scanning (tesseract.js, lib/receiptOcr.ts) loads
+//    its worker script, wasm core and English language data from there through
+//    a blob: worker. 'wasm-unsafe-eval' is for that wasm. Self-host those files
+//    (createWorker's workerPath / corePath / langPath options) to drop this.
+//  - img-src allows any https image: company logos are a URL the company types,
+//    and the landing page uses Unsplash photos.
+//  - Dev builds skip the CSP: React Refresh needs eval and a websocket.
+// ---------------------------------------------------------------------------
+const supabaseOrigin = (() => {
+  try {
+    return process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : null;
+  } catch {
+    return null;
+  }
+})();
+const supabaseWs = supabaseOrigin ? supabaseOrigin.replace(/^http/, "ws") : null;
+
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  ["connect-src 'self'", supabaseOrigin, supabaseWs, "https://*.supabase.co", "wss://*.supabase.co", "https://cdn.jsdelivr.net"].filter(Boolean).join(" "),
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'self'",
+  "frame-ancestors 'self'",
+  "form-action 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  // Customer portal / invoice links carry their secret in ?token=. With no
+  // referrer sent, that URL can never reach another site through a link or an
+  // embedded image.
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()" },
+  ...(process.env.NODE_ENV === "production" ? [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] : []),
+];
+
 const nextConfig: NextConfig = {
   // @sparticuz/chromium's own code locates its bin/ folder via a path
   // relative to ITS OWN file location inside node_modules. If Next's
@@ -28,6 +84,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: securityHeaders,
+      },
       {
         // Files under public/ are served with a long-lived cache by
         // default. For a service worker that is actively harmful: the

@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToCompany } from "@/lib/push/sendPush";
+import { validateSignatureInput } from "@/lib/signatureValidation";
 import { sendEstimateSignedNotification } from "@/lib/email/sendEstimateSignedNotification";
 
 /**
@@ -46,6 +47,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, message: "Missing required fields." }, { status: 400 });
     }
 
+    // The link token is the only credential on this route, so the signature
+    // is untrusted input: only a drawn PNG or a plain typed name is accepted.
+    const signatureCheck = validateSignatureInput(signatureType, signatureValue);
+    if (!signatureCheck.ok) {
+      return NextResponse.json({ ok: false, message: signatureCheck.message }, { status: 400 });
+    }
+
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceRoleKey) {
       // Fail loudly rather than silently falling back to a client that
@@ -87,7 +95,7 @@ export async function POST(request: NextRequest) {
     const services = createServerAppServices(supabase, async () => null);
     const result = await services.estimateWorkflow.signEstimate(estimateRow.id, {
       type: signatureType,
-      value: signatureValue,
+      value: signatureCheck.value,
       date: new Date().toISOString(),
     });
 

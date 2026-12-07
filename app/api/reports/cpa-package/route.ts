@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServerAppServices } from "@/lib/services/server";
+import { escapeHtml } from "@/lib/html";
 import { exportToCSV, type ExportColumn } from "@/lib/services/exportService";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 import {
@@ -245,14 +246,14 @@ function renderPackageHtml(
       <div class="section-title">Company Information</div>
       <div class="info-grid">
         <div class="info-col">
-          <div class="info-row"><span class="info-label">Legal Name</span><span class="info-value">${company.company_name}${company.dba ? ` (DBA ${company.dba})` : ""}</span></div>
-          <div class="info-row"><span class="info-label">Business Type</span><span class="info-value">${company.business_type || "Not set"}</span></div>
-          <div class="info-row"><span class="info-label">EIN / Tax ID</span><span class="info-value">${company.tax_id || "Not set"}</span></div>
+          <div class="info-row"><span class="info-label">Legal Name</span><span class="info-value">${escapeHtml(company.company_name)}${company.dba ? ` (DBA ${escapeHtml(company.dba)})` : ""}</span></div>
+          <div class="info-row"><span class="info-label">Business Type</span><span class="info-value">${escapeHtml(company.business_type || "Not set")}</span></div>
+          <div class="info-row"><span class="info-label">EIN / Tax ID</span><span class="info-value">${escapeHtml(company.tax_id || "Not set")}</span></div>
         </div>
         <div class="info-col">
-          <div class="info-row"><span class="info-label">Address</span><span class="info-value">${company.company_address}</span></div>
-          <div class="info-row"><span class="info-label">Phone</span><span class="info-value">${company.company_phone}</span></div>
-          <div class="info-row"><span class="info-label">Email</span><span class="info-value">${company.company_email}</span></div>
+          <div class="info-row"><span class="info-label">Address</span><span class="info-value">${escapeHtml(company.company_address)}</span></div>
+          <div class="info-row"><span class="info-label">Phone</span><span class="info-value">${escapeHtml(company.company_phone)}</span></div>
+          <div class="info-row"><span class="info-label">Email</span><span class="info-value">${escapeHtml(company.company_email)}</span></div>
         </div>
       </div>
     </div>
@@ -267,7 +268,7 @@ function renderPackageHtml(
       ${
         income.byMonth.length > 0
           ? `<table><thead><tr><th>Month</th><th>Cash Collected</th></tr></thead><tbody>${income.byMonth
-              .map((r) => `<tr><td>${r.month}</td><td>${formatCurrency(r.amount)}</td></tr>`)
+              .map((r) => `<tr><td>${escapeHtml(r.month)}</td><td>${formatCurrency(r.amount)}</td></tr>`)
               .join("")}</tbody></table>`
           : `<p class="empty-note">No payments recorded for ${taxYear}.</p>`
       }
@@ -278,7 +279,7 @@ function renderPackageHtml(
       ${
         expenses.categories.length > 0
           ? `<table><thead><tr><th>Category</th><th>Total Paid</th><th>Count</th><th>% of Total</th></tr></thead><tbody>${expenses.categories
-              .map((c) => `<tr><td>${c.category}</td><td>${formatCurrency(c.totalPaid)}</td><td>${c.count}</td><td>${c.percentOfTotal.toFixed(1)}%</td></tr>`)
+              .map((c) => `<tr><td>${escapeHtml(c.category)}</td><td>${formatCurrency(c.totalPaid)}</td><td>${c.count}</td><td>${c.percentOfTotal.toFixed(1)}%</td></tr>`)
               .join("")}</tbody></table>`
           : `<p class="empty-note">No paid expenses recorded for ${taxYear}.</p>`
       }
@@ -292,7 +293,7 @@ function renderPackageHtml(
           ? `<table><thead><tr><th>Payee</th><th>Type</th><th>Total Paid</th><th># Payments</th></tr></thead><tbody>${payees.rows
               .map(
                 (r) =>
-                  `<tr><td>${r.payeeName}</td><td>${r.isInternalLabor ? "Internal labor — not a 1099 candidate" : r.payeeType}</td><td>${formatCurrency(r.totalPaid)}</td><td>${r.paymentCount}</td></tr>`
+                  `<tr><td>${escapeHtml(r.payeeName)}</td><td>${r.isInternalLabor ? "Internal labor — not a 1099 candidate" : escapeHtml(r.payeeType)}</td><td>${formatCurrency(r.totalPaid)}</td><td>${r.paymentCount}</td></tr>`
               )
               .join("")}</tbody></table>`
           : `<p class="empty-note">No paid payees recorded for ${taxYear}.</p>`
@@ -339,7 +340,7 @@ function renderProfitAndLossHtml(
       ${
         income.byMonth.length > 0
           ? `<table><thead><tr><th>Month</th><th>Cash Collected</th></tr></thead><tbody>${income.byMonth
-              .map((r) => `<tr><td>${r.month}</td><td>${formatCurrency(r.amount)}</td></tr>`)
+              .map((r) => `<tr><td>${escapeHtml(r.month)}</td><td>${formatCurrency(r.amount)}</td></tr>`)
               .join("")}</tbody></table>`
           : `<p class="empty-note">No payments recorded for ${taxYear}.</p>`
       }
@@ -350,7 +351,7 @@ function renderProfitAndLossHtml(
       ${
         expenses.categories.length > 0
           ? `<table><thead><tr><th>Category</th><th>Total Paid</th><th>Count</th><th>% of Total</th></tr></thead><tbody>${expenses.categories
-              .map((c) => `<tr><td>${c.category}</td><td>${formatCurrency(c.totalPaid)}</td><td>${c.count}</td><td>${c.percentOfTotal.toFixed(1)}%</td></tr>`)
+              .map((c) => `<tr><td>${escapeHtml(c.category)}</td><td>${formatCurrency(c.totalPaid)}</td><td>${c.count}</td><td>${c.percentOfTotal.toFixed(1)}%</td></tr>`)
               .join("")}</tbody></table>`
           : `<p class="empty-note">No paid expenses recorded for ${taxYear}.</p>`
       }

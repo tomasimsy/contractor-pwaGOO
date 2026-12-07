@@ -1,6 +1,6 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
-import { checkUpload, PHOTO_EXTENSIONS } from "@/lib/uploads/validateUpload";
+import { checkUploadFile, PHOTO_EXTENSIONS } from "@/lib/uploads/validateUpload";
 
 /**
  * Handles photo uploads for both:
@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     const estimateId = formData.get("estimateId") as string;
     const areaId = formData.get("areaId") as string | null;
     const photoType = formData.get("photoType") as "before" | "after";
-    const check = checkUpload(file, PHOTO_EXTENSIONS);
+    const check = await checkUploadFile(file, PHOTO_EXTENSIONS);
     if (check.error) return NextResponse.json({ error: check.error }, { status: 400 });
 
     if (!file || !estimateId || !photoType) {

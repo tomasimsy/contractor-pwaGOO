@@ -5,6 +5,7 @@ import { SUPABASE_URL } from "@/lib/supabase/env";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToCompany } from "@/lib/push/sendPush";
 import { getResendClient, getFromAddress } from "@/lib/email/resendClient";
+import { escapeHtml } from "@/lib/html";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 import { formatCurrency } from "@/lib/pdf/pdfLayout";
 import { recordEmailSent } from "@/lib/email/emailTracking";
@@ -295,9 +296,9 @@ async function sendAutomationEmail(
       <div style="max-width: 560px; margin: 0 auto; padding: 32px 24px;">
         <div style="background:#ffffff; border:1px solid #e5e7eb; border-radius: 10px; padding: 32px;">
           <div style="font-size: 13px; font-weight: 700; color: #111827; letter-spacing: 0.02em; margin-bottom: 24px;">
-            ${company.company_name}
+            ${escapeHtml(company.company_name)}
           </div>
-          <div style="font-size: 14px; line-height: 1.6; color: #1f2429; white-space: pre-wrap;">${body}</div>
+          <div style="font-size: 14px; line-height: 1.6; color: #1f2429; white-space: pre-wrap;">${escapeHtml(body)}</div>
         </div>
       </div>
     </body>

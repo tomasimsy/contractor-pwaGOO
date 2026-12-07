@@ -59,6 +59,13 @@ export async function htmlToPdfBuffer(html: string): Promise<Buffer> {
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
+    // The proposal is static HTML + CSS and needs no script (the only
+    // <script>-like thing in it is the on-screen "Save as PDF" button's
+    // inline handler, which is hidden in print). This Chromium runs on the
+    // server, so scripts are switched off: even if text from a customer or
+    // staff member ever slipped past escaping, it could not run code here or
+    // read anything and write it into the PDF that gets emailed out.
+    await page.setJavaScriptEnabled(false);
     // "load" — the document embeds photos as <img> tags fetched from
     // our own /api/estimate-photos/download route; the browser's load
     // event only fires once every referenced image has finished
