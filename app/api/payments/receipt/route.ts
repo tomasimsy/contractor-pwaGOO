@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getResendClient, getFromAddress } from "@/lib/email/resendClient";
+import { sendOfficeCopy } from "@/lib/email/sendOfficeCopy";
 import { resolvePortalOrigin } from "@/lib/portalDomain";
 import { getCompanySettingsByCompanyId, getCompanyProfileById } from "@/lib/company";
 import { formatCurrency, formatDate } from "@/lib/pdf/pdfLayout";
@@ -105,11 +106,12 @@ export async function POST(request: NextRequest) {
     const companyEmail = unlessPlaceholder(company.company_email);
     const fromEmail = getFromAddress(companyEmail);
     const fromAddress = `${company.company_name} <${fromEmail}>`;
-    // Same two-reasons-for-Bcc split as sendEstimateEmail.ts: a copy
-    // to the sending mailbox itself (Resend/SES never touches that
-    // mailbox's own SMTP), plus a separately configured extra
+    // Same two-reasons-for-an-office-copy split as sendEstimateEmail.ts:
+    // a copy to the sending mailbox itself (Resend/SES never touches
+    // that mailbox's own SMTP), plus a separately configured extra
     // recipient (company.bcc_email — e.g. an office/accounting inbox).
-    const bccAddresses = [fromEmail, company.bcc_email].filter((addr): addr is string => !!addr);
+    // Sent as its own message, not a hidden Bcc — see sendOfficeCopy.ts.
+    const officeCopyRecipients = [fromEmail, company.bcc_email];
 
     // Same origin resolution (by Business Profile) sendEstimateEmail.ts
     // already uses for its own portal link — profile-A sends a
@@ -178,7 +180,6 @@ export async function POST(request: NextRequest) {
       const result = await resend.emails.send({
         from: fromAddress,
         replyTo: fromEmail,
-        ...(bccAddresses.length > 0 ? { bcc: bccAddresses } : {}),
         to: clientEmail,
         subject: "Payment received",
         html: emailHtml,
@@ -204,6 +205,15 @@ export async function POST(request: NextRequest) {
           createdBy: user.id,
         });
       }
+      await sendOfficeCopy({
+        resend,
+        from: fromAddress,
+        replyTo: fromEmail,
+        recipients: officeCopyRecipients,
+        customerAddress: clientEmail,
+        subject: "Payment received",
+        html: emailHtml,
+      });
     } catch (error) {
       console.error("Failed to send payment receipt email:", error);
       return NextResponse.json({ ok: true, sent: false, reason: "send_failed" });

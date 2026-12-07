@@ -5,6 +5,7 @@ import { SUPABASE_URL } from "@/lib/supabase/env";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToCompany } from "@/lib/push/sendPush";
 import { getResendClient, getFromAddress } from "@/lib/email/resendClient";
+import { sendOfficeCopy } from "@/lib/email/sendOfficeCopy";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 import { formatCurrency } from "@/lib/pdf/pdfLayout";
 import { recordEmailSent } from "@/lib/email/emailTracking";
@@ -277,7 +278,8 @@ async function sendAutomationEmail(
   const unlessPlaceholder = (value: string | null | undefined) => (value && !value.startsWith("Add your") ? value : null);
   const fromEmail = getFromAddress(unlessPlaceholder(company.company_email));
   const fromAddress = `${company.company_name} <${fromEmail}>`;
-  const bccAddresses = [fromEmail, company.bcc_email].filter((a): a is string => !!a);
+  // Office copy goes out as its own message, not a hidden Bcc — see sendOfficeCopy.ts.
+  const officeCopyRecipients = [fromEmail, company.bcc_email];
 
   // renderDefault is consulted for the BODY only — `subject` came from
   // the caller and is deliberately not re-derived here.
@@ -309,7 +311,6 @@ async function sendAutomationEmail(
     const result = await resend.emails.send({
       from: fromAddress,
       replyTo: fromEmail,
-      ...(bccAddresses.length > 0 ? { bcc: bccAddresses } : {}),
       to: clientEmail,
       subject,
       html: emailHtml,
@@ -318,6 +319,15 @@ async function sendAutomationEmail(
       console.error(`Resend rejected the ${key} email:`, result.error);
       return false;
     }
+    await sendOfficeCopy({
+      resend,
+      from: fromAddress,
+      replyTo: fromEmail,
+      recipients: officeCopyRecipients,
+      customerAddress: clientEmail,
+      subject,
+      html: emailHtml,
+    });
     const resendEmailId = result.data?.id;
     if (meta.entityTable === "estimates") {
       if (resendEmailId) {

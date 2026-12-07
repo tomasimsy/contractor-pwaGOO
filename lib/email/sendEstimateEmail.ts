@@ -5,6 +5,7 @@ import { htmlToPdfBuffer } from "@/lib/pdf/htmlToPdfBuffer";
 import { getResendClient, getFromAddress } from "@/lib/email/resendClient";
 import { resolvePortalOrigin } from "@/lib/portalDomain";
 import { recordEmailSent } from "@/lib/email/emailTracking";
+import { sendOfficeCopy } from "@/lib/email/sendOfficeCopy";
 
 export interface SendEstimateEmailInput {
   supabase: SupabaseClient;
@@ -237,33 +238,32 @@ export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<
   // that mailbox's own SMTP, so nothing reaches its Sent folder
   // without an explicit Bcc — see resendClient.ts).
   const replyToAddress = resolvedFromEmail;
-  // Two DIFFERENT reasons an address ends up on Bcc, kept distinct:
-  // resolvedFromEmail again so a copy lands in the sending mailbox
+  // The office gets its own copy for two DIFFERENT reasons, kept
+  // distinct: resolvedFromEmail, so a copy lands in the sending mailbox
   // itself (Resend/SES never touches that mailbox's own SMTP — see
-  // resendClient.ts), and separately, data.company.bcc_email — an
+  // resendClient.ts), and separately data.company.bcc_email — an
   // explicitly configured extra recipient (e.g. an office/accounting
-  // inbox) that has nothing to do with where the email was sent from.
-  const bccAddresses = [resolvedFromEmail, data.company.bcc_email].filter((addr): addr is string => !!addr);
+  // inbox). Sent as a separate message after the customer's, not as a
+  // hidden Bcc — see lib/email/sendOfficeCopy.ts for why.
+  const officeCopyRecipients = [resolvedFromEmail, data.company.bcc_email];
+  const attachments = attachmentSkipped
+    ? undefined
+    : [
+        {
+          filename: `Proposal-${estimateNumber}.pdf`,
+          content: pdfBuffer,
+        },
+      ];
 
   try {
     const resend = getResendClient();
     const result = await resend.emails.send({
       from: fromAddress,
       ...(replyToAddress ? { replyTo: replyToAddress } : {}),
-      ...(bccAddresses.length > 0 ? { bcc: bccAddresses } : {}),
       to: recipient,
       subject: input.subject,
       html: emailHtml,
-      ...(attachmentSkipped
-        ? {}
-        : {
-            attachments: [
-              {
-                filename: `Proposal-${estimateNumber}.pdf`,
-                content: pdfBuffer,
-              },
-            ],
-          }),
+      ...(attachments ? { attachments } : {}),
     });
 
     if (result.error) {
@@ -283,12 +283,29 @@ export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<
       });
     }
 
+    const officeCopy = await sendOfficeCopy({
+      resend,
+      from: fromAddress,
+      replyTo: replyToAddress,
+      recipients: officeCopyRecipients,
+      customerAddress: recipient,
+      subject: input.subject,
+      html: emailHtml,
+      attachments,
+    });
+
+    const notes: string[] = [];
+    if (attachmentSkipped) {
+      notes.push("The PDF was too large to attach (over Resend's 40MB limit), so the email links to the portal instead.");
+    }
+    if (officeCopy.status === "failed") {
+      notes.push(`The office copy to ${officeCopy.recipients.join(", ")} could not be sent: ${officeCopy.error}`);
+    }
+
     return {
       ok: true,
       emailId: resendEmailId,
-      ...(attachmentSkipped
-        ? { message: "Sent, but the PDF was too large to attach (over Resend's 40MB limit) — the email links to the portal instead." }
-        : {}),
+      ...(notes.length > 0 ? { message: `Sent to the customer. ${notes.join(" ")}` } : {}),
     };
   } catch (error) {
     console.error("Failed to send estimate email:", error);
