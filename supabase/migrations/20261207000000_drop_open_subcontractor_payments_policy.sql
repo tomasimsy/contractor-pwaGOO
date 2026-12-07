@@ -1,0 +1,68 @@
+-- =====================================================================
+-- Security fix: any signed-in user could read and change EVERY company's
+-- subcontractor payments.
+--
+-- CAUSE: public.subcontractor_payments carries this policy
+--
+--   CREATE POLICY "Enable all for authenticated users"
+--     ON public.subcontractor_payments TO authenticated
+--     USING (true) WITH CHECK (true);
+--
+-- Row-level-security policies are permissive by default: a row is visible
+-- or writable if ANY policy allows it. This one allows every row to every
+-- logged-in user, so it overrides the company-scoped policies sitting next
+-- to it (subcontractor_payments_select / _insert / _update / _delete, which
+-- all require company_id = current_company_id()). Result: a user in company
+-- A could select, update or delete company B's payments.
+--
+-- It looks like a leftover from when the table was created in the Supabase
+-- dashboard ("Enable all for authenticated users" is the dashboard's own
+-- template name).
+--
+-- FIX: drop it. Nothing else changes. After this, access is decided by the
+-- policies that remain:
+--   - subcontractor_payments_select / _insert / _update / _delete
+--       (company_id = public.current_company_id())
+--   - "Company isolation subcontractor_payments"
+--       (company_id = the caller's profile company)
+-- Every operation the app performs is a signed-in user acting on their OWN
+-- company's rows, which these still allow. The server routes that use the
+-- service-role key bypass RLS and are unaffected.
+--
+-- HOW TO RUN: paste this file into the Supabase SQL editor and run it.
+-- It is safe to run more than once (IF EXISTS).
+--
+-- ---- BEFORE (optional, read-only): confirm the policy is really there ----
+--   select policyname, cmd, roles, qual, with_check
+--   from pg_policies
+--   where schemaname = 'public' and tablename = 'subcontractor_payments';
+--   -- expect a row named "Enable all for authenticated users" with
+--   -- qual = 'true' and with_check = 'true'.
+--
+-- ---- ALSO (optional, read-only): find any OTHER policy that is open to all ----
+--   select tablename, policyname, cmd, roles, qual, with_check
+--   from pg_policies
+--   where schemaname = 'public'
+--     and (qual = 'true' or with_check = 'true')
+--     and not (roles::text ilike '%service_role%');
+--   -- The saved schema snapshot has only this one, but the live database may
+--   -- have been edited in the dashboard since. Any row this returns for a
+--   -- table that holds company data has the same problem.
+--
+-- ---- AFTER (optional, read-only): confirm what is left ----
+--   select policyname, cmd from pg_policies
+--   where schemaname = 'public' and tablename = 'subcontractor_payments'
+--   order by policyname;
+--   -- expect 5 rows: "Company isolation subcontractor_payments" and the
+--   -- four subcontractor_payments_(select|insert|update|delete) policies.
+--   -- RLS must still be on:
+--   select relrowsecurity from pg_class
+--   where oid = 'public.subcontractor_payments'::regclass;   -- expect true
+--
+-- ---- ROLLBACK (only if you must; it re-opens the hole) ----
+--   create policy "Enable all for authenticated users"
+--     on public.subcontractor_payments to authenticated
+--     using (true) with check (true);
+-- =====================================================================
+
+drop policy if exists "Enable all for authenticated users" on public.subcontractor_payments;
