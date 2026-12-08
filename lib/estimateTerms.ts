@@ -25,6 +25,14 @@
  * never-customized estimate renders identically to before.
  */
 
+/** Whether the customer-facing proposal (the PDF and the shared
+ * "View Proposal Online" portal page) includes the Terms & Conditions
+ * section. Turned off for now to keep the proposal short; flip back to
+ * `true` to show the terms again on both. Templates, Settings overrides
+ * and the staff-side estimate view are unaffected, and signing does not
+ * depend on this. */
+export const SHOW_TERMS_ON_CUSTOMER_PROPOSAL = false;
+
 export type EstimateTermsTemplateKey = "roofing" | "custom" | "home_remodel";
 
 export interface EstimateTermsTemplate {

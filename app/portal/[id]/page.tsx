@@ -3,7 +3,7 @@ import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
-import { getEstimateTermsTemplate } from "@/lib/estimateTerms";
+import { getEstimateTermsTemplate, SHOW_TERMS_ON_CUSTOMER_PROPOSAL } from "@/lib/estimateTerms";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
@@ -86,7 +86,7 @@ export default async function CustomerPortalPage({
     : { data: null };
   const allChangeOrders = (allChangeOrdersData as PortalChangeOrder[] | null) ?? [];
 
-  const { data: termsData } = token && estimate
+  const { data: termsData } = token && estimate && SHOW_TERMS_ON_CUSTOMER_PROPOSAL
     ? await supabase.rpc("get_estimate_terms_template", { p_token: token })
     : { data: null };
   const termsPayload = termsData as { key: string | null; override: string | null } | null;
@@ -320,25 +320,17 @@ export default async function CustomerPortalPage({
             </div>
           </div>
 
-          {/* HERO — the one number the customer came for, first and
-              largest, with its status directly beneath (the reference
-              layout: amount → status pill → terms). Roofing estimates
-              show a flat "due within 30 days" term; standard estimates
-              keep their deposit display. */}
+          {/* STATUS — approval state and its trail. No big contract-total
+              number up here: the total, deposit and payment terms each
+              appear once, in the summary below the scope and prices, so
+              the customer reads the work before the price. */}
           <div className="mb-4 border-b border-[#eef0f2] pb-4 sm:mb-5 sm:pb-5">
-            <p className={rowLabel}>Contract Total</p>
-            <p className="mt-1 text-[40px] font-extrabold leading-none tracking-tight text-[#1f2429] sm:text-[44px]">{money(contractTotal)}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-gray-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-gray-600">
               <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                 isSigned ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
               }`}>
                 {isSigned ? "Approved" : "Awaiting approval"}
               </span>
-              {hasAreas ? (
-                <span>Due within 30 days</span>
-              ) : estimate.deposit_amount ? (
-                <span>Deposit {money(estimate.deposit_amount)}</span>
-              ) : null}
             </div>
             {/* Status trail — same dot-and-label rhythm as the
                 reference: issued, then approved (or still pending). */}
@@ -648,6 +640,12 @@ export default async function CustomerPortalPage({
                 <span className="font-medium text-[#1f2429]">Due within 30 days</span>
               </div>
             )}
+            {!hasAreas && !!estimate.deposit_amount && (
+              <div className="flex justify-between py-1 mt-1 text-gray-600">
+                <span>Deposit due at signing</span>
+                <span className="font-medium text-emerald-700">{money(estimate.deposit_amount)}</span>
+              </div>
+            )}
             {(() => {
               const totalPaid = invoices.reduce((sum, inv) => {
                 const pays = inv.payments ?? [];
@@ -655,6 +653,9 @@ export default async function CustomerPortalPage({
               }, 0);
               const totalBalance = Math.max(0, contractTotal - totalPaid);
               const isPaidInFull = totalBalance === 0;
+              // Before any payment the balance is just the total again;
+              // only show it once money has actually come in.
+              if (totalPaid <= 0) return null;
 
               return (
                 <div className={`flex justify-between items-center mt-3 rounded-md px-4 py-3 text-[14px] font-bold sm:text-[13px] ${
@@ -812,7 +813,7 @@ export default async function CustomerPortalPage({
               a page, not paper), but the summary row uses the exact
               same section-title styling as everything else instead of
               a distinct "card header" look. */}
-          {(() => {
+          {SHOW_TERMS_ON_CUSTOMER_PROPOSAL && (() => {
             const terms = getEstimateTermsTemplate(termsPayload?.key ?? null, termsPayload?.override ?? null);
             return (
               <details className="group mb-6">

@@ -13,6 +13,7 @@ import { escapeHtml } from "@/lib/html";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import {
   getEstimateTermsTemplate, overrideForTemplateKey, renderTermsBodyHtml, DEFAULT_ESTIMATE_TERMS_TEMPLATE,
+  SHOW_TERMS_ON_CUSTOMER_PROPOSAL,
   type EstimateTermsTemplateKey,
 } from "@/lib/estimateTerms";
 
@@ -330,7 +331,6 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
   const {
     estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, roofingAreaLineItems, estimatePhotosByType, photoUrl, origin,
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
-    totalMaterialCost, totalLaborCost,
   } = data;
   const contractTotal = data.contractTotal ?? total + approvedChangeOrderTotal;
 
@@ -374,36 +374,9 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       </div>
     </div>
 
-    <!-- Minimal Summary Bar -->
-    <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px 18px; margin-bottom: 28px; display: flex; justify-content: space-between; align-items: center;">
-      <div>
-        <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Contract Total</div>
-        <div style="font-size: 18px; font-weight: 800; color: #111827; margin-top: 2px;">${formatCurrency(contractTotal)}</div>
-      </div>
-      ${
-        estimate.estimate_type === "roofing" && roofingAreas.length > 0
-          ? `
-            <div style="display: flex; gap: 20px; font-size: 11px;">
-              <div><span style="color:#6b7280;">Material:</span> <strong style="color:#111827;">${formatCurrency(totalMaterialCost)}</strong></div>
-              <div><span style="color:#6b7280;">Labor:</span> <strong style="color:#111827;">${formatCurrency(totalLaborCost)}</strong></div>
-            </div>
-          `
-          : ""
-      }
-      <div style="text-align: right;">
-        ${
-          estimate.estimate_type === "roofing"
-            ? `
-              <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Payment Terms</div>
-              <div style="font-size: 11px; font-weight: 700; color: #111827; margin-top: 2px;">Due within 30 days</div>
-            `
-            : `
-              <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6b7280; letter-spacing: 0.05em;">Due Today (${escapeHtml(company.default_deposit_percentage)}%)</div>
-              <div style="font-size: 15px; font-weight: 700; color: #059669; margin-top: 2px;">${formatCurrency(depositAmount)}</div>
-            `
-        }
-      </div>
-    </div>
+    <!-- No summary bar up here: the contract total, deposit and payment
+         terms each appear once, in the Summary section near the end,
+         so the customer isn't reading the same figures repeatedly. -->
 
     ${
       estimatePhotosByType.before.length > 0 || estimatePhotosByType.after.length > 0
@@ -436,9 +409,6 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e5e7eb; padding-bottom:12px; margin-bottom:16px;">
                       <div style="font-size:13.5px; font-weight:800; color:#111827; letter-spacing:0.02em;">
                         Area ${idx + 1} &mdash; ${escapeHtml(area.area_name || "Untitled Area")}
-                      </div>
-                      <div style="font-size:12px; font-weight:700; color:#1f2937; background:#ffffff; border:1px solid #d1d5db; padding:4px 10px; border-radius:4px;">
-                        ${formatCurrency(area.estimated_repair_cost || 0)}
                       </div>
                     </div>
                     <div style="display:flex; gap:20px; align-items:flex-start; margin-bottom:16px;">
@@ -577,7 +547,13 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
     <div class="section">
       <div class="section-title">Summary</div>
       <div class="summary-box">
-        <div class="summary-row muted"><span>Subtotal</span><span>${formatCurrency(subtotal)}</span></div>
+        ${
+          // Subtotal only earns a row when something sits between it and
+          // the total; otherwise it is the same number printed twice.
+          markupAmount || discountAmount || taxAmount || approvedChangeOrderTotal
+            ? `<div class="summary-row muted"><span>Subtotal</span><span>${formatCurrency(subtotal)}</span></div>`
+            : ""
+        }
         ${markupAmount ? `<div class="summary-row muted"><span>Markup</span><span>${formatCurrency(markupAmount)}</span></div>` : ""}
         ${discountAmount ? `<div class="summary-row muted"><span>Discount</span><span>-${formatCurrency(discountAmount)}</span></div>` : ""}
         ${taxAmount ? `<div class="summary-row muted"><span>Tax (${escapeHtml(estimate.tax_rate)}%)</span><span>${formatCurrency(taxAmount)}</span></div>` : ""}
@@ -585,10 +561,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
         ${
           estimate.estimate_type === "roofing"
             ? `<div class="summary-row muted"><span>Payment Terms</span><span>Due within 30 days</span></div>`
-            : `
-              <div class="summary-row"><span>Due Today</span><span>${formatCurrency(depositAmount)}</span></div>
-              <div class="summary-row muted"><span>Deposit Required (${escapeHtml(company.default_deposit_percentage)}%)</span><span>${formatCurrency(depositAmount)}</span></div>
-            `
+            : `<div class="summary-row"><span>Deposit due at signing (${escapeHtml(company.default_deposit_percentage)}%)</span><span>${formatCurrency(depositAmount)}</span></div>`
         }
         <div class="summary-row balance"><span>Total</span><span>${formatCurrency(contractTotal)}</span></div>
       </div>
@@ -629,12 +602,17 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
          company's own customization, or a template edit, showed
          everywhere BUT this PDF. -->
 
+    ${
+      SHOW_TERMS_ON_CUSTOMER_PROPOSAL
+        ? `
     <div class="section" style="page-break-inside:avoid;">
       <div class="section-title">${escapeHtml(termsTemplate.label)}</div>
       <div style="font-size:10.5px; line-height:1.65; color:#374151;">
         ${renderTermsBodyHtml(termsTemplate.body)}
       </div>
-    </div>
+    </div>`
+        : ""
+    }
 
     <!-- Signature -->
     <div class="section" style="margin-top:30px;">
