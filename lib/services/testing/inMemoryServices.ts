@@ -56,6 +56,7 @@ import type { SubcontractorService, Subcontractor, SubcontractorAssignment, Subc
 import type { AgentCommissionService, Agent, AgentAssignment, AgentPayment } from "../agentCommissionService";
 import type { TeamAssignmentService, TeamAssignment, TeamAssignmentWithName } from "../teamAssignmentService";
 import type { ClientService, Client, CreateClientInput } from "../clientService";
+import type { AppointmentService, Appointment, AppointmentChanges, CreateAppointmentInput } from "../appointmentService";
 import type { PropertyService, Property, CreatePropertyInput, UpdatePropertyInput } from "../propertyService";
 import type { CompanyService, CompanySettings } from "../companyService";
 import { DEFAULT_COMPANY_SETTINGS, mergeCompanyDefaults } from "../../company";
@@ -149,6 +150,9 @@ export interface InMemoryStore {
    * resolving every team-labour figure to empty. */
   teamAssignments: Map<UUID, TeamAssignment & { memberName: string }>;
   clients: Map<UUID, Client>;
+  /** Standalone calendar events (site visits, inspections, meetings) —
+   * not jobs. No financial role; see AppointmentService. */
+  appointments: Map<UUID, Appointment>;
   properties: Map<UUID, Property>;
   /** Keyed by companyId, mirroring the real table's one-row-per-company
    * shape (company_settings.company_id, not unique-constrained but
@@ -181,6 +185,7 @@ export function createInMemoryStore(): InMemoryStore {
     locations: new Map(),
     teamAssignments: new Map(),
     clients: new Map(),
+    appointments: new Map(),
     properties: new Map(),
     companySettings: new Map(),
     billSchedules: new Map(),
@@ -2264,6 +2269,87 @@ function createClientService(store: InMemoryStore, validation: ValidationService
   return { getById, list, create, update, softDelete, restore };
 }
 
+/** Mirrors ClientService's shape exactly (same soft-delete/restore/
+ * includeDeleted contract) — AppointmentService's real Supabase
+ * implementation follows that identical pattern. The one extra rule is
+ * the DB's CHECK: ends_at, when present, may not precede starts_at. */
+function createAppointmentService(store: InMemoryStore, validation: ValidationService): AppointmentService {
+  function assertOrder(startsAt: string, endsAt: string | null | undefined) {
+    if (endsAt != null && endsAt < startsAt) {
+      throw new Error("An appointment's end time cannot be before its start time.");
+    }
+  }
+
+  async function getById(appointmentId: UUID, includeDeleted = false): Promise<Appointment | null> {
+    const appointment = store.appointments.get(appointmentId);
+    if (!appointment) return null;
+    if (appointment.deletedAt && !includeDeleted) return null;
+    return appointment;
+  }
+
+  async function list(scope: QueryScope): Promise<Appointment[]> {
+    return Array.from(store.appointments.values())
+      .filter(
+        (a) =>
+          a.companyId === scope.companyId &&
+          (scope.includeDeleted || !a.deletedAt) &&
+          (!scope.projectId || a.projectId === scope.projectId)
+      )
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  }
+
+  async function create(input: CreateAppointmentInput): Promise<Appointment> {
+    assertOrder(input.startsAt, input.endsAt);
+    const appointment: Appointment = {
+      id: id(),
+      companyId: input.companyId,
+      title: input.title,
+      type: input.type,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt ?? null,
+      allDay: input.allDay ?? false,
+      projectId: input.projectId ?? null,
+      clientId: input.clientId ?? null,
+      assignedEmployeeId: input.assignedEmployeeId ?? null,
+      notes: input.notes ?? null,
+      createdBy: null,
+      createdAt: now(),
+      updatedBy: null,
+      updatedAt: now(),
+      deletedBy: null,
+      deletedAt: null,
+      deleteReason: null,
+    };
+    store.appointments.set(appointment.id, appointment);
+    return appointment;
+  }
+
+  async function update(appointmentId: UUID, changes: AppointmentChanges): Promise<Appointment> {
+    const appointment = store.appointments.get(appointmentId);
+    if (!appointment) throw new Error("Appointment not found");
+    const updated: Appointment = { ...appointment, ...changes, updatedAt: now() };
+    assertOrder(updated.startsAt, updated.endsAt);
+    store.appointments.set(appointmentId, updated);
+    return updated;
+  }
+
+  async function softDelete(appointmentId: UUID, reason: string): Promise<void> {
+    const check = validation.validateDeleteReason(reason);
+    if (!check.valid) throw new Error(check.issues.map((i) => i.message).join("; "));
+    const appointment = store.appointments.get(appointmentId);
+    if (!appointment) throw new Error("Appointment not found");
+    store.appointments.set(appointmentId, { ...appointment, deletedAt: now(), deleteReason: reason });
+  }
+
+  async function restore(appointmentId: UUID): Promise<void> {
+    const appointment = store.appointments.get(appointmentId);
+    if (!appointment) throw new Error("Appointment not found");
+    store.appointments.set(appointmentId, { ...appointment, deletedAt: null, deleteReason: null });
+  }
+
+  return { getById, list, create, update, softDelete, restore };
+}
+
 function createPropertyService(store: InMemoryStore, validation: ValidationService): PropertyService {
   async function getById(propertyId: UUID, includeDeleted = false): Promise<Property | null> {
     const property = store.properties.get(propertyId) ?? null;
@@ -2482,6 +2568,7 @@ export function createInMemoryServices(store: InMemoryStore = createInMemoryStor
   // Prerequisite A additions — see each factory's own doc comment.
   const teamAssignmentService = createTeamAssignmentService(store, validationService);
   const clientService = createClientService(store, validationService);
+  const appointmentService = createAppointmentService(store, validationService);
   const propertyService = createPropertyService(store, validationService);
   const companyService = createCompanyService(store);
   const billScheduleService = createBillScheduleService(store, expenseService, validationService);
@@ -2719,6 +2806,7 @@ export function createInMemoryServices(store: InMemoryStore = createInMemoryStor
     locationService,
     teamAssignmentService,
     clientService,
+    appointmentService,
     propertyService,
     companyService,
     billScheduleService,

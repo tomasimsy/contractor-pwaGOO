@@ -1,0 +1,76 @@
+"use client";
+
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { STATUS_META, chipStyle, dotStyle } from "./calendarStatus";
+import type { CalendarJob } from "./types";
+
+/**
+ * A single job on the calendar: a filled, tinted pill with a status dot,
+ * the job name, and (optionally) assigned-crew initials. Clicking opens
+ * the job; it is also an HTML5 drag source for rescheduling. No
+ * left-border accent bar — the status reads from the fill + dot.
+ */
+export function JobChip({
+  job,
+  compact = false,
+  showCrew = true,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
+}: {
+  job: CalendarJob;
+  compact?: boolean;
+  showCrew?: boolean;
+  draggable?: boolean;
+  onDragStart?: (job: CalendarJob) => void;
+  onDragEnd?: () => void;
+}) {
+  const meta = STATUS_META[job.status];
+  const crewTitle = job.crewNames.length ? ` · ${job.crewNames.join(", ")}` : "";
+
+  return (
+    <Link
+      href={`/projects/${job.id}`}
+      draggable={draggable}
+      onDragStart={(e) => {
+        // Let the drop target read the id; image is the chip itself.
+        e.dataTransfer.setData("text/plain", job.id);
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart?.(job);
+      }}
+      onDragEnd={() => onDragEnd?.()}
+      title={`${job.name} — ${meta.label}${crewTitle}`}
+      style={chipStyle(job.status)}
+      className={cn(
+        "group flex items-center gap-1.5 rounded-md font-medium transition-[filter]",
+        "hover:brightness-95",
+        meta.strike && "line-through",
+        draggable && "cursor-grab active:cursor-grabbing",
+        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs",
+      )}
+    >
+      <span
+        className="size-1.5 shrink-0 rounded-full"
+        style={dotStyle(job.status)}
+        aria-hidden="true"
+      />
+      <span className="truncate">{job.name}</span>
+      {showCrew && job.crewInitials.length > 0 && (
+        <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+          {job.crewInitials.slice(0, 3).map((initials, i) => (
+            <span
+              key={i}
+              className="inline-flex size-4 items-center justify-center rounded-full bg-background/70 text-[9px] font-semibold text-foreground ring-1 ring-border"
+            >
+              {initials}
+            </span>
+          ))}
+          {job.crewInitials.length > 3 && (
+            <span className="text-[9px] font-semibold opacity-70">+{job.crewInitials.length - 3}</span>
+          )}
+        </span>
+      )}
+    </Link>
+  );
+}

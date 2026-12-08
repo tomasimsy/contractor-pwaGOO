@@ -32,6 +32,14 @@ export type { TransactionService, AppendTransactionInput } from "./transactionSe
 // Layer 2 — entity services only; TaxService is Layer 3 (see below) since
 // it's the one service whose call graph points at FinancialEngine.
 export type { ProjectService, Project, CreateProjectInput } from "./projectService";
+export type {
+  AppointmentService,
+  Appointment,
+  AppointmentType,
+  AppointmentChanges,
+  CreateAppointmentInput,
+} from "./appointmentService";
+export { APPOINTMENT_TYPES, APPOINTMENT_TYPE_LABEL } from "./appointmentService";
 export type { EstimateService, Estimate, EstimateLineItem, EstimateLineItemUnit } from "./estimateService";
 export type { EstimatePhotoService, EstimatePhoto } from "./estimatePhotoService";
 export type { RoofingAreaService, RoofingArea, RoofingPhoto, RoofingAreaCreateInput, RoofingAreaUpdateInput, RoofingPhotoCreateInput } from "./roofingAreaService";

@@ -66,6 +66,24 @@
   --success: #16794f;
   --success-foreground: #ffffff;
   --border-strong: #a1a1aa;
+  /* Calendar job-status palette (components/calendar). Driven by data-theme
+     like everything else here — never Tailwind `dark:`, which this app keys
+     off prefers-color-scheme and so would mismatch the chosen theme. */
+  --cal-draft-bg: #f4f4f5;      --cal-draft-fg: #3f3f46;      --cal-draft-dot: #a1a1aa;
+  --cal-active-bg: #dbeafe;     --cal-active-fg: #1e40af;     --cal-active-dot: #3b82f6;
+  --cal-in_progress-bg: #d1fae5; --cal-in_progress-fg: #065f46; --cal-in_progress-dot: #10b981;
+  --cal-on_hold-bg: #fef3c7;    --cal-on_hold-fg: #78350f;    --cal-on_hold-dot: #f59e0b;
+  --cal-completed-bg: #ccfbf1;  --cal-completed-fg: #115e59;  --cal-completed-dot: #0d9488;
+  --cal-cancelled-bg: #ffe4e6;  --cal-cancelled-fg: #9f1239;  --cal-cancelled-dot: #f43f5e;
+  --cal-archived-bg: #f4f4f5;   --cal-archived-fg: #71717a;   --cal-archived-dot: #d4d4d8;
+  /* Appointment (non-job event) palette — one accent colour per type.
+     Appointment chips are OUTLINED (not filled like job chips), so this
+     colour drives the border, the square dot and the label. Driven by
+     data-theme like the job palette above, never Tailwind `dark:`. */
+  --cal-appt-site_visit: #4f46e5;
+  --cal-appt-inspection: #7c3aed;
+  --cal-appt-meeting: #0891b2;
+  --cal-appt-other: #475569;
   /* Estimate form palette (components/estimates). Light values match the
      original hard-coded colours; dark values keep contrast on the dark app. */
   --doc-page: #f4f5f2;
@@ -110,6 +128,20 @@
   --success: #34b579;
   --success-foreground: #05170f;
   --border-strong: #52525b;
+  /* Calendar job-status palette — dark theme (see light block above). */
+  --cal-draft-bg: #27272a;              --cal-draft-fg: #d4d4d8;       --cal-draft-dot: #71717a;
+  --cal-active-bg: rgb(59 130 246 / 18%);  --cal-active-fg: #93c5fd;   --cal-active-dot: #3b82f6;
+  --cal-in_progress-bg: rgb(16 185 129 / 18%); --cal-in_progress-fg: #6ee7b7; --cal-in_progress-dot: #10b981;
+  --cal-on_hold-bg: rgb(245 158 11 / 18%); --cal-on_hold-fg: #fcd34d;  --cal-on_hold-dot: #f59e0b;
+  --cal-completed-bg: rgb(20 184 166 / 18%); --cal-completed-fg: #5eead4; --cal-completed-dot: #14b8a6;
+  --cal-cancelled-bg: rgb(244 63 94 / 18%); --cal-cancelled-fg: #fda4af; --cal-cancelled-dot: #f43f5e;
+  --cal-archived-bg: rgb(63 63 70 / 40%);  --cal-archived-fg: #a1a1aa; --cal-archived-dot: #52525b;
+  /* Appointment palette — dark theme (lighter accents for contrast; see
+     the light block above). */
+  --cal-appt-site_visit: #a5b4fc;
+  --cal-appt-inspection: #c4b5fd;
+  --cal-appt-meeting: #67e8f9;
+  --cal-appt-other: #94a3b8;
   --doc-page: #0a0a0a;
   --doc-surface: #141a21;
   --doc-tint: #1b2330;

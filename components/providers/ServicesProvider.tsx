@@ -4,6 +4,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { createInMemoryServices, type InMemoryServices } from "@/lib/services/testing/inMemoryServices";
 import { createServerAppServices } from "@/lib/services/server";
 import { createEstimatePhotoService } from "@/lib/services/supabase/estimatePhotoService";
+import { createSupabaseAppointmentService } from "@/lib/services/supabase/appointmentService";
 import { createSupabaseExpenseReceiptService } from "@/lib/services/supabase/expenseReceiptService";
 import { createRoofingAreaService } from "@/lib/services/supabase/roofingAreaService";
 import { createRoofingAreaTemplateService } from "@/lib/services/supabase/roofingAreaTemplateService";
@@ -28,6 +29,7 @@ import type { PropertyService } from "@/lib/services/propertyService";
 import type { EmployeeService } from "@/lib/services/employeeService";
 import type { TimeEntryService } from "@/lib/services/timeEntryService";
 import type { ProjectService } from "@/lib/services/projectService";
+import type { AppointmentService } from "@/lib/services/appointmentService";
 import type { EstimateService } from "@/lib/services/estimateService";
 import type { EstimatePhotoService } from "@/lib/services/estimatePhotoService";
 import type { ExpenseReceiptService } from "@/lib/services/expenseReceiptService";
@@ -64,6 +66,9 @@ export interface AppServices extends InMemoryServices {
   employeeService: EmployeeService;
   timeEntryService: TimeEntryService;
   projectService: ProjectService;
+  /** Standalone calendar events (site visits, inspections, meetings) —
+   * not jobs. Holds no financial data; see AppointmentService. */
+  appointmentService: AppointmentService;
   estimateService: EstimateService;
   estimatePhotoService: EstimatePhotoService;
   expenseReceiptService: ExpenseReceiptService;
@@ -181,6 +186,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     } = server;
 
     const estimatePhotoService = createEstimatePhotoService(supabase);
+    const appointmentService = createSupabaseAppointmentService(supabase, inMemory.validationService, currentUserId);
     const expenseReceiptService = createSupabaseExpenseReceiptService(supabase);
     const roofingAreaService = createRoofingAreaService(supabase);
     const roofingAreaTemplateService = createRoofingAreaTemplateService(supabase);
@@ -236,6 +242,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       employeeService,
       timeEntryService,
       projectService,
+      appointmentService,
       estimateService,
       estimatePhotoService,
       expenseReceiptService,
