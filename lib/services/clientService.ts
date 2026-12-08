@@ -32,6 +32,9 @@ export interface ClientService {
    * Financial history is permanent. */
   getById(clientId: UUID, includeDeleted?: boolean): Promise<Client | null>;
   list(scope: QueryScope): Promise<Client[]>;
+  /** Id and name of every live client, for lookups that only need a name
+   * (a list's "Bill To" column, a search box) and not the full row. */
+  listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>>;
   create(input: CreateClientInput): Promise<Client>;
   update(clientId: UUID, changes: Partial<Pick<Client, "name" | "email" | "phone" | "address">>): Promise<Client>;
 

@@ -770,7 +770,7 @@ function InvoiceDetailContent() {
           <p className="text-foreground">
             Deleting <span className="font-semibold">{invoice.invoiceNumber || invoice.id.slice(0, 8)}</span> is a soft
             delete — it disappears from lists but can be restored later. This is blocked if it has payments recorded
-            against it; void the invoice instead if it's already been issued.
+            against it; void the invoice instead if it&apos;s already been issued.
           </p>
           <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Reason (required)

@@ -56,6 +56,8 @@ export function RoofingAreasEditor({ estimateId, areas, onChange, onSave, onDele
     }
   }, [areas, roofingAreaService]);
 
+  const { notify, toast } = useToast();
+
   const handlePhotoUpload = useCallback(
     async (areaId: UUID, photoType: "before" | "after", file: File) => {
       // Validate that the area has been saved (has a company_id)
@@ -109,11 +111,10 @@ export function RoofingAreasEditor({ estimateId, areas, onChange, onSave, onDele
         setUploading((prev) => ({ ...prev, [uploadKey]: false }));
       }
     },
-    [estimateId, roofingAreaService]
+    [estimateId, roofingAreaService, notify]
   );
 
   const { ask, dialog } = useConfirmDialog();
-  const { notify, toast } = useToast();
 
   const handleDeletePhoto = useCallback(
     async (areaId: UUID, photoId: UUID) => {

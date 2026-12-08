@@ -48,7 +48,17 @@ import { businessDateString } from "@/lib/businessDate";
  * Issued-invoice drift is reported via `hasTotalDrift` instead.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Invoice, InvoiceLineItem, InvoiceLifecycleStatus, InvoiceService } from "../invoiceService";
+import type {
+  Invoice,
+  InvoiceLineItem,
+  InvoiceLifecycleStatus,
+  InvoiceStatus,
+  InvoiceService,
+  InvoiceListQuery,
+  InvoiceListPage,
+  InvoiceListRow,
+  InvoiceListSummary,
+} from "../invoiceService";
 import type { UUID, QueryScope, ValidationResult } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -98,6 +108,9 @@ interface InvoiceRow {
   delete_reason: string | null;
 }
 
+/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
+const ID_BATCH_SIZE = 150;
+
 interface InvoiceItemRow {
   id: string;
   invoice_id: string;
@@ -116,7 +129,7 @@ interface InvoiceItemRow {
  * about `lifecycle_status`, so its invoices arrive with it defaulted to
  * 'draft' — which is right for a genuinely new invoice, while
  * `is_locked` catches the ones that were actually issued. */
-function readLifecycleStatus(row: InvoiceRow): InvoiceLifecycleStatus {
+export function readLifecycleStatus(row: InvoiceRow): InvoiceLifecycleStatus {
   if (row.lifecycle_status) return toLifecycleStatus(row.lifecycle_status);
   const fromLegacy = toLifecycleStatus(row.status);
   // A locked invoice was issued by definition — never report it as an
@@ -131,7 +144,7 @@ function readLifecycleStatus(row: InvoiceRow): InvoiceLifecycleStatus {
  * meaningful to this service; anything payment-derived is recomputed,
  * so a legacy "paid"/"partial" maps to the lifecycle state it must
  * have been in to get there (issued), not to a payment claim. */
-function toLifecycleStatus(raw: string | null): InvoiceLifecycleStatus {
+export function toLifecycleStatus(raw: string | null): InvoiceLifecycleStatus {
   switch (raw) {
     case "draft":
     case "pending":
@@ -231,6 +244,25 @@ export function createSupabaseInvoiceService(
       deletedAt: row.deleted_at,
       deleteReason: row.delete_reason,
     };
+  }
+
+  async function listLineItemsForInvoices(invoiceIds: UUID[]): Promise<Map<UUID, InvoiceLineItem[]>> {
+    const byInvoice = new Map<UUID, InvoiceLineItem[]>(invoiceIds.map((id) => [id, []]));
+    // Chunked so a large company never produces an over-long PostgREST URL.
+    // An invoice's lines all sit in one chunk, so per-invoice order holds.
+    for (let i = 0; i < invoiceIds.length; i += ID_BATCH_SIZE) {
+      const { data, error } = await supabase
+        .from("invoice_items")
+        .select("*")
+        .in("invoice_id", invoiceIds.slice(i, i + ID_BATCH_SIZE))
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true });
+      if (error) throw new Error(`Failed to load invoice line items: ${error.message}`);
+      for (const row of data as InvoiceItemRow[]) {
+        byInvoice.get(row.invoice_id as UUID)?.push(itemRowToLineItem(row));
+      }
+    }
+    return byInvoice;
   }
 
   async function loadActiveItems(invoiceId: UUID): Promise<InvoiceLineItem[]> {
@@ -359,6 +391,89 @@ export function createSupabaseInvoiceService(
       .order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list invoices: ${error.message}`);
     return rowsToInvoices(data as InvoiceRow[]);
+  }
+
+  /** A row as list_invoices_page / invoice_list_base return it. */
+  interface InvoiceListRpcRow {
+    id: string;
+    company_id: string;
+    project_id: string | null;
+    estimate_id: string | null;
+    client_id: string | null;
+    invoice_number: string | null;
+    issue_date: string | null;
+    due_date: string | null;
+    created_at: string;
+    total: number | string;
+    lifecycle_status: InvoiceLifecycleStatus;
+    status: InvoiceStatus;
+    amount_paid: number | string;
+    remaining_balance: number | string;
+    project_name: string | null;
+    client_name: string | null;
+    estimate_title: string | null;
+    total_count?: number | string;
+  }
+
+  function rpcRowToListRow(row: InvoiceListRpcRow): InvoiceListRow {
+    return {
+      id: row.id,
+      companyId: row.company_id,
+      projectId: row.project_id,
+      estimateId: row.estimate_id,
+      clientId: row.client_id,
+      invoiceNumber: row.invoice_number ?? "",
+      issueDate: row.issue_date,
+      dueDate: row.due_date,
+      createdAt: row.created_at,
+      total: Number(row.total),
+      lifecycleStatus: row.lifecycle_status,
+      status: row.status,
+      amountPaid: Number(row.amount_paid),
+      remainingBalance: Number(row.remaining_balance),
+      projectName: row.project_name,
+      clientName: row.client_name,
+      estimateTitle: row.estimate_title,
+    };
+  }
+
+  async function listPage(scope: QueryScope, query: InvoiceListQuery): Promise<InvoiceListPage> {
+    const { data, error } = await supabase.rpc("list_invoices_page", {
+      p_company_id: scope.companyId,
+      p_today: query.today,
+      p_tab: query.tab,
+      p_search: query.search,
+      p_sort: query.sort,
+      p_page: query.page,
+      p_page_size: query.pageSize,
+    });
+    if (error) throw new Error(`Failed to load invoices: ${error.message}`);
+    const rows = (data ?? []) as InvoiceListRpcRow[];
+    return {
+      rows: rows.map(rpcRowToListRow),
+      total: rows.length > 0 ? Number(rows[0].total_count ?? 0) : 0,
+    };
+  }
+
+  async function listSummary(companyId: UUID, today: string): Promise<InvoiceListSummary> {
+    const { data, error } = await supabase.rpc("invoice_list_summary", { p_company_id: companyId, p_today: today });
+    if (error) throw new Error(`Failed to load invoice totals: ${error.message}`);
+    const r = ((data ?? []) as Record<string, number | string>[])[0] ?? {};
+    const n = (key: string) => Number(r[key] ?? 0);
+    return {
+      counts: {
+        all: n("all_count"),
+        open: n("open_count"),
+        draft: n("draft_count"),
+        paid: n("paid_count"),
+        cancelled: n("cancelled_count"),
+        void: n("void_count"),
+      },
+      outstanding: { amount: n("outstanding_amount"), count: n("outstanding_count") },
+      overdue: { amount: n("overdue_amount"), count: n("overdue_count") },
+      drafts: { amount: n("drafts_amount"), count: n("drafts_count") },
+      paidInFull: { amount: n("paid_in_full_amount"), count: n("paid_in_full_count") },
+    };
   }
 
   async function listForCompany(scope: QueryScope): Promise<Invoice[]> {
@@ -813,6 +928,9 @@ export function createSupabaseInvoiceService(
     getById,
     listForProject,
     listForCompany,
+    listPage,
+    listSummary,
+    listLineItemsForInvoices,
     createFromEstimate,
     createStandalone,
     appendChangeOrderLines,

@@ -1,8 +1,12 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { createInMemoryServices, type InMemoryServices } from "@/lib/services/testing/inMemoryServices";
 import { createServerAppServices } from "@/lib/services/server";
+import { createValidationService } from "@/lib/services/validationService";
+import { createFilteringService } from "@/lib/services/filteringService";
+import { createNoLedgerTransactionService } from "@/lib/services/noLedgerTransactionService";
+import { createInMemoryLocationService, type LocationService } from "@/lib/services/locationService";
+import type { Project } from "@/lib/services/projectService";
 import { createEstimatePhotoService } from "@/lib/services/supabase/estimatePhotoService";
 import { createSupabaseAppointmentService } from "@/lib/services/supabase/appointmentService";
 import { createSupabaseExpenseReceiptService } from "@/lib/services/supabase/expenseReceiptService";
@@ -60,7 +64,16 @@ import type { EstimateWorkflow } from "@/lib/services/estimateWorkflow";
 import type { ChangeOrderWorkflow } from "@/lib/services/changeOrderWorkflow";
 import { supabase } from "@/lib/supabase/client";
 
-export interface AppServices extends InMemoryServices {
+/**
+ * Every field here is backed by a real implementation (Supabase, or a
+ * pure-logic service). Nothing is spread in from the in-memory test
+ * double — see lib/services/testing/ for that, which tests import
+ * directly and production code never does.
+ */
+export interface AppServices {
+  /** Multi-location switcher. No locations table exists yet, so this
+   * is an always-empty store; LocationProvider handles an empty list. */
+  locationService: LocationService;
   clientService: ClientService;
   propertyService: PropertyService;
   employeeService: EmployeeService;
@@ -141,11 +154,13 @@ export interface AppServices extends InMemoryServices {
  * `audit_logs`/`subcontractors`+`estimate_subcontractors`+
  * `subcontractor_payments`/`agents`+`estimate_agents`+`agent_payments`
  * tables in the shared Supabase project (see .env.local). Only
- * `transactionService` and `filteringService` remain
- * `createInMemoryServices()` doubles — no real ledger table exists yet.
- * `transactionService` is still passed to `createFinancialEngine`
- * below purely for its type signature (`FinancialEngineDeps` requires
- * it) — as of the 2026-08-01 Dashboard audit fix, FinancialEngine no
+ * `transactionService` is `createNoLedgerTransactionService()` — no
+ * ledger table exists yet, so writes are dropped and reads are empty.
+ * `filteringService` is a real `createFilteringService()` with a
+ * "projects" executor over the real projectService. `transactionService`
+ * is still passed to `createFinancialEngine` below purely for its type
+ * signature (`FinancialEngineDeps` requires it) — as of the 2026-08-01
+ * Dashboard audit fix, FinancialEngine no
  * longer calls it for any actual number (see financialEngine.ts's
  * `getRealizedCashFlows`/`getMileageCostForProjects` and
  * DASHBOARD_AUDIT_REPORT.md). Before that fix, Revenue and Payments
@@ -174,7 +189,6 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   // stateless clients over the shared Supabase project, not per-mount
   // state, but are constructed alongside for a single stable object.
   const services = useMemo<AppServices>(() => {
-    const inMemory = createInMemoryServices();
     // Same construction recipe app/api/portal/sign/route.ts uses (with
     // a service-role client instead of this browser session client) —
     // see lib/services/server.ts's header for why this must be the one
@@ -185,19 +199,35 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       expenseService, subcontractorService, agentCommissionService, estimateWorkflow, changeOrderWorkflow, pushSubscriptionService,
     } = server;
 
+    const validationService = createValidationService();
+    const transactionService = createNoLedgerTransactionService();
+    const locationService = createInMemoryLocationService({ locations: new Map() });
+
+    // Real filter engine over the real projects. Previously this executor
+    // lived in the in-memory double and read its empty project store, so
+    // any filter that narrowed by project resolved to nothing in production.
+    const filteringService = createFilteringService();
+    filteringService.registerExecutor<Project>({
+      entity: "projects",
+      query: async (scope) => {
+        const all = await projectService.list(scope);
+        return scope.projectId ? all.filter((p) => p.id === scope.projectId) : all;
+      },
+    });
+
     const estimatePhotoService = createEstimatePhotoService(supabase);
-    const appointmentService = createSupabaseAppointmentService(supabase, inMemory.validationService, currentUserId);
+    const appointmentService = createSupabaseAppointmentService(supabase, validationService, currentUserId);
     const expenseReceiptService = createSupabaseExpenseReceiptService(supabase);
     const roofingAreaService = createRoofingAreaService(supabase);
     const roofingAreaTemplateService = createRoofingAreaTemplateService(supabase);
-    const estimateAreaLineItemService = createSupabaseEstimateAreaLineItemService(supabase, inMemory.validationService);
+    const estimateAreaLineItemService = createSupabaseEstimateAreaLineItemService(supabase, validationService);
     const companyService = createSupabaseCompanyService(supabase, currentUserId);
-    const teamAssignmentService = createSupabaseTeamAssignmentService(supabase, inMemory.validationService, currentUserId);
-    const billScheduleService = createSupabaseBillScheduleService(supabase, expenseService, inMemory.validationService, currentUserId);
+    const teamAssignmentService = createSupabaseTeamAssignmentService(supabase, validationService, currentUserId);
+    const billScheduleService = createSupabaseBillScheduleService(supabase, expenseService, validationService, currentUserId);
     const accountsReceivableService = createAccountsReceivableService({ invoiceService, paymentService });
-    const companyDocumentService = createSupabaseCompanyDocumentService(supabase, inMemory.validationService, currentUserId);
-    const subcontractorDocumentService = createSupabaseSubcontractorDocumentService(supabase, inMemory.validationService, currentUserId);
-    const companyProfileService = createSupabaseCompanyProfileService(supabase, inMemory.validationService, currentUserId);
+    const companyDocumentService = createSupabaseCompanyDocumentService(supabase, validationService, currentUserId);
+    const subcontractorDocumentService = createSupabaseSubcontractorDocumentService(supabase, validationService, currentUserId);
+    const companyProfileService = createSupabaseCompanyProfileService(supabase, validationService, currentUserId);
     const emailAutomationService = createSupabaseEmailAutomationService(supabase, currentUserId);
 
     // Rebuilt over the real services rather than reusing
@@ -218,8 +248,8 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       expenseService,
       subcontractorService,
       agentCommissionService,
-      transactionService: inMemory.transactionService,
-      filteringService: inMemory.filteringService,
+      transactionService,
+      filteringService,
       teamAssignmentService,
       // Employee wages count when Payroll pays them, like every other cost.
       listEmployeeWages,
@@ -235,7 +265,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     const bankReconciliationService = createBankReconciliationService({ financialStatementsService: reconciliationCashFlowAdapter });
 
     return {
-      ...inMemory,
+      locationService,
       auditService,
       clientService,
       propertyService,

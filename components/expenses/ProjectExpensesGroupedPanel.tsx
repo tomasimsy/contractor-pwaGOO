@@ -54,13 +54,14 @@ export const ProjectExpensesGroupedPanel = ({
 
   // Load on mount
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadExpenses();
   }, [loadExpenses]);
 
   // Group expenses by estimateId
   const groups = useMemo(() => {
     const estimateGroups = new Map<string, Expense[]>();
-    let projectLevelExpenses: Expense[] = [];
+    const projectLevelExpenses: Expense[] = [];
 
     for (const expense of expenses) {
       if (expense.estimateId) {

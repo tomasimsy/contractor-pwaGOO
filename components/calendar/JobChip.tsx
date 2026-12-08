@@ -32,6 +32,9 @@ export function JobChip({
   return (
     <Link
       href={`/projects/${job.id}`}
+      // Next.js prefetches every visible Link by default; a month of chips
+      // would fire that many project-page prefetches. Clicks still navigate.
+      prefetch={false}
       draggable={draggable}
       onDragStart={(e) => {
         // Let the drop target read the id; image is the chip itself.

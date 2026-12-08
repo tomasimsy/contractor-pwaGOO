@@ -78,6 +78,7 @@ function TextPreview({ storagePath, name }: { storagePath: string; name: string 
 
   useEffect(() => {
     let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setState({ status: "loading", text: "" });
     fetch(downloadUrl(storagePath))
       .then(async (res) => {

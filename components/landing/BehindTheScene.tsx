@@ -101,6 +101,7 @@ export function BehindTheScene() {
     steps.forEach((_, index) => {
       initialPositions[index] = 50;
     });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSliderPositions(initialPositions);
   }, []);
 

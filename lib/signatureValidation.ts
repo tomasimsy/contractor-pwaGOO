@@ -37,7 +37,7 @@ export function validateSignatureInput(type: SignatureType, rawValue: unknown): 
   }
   // A name has no markup or control characters. Rejecting them here is a
   // second layer; the renderers escape regardless.
-  // eslint-disable-next-line no-control-regex
+   
   if (/[<>\u0000-\u001f\u007f]/.test(value)) return { ok: false, message: "A typed signature can't contain < > or control characters." };
   return { ok: true, value };
 }

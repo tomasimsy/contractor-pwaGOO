@@ -183,6 +183,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
   // and stays open if it still needs details. After that the user's toggle wins,
   // so typing into an open area never collapses it under the cursor.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollapsedAreas((prev) => {
       let changed = false;
       const next = { ...prev };

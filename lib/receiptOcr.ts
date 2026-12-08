@@ -198,7 +198,8 @@ export function extractAmount(text: string): number | null {
 export function extractDate(text: string): string | null {
   const numeric = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/);
   if (numeric) {
-    let [, month, day, year] = numeric;
+    const [, month, day] = numeric;
+    let year = numeric[3];
     if (year.length === 2) year = `20${year}`;
     const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
     const parsed = new Date(iso);

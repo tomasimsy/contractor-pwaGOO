@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are loosely shaped and rendered straight into HTML templates; typing every column here is a separate job. */
 // Shared layout/styling for the Estimate and Invoice "Save as PDF" pages.
 // Both routes reuse this so the two documents stay visually consistent.
 

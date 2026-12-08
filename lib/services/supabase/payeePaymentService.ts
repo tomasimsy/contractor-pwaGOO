@@ -243,7 +243,7 @@ export function createSupabasePayeePaymentService(
     const isEmployee = input.payeeKey.startsWith("employee:");
     const id = input.payeeKey.replace(/^(employee|team):/, "");
     let profileId: string | null = isEmployee ? null : id;
-    let employeeId: string | null = isEmployee ? id : null;
+    const employeeId: string | null = isEmployee ? id : null;
     if (isEmployee) {
       const { people } = await gather();
       profileId = people.find((p) => p.id === id)?.profileId ?? null;

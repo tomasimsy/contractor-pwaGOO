@@ -64,6 +64,11 @@ export interface ChangeOrderService {
   getById(changeOrderId: UUID): Promise<(ChangeOrder & { lineItems: ChangeOrderLineItem[] }) | null>;
   listForProject(projectId: UUID): Promise<ChangeOrder[]>;
 
+  /** Every change order on any of `projectIds`, in one round trip. Use
+   * this instead of calling listForProject once per project (N requests).
+   * Same rows and newest-first order as listForProject, merged. */
+  listForProjects(projectIds: UUID[]): Promise<ChangeOrder[]>;
+
   /** Change orders against one specific estimate — the List page's
    * "Estimate relationship" and the Estimate Detail page's Change
    * Orders section both read through this rather than filtering

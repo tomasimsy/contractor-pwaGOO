@@ -216,7 +216,7 @@ describe("Full financial lifecycle — verified against FinancialEngine after ev
       issueDate: "2026-02-01", dueDate: "2026-02-28",
     });
     await services.invoiceService.changeStatus(invoice2.id, "sent");
-    let pfBeforeVoid = await services.financialEngine.getProjectFinancials(project.id);
+    const pfBeforeVoid = await services.financialEngine.getProjectFinancials(project.id);
     expect(pfBeforeVoid.invoicesTotal).toBe(6000); // 5000 + 1000
 
     const voidResult = await services.invoiceService.changeStatus(invoice2.id, "void");

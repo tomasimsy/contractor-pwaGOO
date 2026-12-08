@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Receipt, Plus, Search } from "lucide-react";
+import { Receipt, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -12,17 +12,20 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { usePermission } from "@/lib/hooks/usePermission";
 import { RecordPaymentButton } from "@/components/payments/RecordPaymentButton";
-import { formatMoney, isUnpaidInvoiceStatus, isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
+import { formatMoney, isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
 import { isBilledInvoice } from "@/lib/services/financialEngine";
-import type { Invoice, InvoiceStatus } from "@/lib/services/invoiceService";
-import type { Project } from "@/lib/services/projectService";
-import type { Client } from "@/lib/services/clientService";
-import type { Estimate } from "@/lib/services/estimateService";
+import { businessDateString } from "@/lib/businessDate";
+import type {
+  InvoiceListRow,
+  InvoiceListSort,
+  InvoiceListSummary,
+  InvoiceListTab,
+} from "@/lib/services/invoiceService";
 
-type SortKey = "createdAt" | "dueDate" | "total";
+type SortKey = InvoiceListSort;
+type TabFilter = InvoiceListTab;
+
 /** "open" groups the statuses that still need collecting; "cancelled" and "void" sit behind More. */
-type TabFilter = "open" | "draft" | "paid" | "all" | "cancelled" | "void";
-
 const TABS: { key: TabFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "open", label: "Open" },
@@ -34,26 +37,6 @@ const MORE_TABS: { key: TabFilter; label: string }[] = [
   { key: "void", label: "Void" },
 ];
 
-interface PaymentSummary {
-  totalPaid: number;
-  remainingBalance: number;
-}
-
-function matchesTab(invoice: Invoice, tab: TabFilter): boolean {
-  switch (tab) {
-    case "open":
-      return isUnpaidInvoiceStatus(invoice.status);
-    case "draft":
-      return invoice.status === "draft";
-    case "paid":
-      return invoice.status === "paid";
-    case "all":
-      return true;
-    default:
-      return invoice.status === tab;
-  }
-}
-
 /** Whole days between a YYYY-MM-DD due date and today, never negative. */
 function daysLate(dueDate: string): number {
   const [year, month, day] = dueDate.split("-").map(Number);
@@ -63,8 +46,8 @@ function daysLate(dueDate: string): number {
 }
 
 /** The one status a row shows. Replaces the old separate Status and Payment columns. */
-function statusView(invoice: Invoice, summary: PaymentSummary | undefined): { label: string; detail: string | null; tone: "danger" | "success" | "muted" | "default" } {
-  const status: InvoiceStatus = invoice.status;
+function statusView(invoice: InvoiceListRow): { label: string; detail: string | null; tone: "danger" | "success" | "muted" | "default" } {
+  const status = invoice.status;
   if (status === "cancelled") return { label: "Cancelled", detail: null, tone: "muted" };
   if (status === "void") return { label: "Void", detail: null, tone: "muted" };
   if (invoice.total <= 0) return { label: "No charge", detail: null, tone: "muted" };
@@ -76,7 +59,7 @@ function statusView(invoice: Invoice, summary: PaymentSummary | undefined): { la
     case "viewed":
       return { label: "Viewed", detail: null, tone: "default" };
     case "partially_paid":
-      return { label: "Partially paid", detail: `${formatMoney(summary?.totalPaid ?? 0)} paid`, tone: "default" };
+      return { label: "Partially paid", detail: `${formatMoney(invoice.amountPaid)} paid`, tone: "default" };
     case "overdue":
       return {
         label: "Overdue",
@@ -85,6 +68,8 @@ function statusView(invoice: Invoice, summary: PaymentSummary | undefined): { la
       };
     case "paid":
       return { label: "Paid", detail: null, tone: "success" };
+    default:
+      return { label: status, detail: null, tone: "default" };
   }
 }
 
@@ -95,143 +80,140 @@ const STATUS_TEXT: Record<"danger" | "success" | "muted" | "default", string> = 
   default: "text-foreground",
 };
 
+/** Desktop 20 rows, mobile 15 — same rule as the estimates list. */
+function usePageSize(): number {
+  const [size, setSize] = useState(20);
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 640px)");
+    const apply = () => setSize(mql.matches ? 20 : 15);
+    apply();
+    mql.addEventListener("change", apply);
+    return () => mql.removeEventListener("change", apply);
+  }, []);
+  return size;
+}
+
+/** What is still owed on an invoice, or null when it owes nothing yet
+ * (drafts) or is no longer collectible (paid, cancelled, void). */
+function balanceOf(invoice: InvoiceListRow): number | null {
+  if (!isBilledInvoice(invoice) || !isOutstandingInvoiceStatus(invoice.status)) return null;
+  return invoice.remainingBalance;
+}
+
 function InvoicesListContent() {
   const router = useRouter();
-  const { invoiceService, projectService, clientService, estimateService, paymentService } = useServices();
+  const { invoiceService } = useServices();
   const { profile } = useAuth();
   const canRecordPayment = usePermission("payment", "create");
 
-  const [estimatesById, setEstimatesById] = useState<Record<string, Estimate>>({});
-
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [summaries, setSummaries] = useState<Record<string, PaymentSummary>>({});
-  const [projectsById, setProjectsById] = useState<Record<string, Project>>({});
-  const [clientsById, setClientsById] = useState<Record<string, Client>>({});
+  const [rows, setRows] = useState<InvoiceListRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState<InvoiceListSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
   const [tab, setTab] = useState<TabFilter>("open");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState(""); // debounced
+  const [page, setPage] = useState(1);
+  const pageSize = usePageSize();
 
-  /** Amount paid and still owed for each invoice, from the same payment rows the Dashboard reads. */
-  const loadSummaries = useCallback(
-    async (list: Invoice[]) => {
-      const result = await paymentService.getSummariesForInvoices(list.map((i) => ({ id: i.id, total: i.total })));
-      setSummaries(result);
-    },
-    [paymentService]
-  );
+  // Typing shouldn't query per keystroke; the other controls are discrete clicks.
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // A filter, sort or page-size change goes back to page 1.
+  const filtersKey = `${tab}|${sortKey}|${search}|${pageSize}`;
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (prevFiltersKey !== filtersKey) {
+    setPrevFiltersKey(filtersKey);
+    if (page !== 1) setPage(1);
+  }
 
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
-
     setLoading(true);
     setError(null);
-
     try {
-      const [invoiceList, projectList, clientList, estimateList] = await Promise.all([
-        invoiceService.listForCompany({ companyId: profile.companyId }),
-        projectService.list({ companyId: profile.companyId }),
-        clientService.list({ companyId: profile.companyId }),
-        estimateService.list({ companyId: profile.companyId }),
-      ]);
-
-      setInvoices(invoiceList);
-      await loadSummaries(invoiceList);
-      setEstimatesById(Object.fromEntries(estimateList.map((e) => [e.id, e])));
-      setProjectsById(Object.fromEntries(projectList.map((p) => [p.id, p])));
-      setClientsById(Object.fromEntries(clientList.map((c) => [c.id, c])));
+      const result = await invoiceService.listPage(
+        { companyId: profile.companyId },
+        { tab, search, sort: sortKey, page, pageSize, today: businessDateString() },
+      );
+      // A page past the end (the list shrank under us) comes back empty:
+      // show the first page rather than an empty table.
+      if (result.rows.length === 0 && page > 1) {
+        setPage(1);
+        return;
+      }
+      setRows(result.rows);
+      setTotal(result.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load invoices.");
     } finally {
       setLoading(false);
     }
-  }, [invoiceService, projectService, clientService, estimateService, loadSummaries, profile]);
+  }, [invoiceService, profile, tab, search, sortKey, page, pageSize]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
-  /** Re-reads just the invoices and their balances after a payment is recorded from a row. Deliberately not `load()`, which blanks the whole table while it reloads. */
-  const refreshInvoices = useCallback(async () => {
+  const loadSummary = useCallback(async () => {
     if (!profile?.companyId) return;
     try {
-      const list = await invoiceService.listForCompany({ companyId: profile.companyId });
-      setInvoices(list);
-      await loadSummaries(list);
+      setSummary(await invoiceService.listSummary(profile.companyId, businessDateString()));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Payment saved, but the list could not refresh.");
+      setError(err instanceof Error ? err.message : "Failed to load invoice totals.");
     }
-  }, [invoiceService, loadSummaries, profile]);
+  }, [invoiceService, profile]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSummary();
+  }, [loadSummary]);
+
+  /** Re-reads the page and the totals after a payment is recorded from a row,
+   * without blanking the table the way a full load does. */
+  const refreshAfterPayment = useCallback(async () => {
+    if (!profile?.companyId) return;
+    const today = businessDateString();
+    try {
+      const [result, next] = await Promise.all([
+        invoiceService.listPage(
+          { companyId: profile.companyId },
+          { tab, search, sort: sortKey, page, pageSize, today },
+        ),
+        invoiceService.listSummary(profile.companyId, today),
+      ]);
+      setRows(result.rows);
+      setTotal(result.total);
+      setSummary(next);
+    } catch {
+      setError("Payment saved, but the list could not refresh.");
+    }
+  }, [invoiceService, profile, tab, search, sortKey, page, pageSize]);
 
   /** Receive Payment is only offered where a balance is still owed, and only to users allowed to record payments. */
-  const showReceivePayment = (invoice: Invoice) => canRecordPayment && isOutstandingInvoiceStatus(invoice.status);
+  const showReceivePayment = (invoice: InvoiceListRow) => canRecordPayment && isOutstandingInvoiceStatus(invoice.status);
 
-  /** What is still owed on an invoice. Drafts and dead invoices owe nothing yet. */
-  const balanceOf = (invoice: Invoice): number | null => {
-    if (!isBilledInvoice(invoice) || !isOutstandingInvoiceStatus(invoice.status)) return null;
-    return summaries[invoice.id]?.remainingBalance ?? invoice.total;
-  };
-
-  const counts = useMemo(() => {
-    const count = (tab: TabFilter) => invoices.filter((i) => matchesTab(i, tab)).length;
-    return {
-      open: count("open"),
-      draft: count("draft"),
-      paid: count("paid"),
-      all: invoices.length,
-      cancelled: count("cancelled"),
-      void: count("void"),
-    };
-  }, [invoices]);
-
-  /** Company-wide figures for the strip. They ignore the tab and search, so they always show the whole picture. */
-  const totals = useMemo(() => {
-    const billedOpen = invoices.filter((i) => isBilledInvoice(i) && isOutstandingInvoiceStatus(i.status) && i.total > 0);
-    const overdue = invoices.filter((i) => i.status === "overdue");
-    const drafts = invoices.filter((i) => i.status === "draft");
-    const paid = invoices.filter((i) => i.status === "paid");
-    const sum = (rows: Invoice[], pick: (i: Invoice) => number) => rows.reduce((total, i) => total + pick(i), 0);
-    return {
-      outstanding: { amount: sum(billedOpen, (i) => summaries[i.id]?.remainingBalance ?? i.total), count: billedOpen.length },
-      overdue: { amount: sum(overdue, (i) => summaries[i.id]?.remainingBalance ?? i.total), count: overdue.length },
-      drafts: { amount: sum(drafts, (i) => i.total), count: drafts.length },
-      paid: { amount: sum(paid, (i) => i.total), count: paid.length },
-    };
-  }, [invoices, summaries]);
-
-  const filtered = useMemo(() => {
-    let rows = invoices.filter((i) => matchesTab(i, tab));
-
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-
-      rows = rows.filter((i) => {
-        const project = projectsById[i.projectId];
-        const client = i.clientId ? clientsById[i.clientId] : undefined;
-        const estimate = i.estimateId ? estimatesById[i.estimateId] : undefined;
-
-        return (
-          i.invoiceNumber.toLowerCase().includes(q) ||
-          (project?.name ?? "").toLowerCase().includes(q) ||
-          (client?.name ?? "").toLowerCase().includes(q) ||
-          (estimate?.title ?? "").toLowerCase().includes(q)
-        );
-      });
-    }
-
-    const sorted = [...rows].sort((a, b) => {
-      if (sortKey === "total") return b.total - a.total;
-      if (sortKey === "dueDate") return (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-
-    // Paid invoices sink to the bottom, so what still needs action stays at the top.
-    return sorted.sort((a, b) => Number(a.status === "paid") - Number(b.status === "paid"));
-  }, [invoices, tab, search, sortKey, projectsById, clientsById, estimatesById]);
-
+  const counts = summary?.counts ?? { all: 0, open: 0, draft: 0, paid: 0, cancelled: 0, void: 0 };
   const moreSelected = MORE_TABS.some((m) => m.key === tab);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  // Windowed page numbers (max 5) around the current page.
+  const pageNumbers = (() => {
+    const span = 5;
+    let start = Math.max(1, page - Math.floor(span / 2));
+    const end = Math.min(totalPages, start + span - 1);
+    start = Math.max(1, end - span + 1);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  })();
 
   return (
     <PageContainer>
@@ -250,17 +232,17 @@ function InvoicesListContent() {
 
       {error && <div className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-      {!loading && invoices.length > 0 && (
+      {summary && summary.counts.all > 0 && (
         <div className="mb-5 grid grid-cols-4 border-y border-border">
-          <Figure label="Outstanding" amount={totals.outstanding.amount} count={totals.outstanding.count} />
+          <Figure label="Outstanding" amount={summary.outstanding.amount} count={summary.outstanding.count} />
           <Figure
             label="Overdue"
-            amount={totals.overdue.amount}
-            count={totals.overdue.count}
-            tone={totals.overdue.count > 0 ? "danger" : undefined}
+            amount={summary.overdue.amount}
+            count={summary.overdue.count}
+            tone={summary.overdue.count > 0 ? "danger" : undefined}
           />
-          <Figure label="Drafts, not sent" amount={totals.drafts.amount} count={totals.drafts.count} />
-          <Figure label="Paid in full" amount={totals.paid.amount} count={totals.paid.count} />
+          <Figure label="Drafts, not sent" amount={summary.drafts.amount} count={summary.drafts.count} />
+          <Figure label="Paid in full" amount={summary.paidInFull.amount} count={summary.paidInFull.count} />
         </div>
       )}
 
@@ -300,8 +282,8 @@ function InvoicesListContent() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search invoices, clients, projects"
               className="h-[34px] w-full rounded-lg border border-border bg-card pl-8 pr-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
@@ -321,16 +303,16 @@ function InvoicesListContent() {
 
       {loading ? (
         <div className="py-12 text-center text-[13px] text-muted-foreground">Loading…</div>
-      ) : filtered.length === 0 ? (
+      ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <EmptyState
             icon={Receipt}
-            title={invoices.length === 0 ? "No invoices yet" : "No invoices match your filters"}
+            title={counts.all === 0 ? "No invoices yet" : "No invoices match your filters"}
             description={
-              invoices.length === 0
+              counts.all === 0
                 ? "Create an invoice from an approved estimate."
                 : tab === "open"
-                  ? `Nothing is open right now. ${invoices.length} invoice${invoices.length === 1 ? "" : "s"} in total; choose All to see them.`
+                  ? `Nothing is open right now. ${counts.all} invoice${counts.all === 1 ? "" : "s"} in total; choose All to see them.`
                   : "Try another filter, or choose All to see every invoice."
             }
           />
@@ -352,12 +334,10 @@ function InvoicesListContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((invoice) => {
-                  const view = statusView(invoice, summaries[invoice.id]);
+                {rows.map((invoice) => {
+                  const view = statusView(invoice);
                   const balance = balanceOf(invoice);
                   const overdue = invoice.status === "overdue";
-                  const project = projectsById[invoice.projectId];
-                  const client = invoice.clientId ? clientsById[invoice.clientId] : undefined;
 
                   return (
                     <tr key={invoice.id} className="align-top hover:bg-muted/30">
@@ -369,17 +349,17 @@ function InvoicesListContent() {
                       </td>
 
                       <td className="px-4 py-2.5">
-                        {client ? (
-                          <Link href={`/clients/${client.id}`} className="text-foreground hover:text-primary hover:underline">
-                            {client.name}
+                        {invoice.clientId && invoice.clientName ? (
+                          <Link href={`/clients/${invoice.clientId}`} className="text-foreground hover:text-primary hover:underline">
+                            {invoice.clientName}
                           </Link>
                         ) : (
                           <span className="text-muted-foreground">No client</span>
                         )}
                         <div className="text-[12px] text-muted-foreground">
-                          {project ? (
-                            <Link href={`/projects/${project.id}`} className="hover:text-foreground hover:underline">
-                              {project.name}
+                          {invoice.projectId && invoice.projectName ? (
+                            <Link href={`/projects/${invoice.projectId}`} className="hover:text-foreground hover:underline">
+                              {invoice.projectName}
                             </Link>
                           ) : (
                             "No project"
@@ -407,7 +387,7 @@ function InvoicesListContent() {
                             invoiceId={invoice.id}
                             companyId={invoice.companyId}
                             invoiceTotal={invoice.total}
-                            onRecorded={refreshInvoices}
+                            onRecorded={refreshAfterPayment}
                           />
                         )}
                       </td>
@@ -419,11 +399,10 @@ function InvoicesListContent() {
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border bg-card sm:hidden">
-            {filtered.map((invoice) => {
-              const view = statusView(invoice, summaries[invoice.id]);
+            {rows.map((invoice) => {
+              const view = statusView(invoice);
               const balance = balanceOf(invoice);
               const overdue = invoice.status === "overdue";
-              const client = invoice.clientId ? clientsById[invoice.clientId] : undefined;
 
               return (
                 // Not a <Link>: the client and the payment button inside are their own interactive elements.
@@ -439,7 +418,10 @@ function InvoicesListContent() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold text-foreground">{client?.name ? `${client.name} · ` : ""}{invoice.invoiceNumber || invoice.id.slice(0, 8)}</div>
+                      <div className="font-semibold text-foreground">
+                        {invoice.clientName ? `${invoice.clientName} · ` : ""}
+                        {invoice.invoiceNumber || invoice.id.slice(0, 8)}
+                      </div>
                     </div>
                     <div className="shrink-0 text-right">
                       <div className={`font-semibold tabular-nums ${overdue ? "text-danger" : "text-foreground"}`}>
@@ -463,7 +445,7 @@ function InvoicesListContent() {
                         invoiceId={invoice.id}
                         companyId={invoice.companyId}
                         invoiceTotal={invoice.total}
-                        onRecorded={refreshInvoices}
+                        onRecorded={refreshAfterPayment}
                       />
                     )}
                   </div>
@@ -472,8 +454,41 @@ function InvoicesListContent() {
             })}
           </div>
 
-          <div className="mt-3 text-[12px] text-muted-foreground">
-            Showing {filtered.length} of {invoices.length}
+          {/* Previous / page numbers / Next, against the database's total. */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
+            <span>
+              Showing {from}–{to} of {total}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
+              >
+                <ChevronLeft className="size-3.5" /> Prev
+              </button>
+              {pageNumbers.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPage(n)}
+                  className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-semibold ${
+                    n === page ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-muted"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
+              >
+                Next <ChevronRight className="size-3.5" />
+              </button>
+            </div>
           </div>
         </>
       )}

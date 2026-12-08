@@ -13,13 +13,8 @@
  * calculation.
  */
 import { useCallback, useState } from "react";
-// The app has TWO service contexts: lib/services-context.tsx (the
-// original, still used by a handful of unmounted legacy components) and
-// components/providers/ServicesProvider (the one app/layout.tsx
-// actually renders, and the only one holding the real Supabase-backed
-// services). This hook must read the live one — pointing it at the
-// legacy context threw "useServices() called outside <ServicesProvider>"
-// the moment it was mounted on a real page.
+// Services come from components/providers/ServicesProvider, the one
+// context app/layout.tsx renders. (A second, legacy context was removed.)
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useRefreshableResource } from "./useAsyncResource";
 import { calculateExpenseTotals } from "../services/financialCalculations";

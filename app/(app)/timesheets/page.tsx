@@ -307,6 +307,7 @@ function TimesheetsContent() {
   // The running timer ticks while a shift or a break is open.
   useEffect(() => {
     if (!openShift && !onBreak) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
@@ -349,6 +350,7 @@ function TimesheetsContent() {
 
   // Keep the selected day inside the week on screen.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!week.includes(selectedDay)) setSelectedDay(week[0]);
   }, [week, selectedDay]);
 

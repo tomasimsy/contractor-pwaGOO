@@ -130,7 +130,7 @@ import { billedChangeOrderIds } from "./changeOrderInvoiceSync";
 import type { ProjectService } from "./projectService";
 import type { EstimateService } from "./estimateService";
 import type { ChangeOrderService } from "./changeOrderService";
-import type { InvoiceService } from "./invoiceService";
+import type { InvoiceService, InvoiceLineItem } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
 import type { SubcontractorService } from "./subcontractorService";
 import type { AgentCommissionService } from "./agentCommissionService";
@@ -572,11 +572,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     // approved change orders — the overwhelmingly common case — so
     // this costs nothing on the hot path. listForProject does not
     // return line items; only getById does.
+    const revenueInvoiceIds = invoices.filter(isRevenueInvoice).map((inv) => inv.id);
     const billed = approvedChangeOrders.length > 0
-      ? billedChangeOrderIds(
-          (await Promise.all(invoices.filter(isRevenueInvoice).map((inv) => invoiceService.getById(inv.id))))
-            .map((inv) => inv?.lineItems ?? [])
-        )
+      ? billedChangeOrderIds(await revenueInvoiceLines(scope.companyId, revenueInvoiceIds))
       : new Set<UUID>();
     const unbilledApprovedChangeOrders = approvedChangeOrders.filter((co) => !billed.has(co.id));
     const approvedChangeOrderTotal = sumApprovedChangeOrderRevenue(unbilledApprovedChangeOrders);
@@ -1196,6 +1194,17 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     });
     inFlight.set(key, promise);
     return promise;
+  }
+
+  /** Line items for each given revenue invoice, in the same order as `ids`
+   * (what billedChangeOrderIds reads). One batched, coalesced read instead of
+   * one getById per invoice. getById also self-heals draft totals, which a
+   * read path must never do, and the Dashboard's concurrent calls share this. */
+  async function revenueInvoiceLines(companyId: UUID, ids: UUID[]): Promise<InvoiceLineItem[][]> {
+    const byInvoice = await coalesce(`invoiceLines:${companyId}:${ids.join(",")}`, () =>
+      invoiceService.listLineItemsForInvoices(ids)
+    );
+    return ids.map((id) => byInvoice.get(id) ?? []);
   }
 
   async function getRealizedCashFlows(scope: QueryScope & { dateRange: DateRange }, filter?: Filter) {

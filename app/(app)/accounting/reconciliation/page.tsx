@@ -164,8 +164,8 @@ function ReconciliationContent() {
           <Upload className="mx-auto size-8 text-muted-foreground" />
           <h2 className="mt-3 text-sm font-semibold text-foreground">Upload a bank statement CSV</h2>
           <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
-            Export a CSV from your bank's website (checking/savings account activity) and upload it here. Nothing is
-            uploaded to a server or saved — it's read in your browser only.
+            Export a CSV from your bank&apos;s website (checking/savings account activity) and upload it here. Nothing is
+            uploaded to a server or saved — it&apos;s read in your browser only.
           </p>
           <label className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
             Choose File
@@ -197,7 +197,7 @@ function ReconciliationContent() {
               <span className="text-xs text-muted-foreground">{fileName} · {rows.length} rows</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Best-effort guess based on your file's column headers — check it before continuing. Use either Amount, or
+              Best-effort guess based on your file&apos;s column headers — check it before continuing. Use either Amount, or
               Debit + Credit, not both.
             </p>
 
@@ -426,7 +426,7 @@ function ReconciliationContent() {
               <XCircle className="size-4 text-danger" /> Recorded, Not on Statement ({report.unmatchedLedgerLines.length})
             </h2>
             <p className="mb-2 text-xs text-muted-foreground">
-              A payment or expense recorded in the app with no matching line on the uploaded statement — may not have cleared yet, or the statement doesn't cover this date.
+              A payment or expense recorded in the app with no matching line on the uploaded statement — may not have cleared yet, or the statement doesn&apos;t cover this date.
             </p>
             {report.unmatchedLedgerLines.length === 0 ? (
               <EmptyState title="Nothing outstanding" description="Every recorded payment/expense in this window is on the statement." />
@@ -468,8 +468,8 @@ function ReconciliationContent() {
               <div>
                 <p className="font-medium">Export a CSV from your bank</p>
                 <p className="mt-0.5 text-muted-foreground">
-                  Log into your bank's website and download your checking/savings activity as a CSV file — most banks
-                  offer this under "Download," "Export," or "Statements." This app never connects to your bank
+                  Log into your bank&apos;s website and download your checking/savings activity as a CSV file — most banks
+                  offer this under &quot;Download,&quot; &quot;Export,&quot; or &quot;Statements.&quot; This app never connects to your bank
                   directly.
                 </p>
               </div>
@@ -489,7 +489,7 @@ function ReconciliationContent() {
                 <p className="font-medium">Confirm the column mapping</p>
                 <p className="mt-0.5 text-muted-foreground">
                   It guesses which columns are Date, Description, and Amount (or separate Debit/Credit columns) from
-                  your file's headers. Check the preview table matches before running it — correct any dropdown that
+                  your file&apos;s headers. Check the preview table matches before running it — correct any dropdown that
                   guessed wrong.
                 </p>
               </div>
@@ -501,7 +501,7 @@ function ReconciliationContent() {
                 <p className="mt-0.5 space-y-1.5 text-muted-foreground">
                   <span className="block"><span className="font-medium text-success">Matched</span> — a statement line and a recorded payment/expense agree on amount and date.</span>
                   <span className="block"><span className="font-medium text-warning">Needs Review</span> — same amount, but the dates are further apart than expected. Likely the same transaction; confirm it yourself.</span>
-                  <span className="block"><span className="font-medium text-danger">Unmatched</span> — either a statement line with nothing recorded for it, or something recorded in the app that hasn't shown up on the statement yet.</span>
+                  <span className="block"><span className="font-medium text-danger">Unmatched</span> — either a statement line with nothing recorded for it, or something recorded in the app that hasn&apos;t shown up on the statement yet.</span>
                 </p>
               </div>
             </li>

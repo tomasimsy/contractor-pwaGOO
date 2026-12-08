@@ -242,9 +242,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     } catch {
       setLaborLines([]);
     }
-  }, [financialEngine, timeEntryService, employeeService, estimateId, estimate?.companyId, project?.status]);
+  }, [financialEngine, timeEntryService, employeeService, estimateId, estimate, project]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadFinancials();
   }, [loadFinancials]);
 
@@ -353,6 +354,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   }, [estimateService, projectService, clientService, changeOrderService, auditService, roofingAreaService, estimatePhotoService, estimateAreaLineItemService, invoiceService, paymentService, estimateId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
@@ -1671,7 +1673,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         <div className="space-y-3 text-sm">
           <p className="text-foreground">
             This moves <span className="font-semibold">{project?.name}</span> back to In Progress. Use this if the
-            job was marked complete by mistake, or needs more work before it's really done.
+            job was marked complete by mistake, or needs more work before it&apos;s really done.
           </p>
           {undoError && (
             <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{undoError}</div>

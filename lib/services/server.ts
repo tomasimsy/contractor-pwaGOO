@@ -36,13 +36,12 @@ import { createSupabaseChangeOrderService } from "./supabase/changeOrderService"
 import { createSupabaseInvoiceService } from "./supabase/invoiceService";
 import { createSupabaseEmployeeWageReader } from "./supabase/payeePaymentService";
 import { createSupabasePaymentService } from "./supabase/paymentService";
-import { createRoofingAreaService } from "./supabase/roofingAreaService";
-import { createSupabaseEstimateAreaLineItemService } from "./supabase/estimateAreaLineItemService";
 import { createSupabaseSubcontractorService } from "./supabase/subcontractorService";
 import { createSupabaseAgentCommissionService } from "./supabase/agentCommissionService";
 import { createSupabaseExpenseService } from "./supabase/expenseService";
 import { createSupabasePushSubscriptionService } from "./supabase/pushSubscriptionService";
-import { createInMemoryServices } from "./testing/inMemoryServices";
+import { createValidationService } from "./validationService";
+import { createNoLedgerTransactionService } from "./noLedgerTransactionService";
 import { createEstimateWorkflow, type EstimateWorkflow } from "./estimateWorkflow";
 import { createChangeOrderWorkflow, type ChangeOrderWorkflow } from "./changeOrderWorkflow";
 import { createCpaPackageService, type CpaPackageService } from "./cpaPackageService";
@@ -88,15 +87,14 @@ export function createServerAppServices(
   supabase: SupabaseClient,
   currentUserId: () => Promise<string | null> = async () => null
 ): ServerAppServices {
-  // validationService/transactionService are still in-memory everywhere
-  // in this app (no Supabase-backed implementation exists for either) —
-  // same as ServicesProvider.tsx's `inMemory.validationService`/
-  // `inMemory.transactionService`. transactionService is only used here
-  // as ChangeOrderService's ledger-side-effect dependency; nothing this
-  // workflow reads depends on it persisting.
-  const inMemory = createInMemoryServices();
-  const validationService = inMemory.validationService;
-  const transactionService = inMemory.transactionService;
+  // validationService is pure logic (no I/O), so it is created directly.
+  // transactionService has no Supabase table yet — see
+  // noLedgerTransactionService.ts. It is only used as a ledger-side-effect
+  // dependency; nothing this workflow reads depends on it persisting.
+  // Neither comes from the in-memory test double, which must never be
+  // part of a production bundle or a server route.
+  const validationService = createValidationService();
+  const transactionService = createNoLedgerTransactionService();
 
   const auditLogRepository = createSupabaseAuditLogRepository(supabase);
   const auditService = createAuditService(auditLogRepository);
@@ -116,8 +114,6 @@ export function createServerAppServices(
     projectService,
     estimateService
   );
-  const roofingAreaService = createRoofingAreaService(supabase);
-  const estimateAreaLineItemService = createSupabaseEstimateAreaLineItemService(supabase, validationService);
   const invoiceService = createSupabaseInvoiceService(
     supabase,
     validationService,

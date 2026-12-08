@@ -152,7 +152,14 @@ function BillsContent() {
 
   // ---------------------------------------------------------------- buckets
   const now = today();
-  const soon = new Date(Date.now() + DUE_SOON_DAYS * 86400000).toISOString().slice(0, 10);
+  // Calendar arithmetic on the local date string, so `soon` is a pure
+  // function of `now` (no clock read during render).
+  const soon = useMemo(() => {
+    const [y, m, d] = now.split("-").map(Number);
+    const ahead = new Date(y, m - 1, d + DUE_SOON_DAYS);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${ahead.getFullYear()}-${pad(ahead.getMonth() + 1)}-${pad(ahead.getDate())}`;
+  }, [now]);
   const monthStart = `${now.slice(0, 7)}-01`;
   const unpaid = useMemo(() => bills.filter((b) => !b.isPaid), [bills]);
   const overdue = unpaid.filter((b) => (b.dueDate ?? "") < now);

@@ -78,10 +78,11 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     // change order doesn't stop needing approval because the date
     // filter moved.
     useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (projects.length === 0) { setChangeOrders([]); return; }
     let active = true;
-    Promise.all(projects.map((p) => services.changeOrderService.listForProject(p.id)))
-      .then((perProject) => { if (active) setChangeOrders(perProject.flat()); })
+    services.changeOrderService.listForProjects(projects.map((p) => p.id))
+      .then((list) => { if (active) setChangeOrders(list); })
       .catch(() => { /* the tile is informational; never break the page */ });
     return () => { active = false; };
     }, [services, projects]);
@@ -113,6 +114,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     const [unpaidBalances, setUnpaidBalances] = useState<Record<string, number>>({});
     useEffect(() => {
       const open = invoices.filter((i) => isOutstandingInvoiceStatus(i.status) && isBilledInvoice(i) && i.total > 0);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (open.length === 0) { setUnpaidBalances({}); return; }
       let active = true;
       services.paymentService

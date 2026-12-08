@@ -59,6 +59,7 @@ export function InstallPrompt() {
     }
     if (wasDismissed) return;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDismissed(false);
 
     const ua = window.navigator.userAgent;

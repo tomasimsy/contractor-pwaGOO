@@ -99,6 +99,9 @@ interface EstimateRow {
   profile_id: string | null;
 }
 
+/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
+const ID_BATCH_SIZE = 150;
+
 interface EstimateItemRow {
   id: string;
   estimate_id: string;
@@ -382,6 +385,24 @@ export function createSupabaseEstimateService(
    * viewed once through getById, its stored value is self-corrected
    * for those list views too.
    */
+  async function listLineItemsForEstimates(estimateIds: UUID[]): Promise<Map<UUID, EstimateLineItem[]>> {
+    const byEstimate = new Map<UUID, EstimateLineItem[]>(estimateIds.map((id) => [id, []]));
+    // Chunked so a large company never produces an over-long PostgREST URL.
+    // An estimate's items all sit in one chunk, so per-estimate order holds.
+    for (let i = 0; i < estimateIds.length; i += ID_BATCH_SIZE) {
+      const { data, error } = await supabase
+        .from("estimate_items")
+        .select("*")
+        .in("estimate_id", estimateIds.slice(i, i + ID_BATCH_SIZE))
+        .is("deleted_at", null);
+      if (error) throw new Error(`Failed to load estimate line items: ${error.message}`);
+      for (const row of data as EstimateItemRow[]) {
+        byEstimate.get(row.estimate_id as UUID)?.push(itemRowToLineItem(row));
+      }
+    }
+    return byEstimate;
+  }
+
   async function getById(estimateId: UUID, includeDeleted = false): Promise<(Estimate & { lineItems: EstimateLineItem[] }) | null> {
     let estimateQuery = supabase.from("estimates").select("*").eq("id", estimateId);
     if (!includeDeleted) estimateQuery = estimateQuery.is("deleted_at", null);
@@ -427,6 +448,14 @@ export function createSupabaseEstimateService(
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list estimates: ${error.message}`);
     return (data as EstimateRow[]).map(rowToEstimate);
+  }
+
+  async function listTitles(scope: QueryScope): Promise<Array<{ id: UUID; title: string | null }>> {
+    let query = supabase.from("estimates").select("id, title").eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) query = query.is("deleted_at", null);
+    const { data, error } = await query;
+    if (error) throw new Error(`Failed to list estimate titles: ${error.message}`);
+    return (data ?? []) as Array<{ id: UUID; title: string | null }>;
   }
 
   async function listSummaries(scope: QueryScope, options: EstimateSummaryQuery = {}): Promise<EstimateSummaryPage> {
@@ -1042,5 +1071,5 @@ export function createSupabaseEstimateService(
     return { rows, total: count ?? 0 };
   }
 
-  return { getById, listForProject, list, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage };
+  return { getById, listForProject, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
 }

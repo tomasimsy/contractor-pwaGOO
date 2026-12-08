@@ -28,6 +28,9 @@ import type { ValidationService } from "../validationService";
 import type { TransactionService } from "../transactionService";
 import type { ExpenseService } from "../expenseService";
 
+/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
+const ID_BATCH_SIZE = 150;
+
 interface AgentRow {
   id: string;
   company_id: string;
@@ -353,6 +356,40 @@ export function createSupabaseAgentCommissionService(
     if (error) throw new Error(`Failed to restore agent payment: ${error.message}`);
   }
 
+  /** Commission balances for many assignments in two requests per chunk,
+   * instead of two per assignment through getBalance. Same arithmetic:
+   * assigned is the assignment's amount, paid is its active commission
+   * payments. Returned in the same order as `assignmentIds`. */
+  async function getBalancesForAssignments(assignmentIds: UUID[]): Promise<Array<{ outstanding: number }>> {
+    if (assignmentIds.length === 0) return [];
+    const assigned = new Map<string, number>();
+    const paid = new Map<string, number>();
+    for (let i = 0; i < assignmentIds.length; i += ID_BATCH_SIZE) {
+      const chunk = assignmentIds.slice(i, i + ID_BATCH_SIZE);
+      const { data: assignments, error: assignmentError } = await supabase
+        .from("estimate_agents")
+        .select("id, amount")
+        .in("id", chunk);
+      if (assignmentError) throw new Error(`Failed to load assignment: ${assignmentError.message}`);
+      for (const row of assignments as Array<{ id: string; amount: number }>) assigned.set(row.id, row.amount);
+
+      // Same commission-only filter as getBalance — see the note there.
+      const { data: payments, error } = await supabase
+        .from("agent_payments")
+        .select("estimate_agent_id, amount")
+        .in("estimate_agent_id", chunk)
+        .eq("payment_type", "commission")
+        .is("deleted_at", null);
+      if (error) throw new Error(`Failed to load payments for assignment: ${error.message}`);
+      for (const p of payments as Array<{ estimate_agent_id: string; amount: number }>) {
+        paid.set(p.estimate_agent_id, (paid.get(p.estimate_agent_id) ?? 0) + p.amount);
+      }
+    }
+    return assignmentIds.map((id) => ({
+      outstanding: calculateCommittedCostBalance(assigned.get(id) ?? 0, paid.get(id) ?? 0).outstanding,
+    }));
+  }
+
   async function getBalance(assignmentId: UUID) {
     const { data: assignment, error: assignmentError } = await supabase
       .from("estimate_agents")
@@ -404,7 +441,7 @@ export function createSupabaseAgentCommissionService(
       .eq("agent_id", agentId)
       .is("deleted_at", null);
     if (assignmentsError) throw new Error(`Failed to load assignments for agent: ${assignmentsError.message}`);
-    const balances = await Promise.all((assignmentRows as Array<{ id: string }>).map((a) => getBalance(a.id as UUID)));
+    const balances = await getBalancesForAssignments((assignmentRows as Array<{ id: string }>).map((a) => a.id as UUID));
     const outstandingPayable = balances.reduce((sum, b) => sum + b.outstanding, 0);
 
     return { totalCommissions, totalReimbursements, totalPaid, outstandingPayable, ytdEarnings };

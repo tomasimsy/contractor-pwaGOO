@@ -133,7 +133,7 @@ function printReport() {
     lines.push("");
   }
   lines.push("=".repeat(100));
-  // eslint-disable-next-line no-console
+   
   console.log(lines.join("\n"));
 }
 
@@ -975,7 +975,7 @@ describe("O. Assignment removal — paid-guard and committed-cost drop", () => {
       deletedBy: null, deletedAt: null, deleteReason: null,
     });
     const unpaidAssignment = await services.agentCommissionService.assignToProject({ companyId, projectId: project.id, agentId: agent2Id, assignedAmount: 500 });
-    let finBefore = await services.financialEngine.getProjectFinancials(project.id);
+    const finBefore = await services.financialEngine.getProjectFinancials(project.id);
     const committedBeforeUnpaidRemoval = finBefore.totalExpenses;
 
     await services.agentCommissionService.removeAssignment(unpaidAssignment.id, "Assigned in error");

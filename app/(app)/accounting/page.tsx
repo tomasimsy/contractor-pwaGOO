@@ -182,6 +182,7 @@ function AccountingContent() {
   }, [companyId, dateRange, financialEngine, accountsReceivableService, accountsPayableService,
       paymentService, expenseService, invoiceService, clientService, projectService, employeeService, timeEntryService, estimateService]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);

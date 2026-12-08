@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are loosely shaped and rendered straight into HTML templates; typing every column here is a separate job. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**

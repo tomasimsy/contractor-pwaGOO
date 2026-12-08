@@ -33,9 +33,10 @@ function EmailAutomationsContent() {
       Object.fromEntries(effective.map((e) => [e.key, e])) as unknown as Record<AutomationKey, AutomationSettingFields>
     );
     setLoading(false);
-  }, [companyProfileService, emailAutomationService, profile?.companyId, selectedProfileId]);
+  }, [companyProfileService, emailAutomationService, profile, selectedProfileId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

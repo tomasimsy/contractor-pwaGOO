@@ -131,7 +131,8 @@ export function parseStatementDate(raw: string): string | null {
 
   const usLike = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
   if (usLike) {
-    let [, m, d, y] = usLike;
+    const [, m, d] = usLike;
+    let y = usLike[3];
     if (y.length === 2) y = `20${y}`;
     return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
   }

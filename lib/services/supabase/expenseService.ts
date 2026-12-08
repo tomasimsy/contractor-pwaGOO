@@ -541,13 +541,12 @@ export function createSupabaseExpenseService(
       estimateService.listForProject(projectId),
       listForProject(projectId),
     ]);
-    // listForProject returns estimates WITHOUT line items; the budget
-    // side needs them, so they're fetched per estimate.
-    const estimates = (await Promise.all(estimateStubs.map((e) => estimateService.getById(e.id)))).filter(
-      (e): e is NonNullable<typeof e> => e !== null
-    );
+    // listForProject returns estimates WITHOUT line items; the budget side
+    // needs them. One batched read for all of this project's estimates.
+    const itemsByEstimate = await estimateService.listLineItemsForEstimates(estimateStubs.map((e) => e.id));
+    const budgetLines = [...itemsByEstimate.values()].flat();
     const budgetFor = (cat: ExpenseCategory) =>
-      estimates.flatMap((e) => e.lineItems).filter((li) => li.category === cat).reduce((s, li) => s + li.total, 0);
+      budgetLines.filter((li) => li.category === cat).reduce((s, li) => s + li.total, 0);
     const actualFor = (cat: ExpenseCategory) =>
       expenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
     return {

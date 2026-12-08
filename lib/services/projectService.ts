@@ -56,6 +56,16 @@ export interface ProjectService {
   getById(projectId: UUID, includeDeleted?: boolean): Promise<Project | null>;
   list(scope: QueryScope): Promise<Project[]>;
 
+  /** The calendar's project set: every live project scheduled to overlap
+   * the inclusive `range` (YYYY-MM-DD, a project with no end date counts
+   * as ending on its start date), plus EVERY unscheduled project — the
+   * unscheduled tray lists them all, whatever their dates. */
+  listForCalendar(scope: QueryScope, range: { from: string; to: string }): Promise<Project[]>;
+
+  /** Id and name of every live project. For pickers and name lookups that
+   * must not depend on which dates are currently on screen. */
+  listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>>;
+
   create(input: CreateProjectInput): Promise<Project>;
   update(projectId: UUID, changes: Partial<Omit<Project, keyof AuditedEntity>>): Promise<Project>;
 

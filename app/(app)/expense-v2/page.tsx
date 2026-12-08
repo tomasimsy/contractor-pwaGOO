@@ -171,6 +171,7 @@ function ExpenseV2Content() {
   ]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

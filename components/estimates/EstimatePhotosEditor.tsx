@@ -50,6 +50,8 @@ export function EstimatePhotosEditor({ estimateId, photos, onChange, onDelete, o
     loadPhotoUrls();
   }, [photos]);
 
+  const { notify, toast } = useToast();
+
   const handlePhotoUpload = useCallback(
     async (photoType: "before" | "after", file: File) => {
       const uploadKey = `${photoType}`;
@@ -82,11 +84,10 @@ export function EstimatePhotosEditor({ estimateId, photos, onChange, onDelete, o
         setUploading((prev) => ({ ...prev, [uploadKey]: false }));
       }
     },
-    [estimateId]
+    [estimateId, notify]
   );
 
   const { ask, dialog } = useConfirmDialog();
-  const { notify, toast } = useToast();
 
   const handleDeletePhoto = useCallback(
     async (photoId: UUID) => {

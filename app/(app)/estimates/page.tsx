@@ -13,7 +13,7 @@
  */
 import { buttonClass } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/format";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
@@ -110,9 +110,12 @@ function EstimatesListContent() {
   // page number — jumping back to 1 avoids landing on a now-nonexistent
   // page (e.g. "page 4" after switching to a tab with only 1 page).
   const filtersKey = `${lifecycle}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
-  const prevFiltersKey = useRef(filtersKey);
-  if (prevFiltersKey.current !== filtersKey) {
-    prevFiltersKey.current = filtersKey;
+  // State, not a ref, so the comparison can run during render (React
+  // Compiler forbids reading refs during render). Setting state while
+  // rendering is React's supported pattern for resetting derived state.
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (prevFiltersKey !== filtersKey) {
+    setPrevFiltersKey(filtersKey);
     if (page !== 1) setPage(1);
   }
 
@@ -145,6 +148,7 @@ function EstimatesListContent() {
   }, [estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

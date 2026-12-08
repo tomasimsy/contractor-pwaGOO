@@ -34,7 +34,7 @@ export default function NotificationSettingsPage() {
               {state === "loading" && <p className="text-sm text-muted-foreground">Checking this device…</p>}
               {state === "unsupported" && (
                 <p className="text-sm text-muted-foreground">
-                  This browser doesn't support push notifications. Try Chrome, Edge, or Safari (installed to your home screen on iOS).
+                  This browser doesn&apos;t support push notifications. Try Chrome, Edge, or Safari (installed to your home screen on iOS).
                 </p>
               )}
               {state === "denied" && (

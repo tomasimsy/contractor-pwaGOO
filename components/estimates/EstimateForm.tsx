@@ -21,7 +21,7 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/format";
 import { buttonClass } from "@/components/ui/Button";
-import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
   createEmptyRoofScope,
   roofScopeReducer,
@@ -956,6 +956,7 @@ function ScopeSection({
   const photoCount = estimatePhotos.before.length + estimatePhotos.after.length;
   const [photosOpen, setPhotosOpen] = useState(photoCount > 0);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (photoCount > 0) setPhotosOpen(true);
   }, [photoCount]);
   const { roofingAreaService, estimatePhotoService } = useServices();
@@ -974,6 +975,11 @@ function ScopeSection({
       setAreaFocused(false);
     },
   };
+  // Read the ref only when the user clicks, never during render.
+  const addRoofLineItem = useCallback((areaId: string, kind: "material" | "labor") => {
+    roofAreasRef.current?.addLineItem(areaId, kind);
+  }, [roofAreasRef]);
+  const generalAreaId = roofingAreas.find((a) => a.areaName === GENERAL_AREA_NAME)?.id;
   // Left rail that marks the block being edited.
 
   return (
@@ -1046,19 +1052,16 @@ function ScopeSection({
 
 {showStep(2) && estimateType === "roofing" && (
   <>
-      {ROOFING_LINE_ITEMS_ENABLED && layout === "document" && estimateType === "roofing" && (() => {
-        const generalId = roofingAreas.find((a) => a.areaName === GENERAL_AREA_NAME)?.id;
-        return (
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "material")} className={buttonClass("secondary", "h-8")}>
-              + Add item
-            </button>
-            <button type="button" disabled={!generalId} onClick={() => generalId && roofAreasRef.current?.addLineItem(generalId, "labor")} className={buttonClass("secondary", "h-8")}>
-              + Add labor
-            </button>
-          </div>
-        );
-      })()}
+      {ROOFING_LINE_ITEMS_ENABLED && layout === "document" && estimateType === "roofing" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={!generalAreaId} onClick={() => generalAreaId && addRoofLineItem(generalAreaId, "material")} className={buttonClass("secondary", "h-8")}>
+            + Add item
+          </button>
+          <button type="button" disabled={!generalAreaId} onClick={() => generalAreaId && addRoofLineItem(generalAreaId, "labor")} className={buttonClass("secondary", "h-8")}>
+            + Add labor
+          </button>
+        </div>
+      )}
 
     <div ref={focusBlockRef} {...focusHandlers} className={layout !== "document" ? "contents" : estimateType === "roofing" ? "relative z-30" : "hidden"}>
     {/* Roof areas sit directly in the Scope step (no extra collapsible wrapper). */}
@@ -1401,6 +1404,7 @@ export function EstimateForm({
   const [draftRestored, setDraftRestored] = useState(false);
   useEffect(() => {
     if (estimate) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDraftReady(true);
       return;
     }
@@ -1512,15 +1516,16 @@ export function EstimateForm({
   }, [layout, estimate, estimateType, roofingAreas.length]);
   const { ask, dialog } = useConfirmDialog();
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
-  // A save error (e.g. "Discount cannot exceed...") should not stay on screen
-  // after the user has changed the numbers it refers to.
-  useEffect(() => { setError(null); }, [markupPercent, discount, taxRate]);
   /** Lets "Save changes" persist roof areas too — the per-area
    * "Save Area" button is gone, so this form is now the ONLY way area
    * edits reach the database. */
   const roofAreasRef = useRef<RoofingAreasEditorV2Ref>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A save error (e.g. "Discount cannot exceed...") should not stay on screen
+  // after the user has changed the numbers it refers to.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setError(null); }, [markupPercent, discount, taxRate]);
   // Inline validation: messages show after the first Create/Save attempt,
   // then follow the draft live so each one clears once it is fixed.
   const [showFieldErrors, setShowFieldErrors] = useState(false);
@@ -1547,6 +1552,7 @@ export function EstimateForm({
   // One property is picked for the office; several means the office must choose.
   useEffect(() => {
     if (!profile?.companyId || projectId || !manualClientId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setClientProperties([]);
       setPropertyId("");
       return;
@@ -1568,6 +1574,7 @@ export function EstimateForm({
   const pickedProjectPropertyId = projects.find((p) => p.id === projectId)?.propertyId ?? null;
   useEffect(() => {
     if (!pickedProjectPropertyId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPickedProjectProperty(null);
       return;
     }
@@ -1660,6 +1667,7 @@ export function EstimateForm({
   // estimate (refreshRoofingTotals keeps it live after each area save).
   useEffect(() => {
     if (!estimate || estimateType !== "roofing") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRoofingTotals({ subtotal: estimate.subtotal, total: estimate.total });
   }, [estimate, estimateType]);
 

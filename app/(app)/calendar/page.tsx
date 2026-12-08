@@ -23,6 +23,7 @@ import {
   mondayOf,
   monthTitle,
   parseLocal,
+  visibleRange,
   weekTitle,
 } from "@/components/calendar/calendarStatus";
 import {
@@ -77,7 +78,12 @@ function CalendarContent() {
   const { profile } = useAuth();
   const { ask, dialog } = useConfirmDialog();
 
+  // Only the projects the grid draws (the visible span, plus every
+  // unscheduled one) — see ProjectService.listForCalendar.
   const [projects, setProjects] = useState<Project[]>([]);
+  // Every live project's id and name, for the event form's job picker and
+  // for naming an event's job even when that job is outside the view.
+  const [projectNames, setProjectNames] = useState<Array<{ id: string; name: string }>>([]);
   const [clientsById, setClientsById] = useState<Record<string, Client>>({});
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [employeesById, setEmployeesById] = useState<Record<string, Employee>>({});
@@ -103,15 +109,15 @@ function CalendarContent() {
     setError(null);
     try {
       const companyId = profile.companyId;
-      const [projectList, clientList, estimateList, employeeList, assignmentList] =
+      const [projectNameList, clientList, estimateList, employeeList, assignmentList] =
         await Promise.all([
-          projectService.list({ companyId }),
+          projectService.listNames({ companyId }),
           clientService.list({ companyId }),
           estimateService.list({ companyId }),
           employeeService.list({ companyId }),
           employeeService.listAssignments(companyId),
         ]);
-      setProjects(projectList);
+      setProjectNames(projectNameList);
       setClientsById(Object.fromEntries(clientList.map((c) => [c.id, c])));
       setEstimates(estimateList);
       setEmployeesById(Object.fromEntries(employeeList.map((e) => [e.id, e])));
@@ -133,8 +139,28 @@ function CalendarContent() {
   }, [projectService, clientService, estimateService, employeeService, appointmentService, profile]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  // Jobs for the span on screen. Refetched as the view moves; a job dragged
+  // outside the span leaves the grid, as it would on any calendar.
+  const visible = useMemo(() => visibleRange(view, anchor), [view, anchor]);
+  useEffect(() => {
+    if (!profile?.companyId) return;
+    let active = true;
+    projectService
+      .listForCalendar({ companyId: profile.companyId }, visible)
+      .then((list) => {
+        if (active) setProjects(list);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load the calendar.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectService, profile, visible]);
 
   // projectId -> Set<employeeId>, joining estimates (estimateId->projectId)
   // with assignments (estimateId->employeeId).
@@ -197,11 +223,12 @@ function CalendarContent() {
   );
 
   const projectOptions = useMemo(
-    () =>
-      [...projects]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((p) => ({ id: p.id, name: p.name })),
-    [projects],
+    () => [...projectNames].sort((a, b) => a.name.localeCompare(b.name)),
+    [projectNames],
+  );
+  const projectNameById = useMemo(
+    () => Object.fromEntries(projectNames.map((p) => [p.id, p.name])),
+    [projectNames],
   );
   const clientOptions = useMemo(
     () =>
@@ -219,8 +246,7 @@ function CalendarContent() {
 
   // Flattened for the calendar: local dates + resolved link names.
   const allAppointments = useMemo<CalendarAppointment[]>(() => {
-    const projectName = (id: string | null) =>
-      id ? projects.find((p) => p.id === id)?.name ?? null : null;
+    const projectName = (id: string | null) => (id ? projectNameById[id] ?? null : null);
     return appointments.map((a) => ({
       id: a.id,
       title: a.title,
@@ -233,7 +259,7 @@ function CalendarContent() {
       projectName: projectName(a.projectId),
       assigneeName: a.assignedEmployeeId ? employeesById[a.assignedEmployeeId]?.name ?? null : null,
     }));
-  }, [appointments, projects, clientsById, employeesById]);
+  }, [appointments, projectNameById, clientsById, employeesById]);
 
   const filteredAppointments = useMemo(() => {
     if (!showEvents) return [];
@@ -312,6 +338,17 @@ function CalendarContent() {
     [appointmentsById, appointments, appointmentService],
   );
 
+  // Reloads only the events list. Saving or deleting an event changes
+  // nothing else on the page, so the other queries in load() are skipped.
+  const loadAppointments = useCallback(async () => {
+    if (!profile?.companyId) return;
+    try {
+      setAppointments(await appointmentService.list({ companyId: profile.companyId }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't refresh events.");
+    }
+  }, [appointmentService, profile]);
+
   function openNewAppointment() {
     setEditingAppointment(null);
     setFormOpen(true);
@@ -323,7 +360,7 @@ function CalendarContent() {
   async function handleFormSaved() {
     setFormOpen(false);
     setEditingAppointment(null);
-    await load();
+    await loadAppointments();
   }
   const deleteAppointment = useCallback(
     async (appointmentId: string) => {
@@ -339,12 +376,12 @@ function CalendarContent() {
         await appointmentService.softDelete(appointmentId, reason);
         setFormOpen(false);
         setEditingAppointment(null);
-        await load();
+        await loadAppointments();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Couldn't delete that event.");
       }
     },
-    [ask, appointmentService, load],
+    [ask, appointmentService, loadAppointments],
   );
 
   function goPrev() {
@@ -460,7 +497,7 @@ function CalendarContent() {
         <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
           Loading calendar…
         </div>
-      ) : projects.length === 0 && appointments.length === 0 ? (
+      ) : projectNames.length === 0 && appointments.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
           title="Nothing scheduled yet"

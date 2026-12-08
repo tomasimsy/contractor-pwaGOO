@@ -70,10 +70,11 @@ function CpaPackageContent() {
   }, [companyId, taxYear, cpaPackageService]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
-  const yearOptions = useMemo(currentYearOptions, []);
+  const yearOptions = useMemo(() => currentYearOptions(), []);
 
   const downloadHref = (format: string) => `/api/reports/cpa-package?year=${taxYear}&format=${format}`;
 

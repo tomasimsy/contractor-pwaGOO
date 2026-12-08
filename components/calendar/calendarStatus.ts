@@ -112,6 +112,17 @@ export function monthMatrix(day: string): string[][] {
 }
 
 /** True when `day` falls within a job's [start, end] inclusive range. */
+/** Inclusive YYYY-MM-DD span the grid draws for `anchor` in `view` — the
+ * full first-to-last week in month view, the Monday-to-Sunday week otherwise. */
+export function visibleRange(view: "month" | "week", anchor: string): { from: string; to: string } {
+  if (view === "month") {
+    const weeks = monthMatrix(anchor);
+    return { from: weeks[0][0], to: weeks[weeks.length - 1][6] };
+  }
+  const monday = mondayOf(anchor);
+  return { from: monday, to: addDays(monday, 6) };
+}
+
 export function isWithinRange(day: string, start: string, end: string | null): boolean {
   const last = end && end >= start ? end : start;
   return day >= start && day <= last;

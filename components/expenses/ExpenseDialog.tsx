@@ -164,6 +164,7 @@ export function ExpenseDialog({
   // Load all agents when the agent tab becomes active
   useEffect(() => {
     if (activeTab === "agent" && allAgents.length === 0 && !agentsLoading) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAgentsLoading(true);
       agentDir
         .search("")
@@ -190,6 +191,7 @@ export function ExpenseDialog({
 
   useEffect(() => {
     if (!isManualEdit && commissionSplit.perAgentCommission > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setManualPerAgentAmount(commissionSplit.perAgentCommission.toFixed(2));
     }
   }, [commissionSplit.perAgentCommission, isManualEdit]);
@@ -197,6 +199,7 @@ export function ExpenseDialog({
   // If selectedAgents or commissionPercent changes, reset the manual edit flag
   // so that the input updates to the new calculated value.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsManualEdit(false);
   }, [selectedAgents.length, commissionPercent]);
 
@@ -234,6 +237,7 @@ export function ExpenseDialog({
   useEffect(() => {
     if (activeTab === "general") {
       if (PAYEE_KIND[generalType] !== PAYEE_KIND[expenseType]) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setPayeeId(null);
         setVendor("");
       }

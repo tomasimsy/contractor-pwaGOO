@@ -34,6 +34,7 @@ export function AgentMultiSelect({
   // something before any agent appeared even though the full roster was
   // one call away.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsSearching(true);
     let cancelled = false;
     adapter

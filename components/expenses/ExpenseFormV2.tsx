@@ -244,6 +244,7 @@ export function ExpenseFormV2({
   // This only warns; it never blocks the save.
   useEffect(() => {
     if (!estimateId || expenseType !== "labor") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setApprovedLaborOnEstimate(null);
       return;
     }
@@ -280,6 +281,7 @@ export function ExpenseFormV2({
   }, [estimateId, projectId, expenseService]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setJobExpenses(null);
     loadJobExpenses();
   }, [loadJobExpenses]);

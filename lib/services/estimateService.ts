@@ -204,6 +204,12 @@ export interface EstimateService {
    * own detail page showing which estimate it came from). Financial
    * history is permanent. */
   getById(estimateId: UUID, includeDeleted?: boolean): Promise<(Estimate & { lineItems: EstimateLineItem[] }) | null>;
+
+  /** Active `estimate_items` for many estimates in one round trip. Read-only:
+   * unlike getById it never self-heals a draft's total. Use it wherever only
+   * the line items are needed (e.g. the budget comparison). Estimates with no
+   * lines map to []. */
+  listLineItemsForEstimates(estimateIds: UUID[]): Promise<Map<UUID, EstimateLineItem[]>>;
   /** `includeDeleted` (default false): callers that resolve a FINANCIAL
    * relationship (e.g. ExpenseService.listForProject finding which
    * estimates an expense's estimate_id might reference) must pass
@@ -218,6 +224,11 @@ export interface EstimateService {
    * across every project, not just one) — same QueryScope contract as
    * ClientService.list/ProjectService.list. */
   list(scope: QueryScope): Promise<Estimate[]>;
+
+  /** Id and title of every live estimate, for lookups that need only the
+   * title (an invoice list's search box). Leaves out line items and the
+   * signature image, which `list` carries on every row. */
+  listTitles(scope: QueryScope): Promise<Array<{ id: UUID; title: string | null }>>;
 
   /** One page of company-wide list rows, filtered, sorted and paged on the
    * server. Only the columns those rows show, plus the project and client

@@ -77,6 +77,14 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
     return (data as ClientRow[]).map(rowToClient);
   }
 
+  async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
+    let query = supabase.from("clients").select("id, name").eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) query = query.is("deleted_at", null);
+    const { data, error } = await query.order("name", { ascending: true });
+    if (error) throw new Error(`Failed to list client names: ${error.message}`);
+    return (data ?? []) as Array<{ id: UUID; name: string }>;
+  }
+
   async function create(input: CreateClientInput): Promise<Client> {
     const { data, error } = await supabase
       .from("clients")
@@ -131,5 +139,5 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
     if (error) throw new Error(`Failed to restore client: ${error.message}`);
   }
 
-  return { getById, list, create, update, softDelete, restore };
+  return { getById, list, listNames, create, update, softDelete, restore };
 }

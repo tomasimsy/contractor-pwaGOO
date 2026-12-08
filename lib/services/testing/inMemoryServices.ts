@@ -39,7 +39,16 @@ import { createInMemoryLocationService, type Location } from "../locationService
 import type { ProjectService, Project, CreateProjectInput } from "../projectService";
 import type { EstimateService, Estimate, EstimateLineItem, EstimateSummaryQuery, EstimateSummaryPage, ScopeLine } from "../estimateService";
 import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem } from "../changeOrderService";
-import type { InvoiceService, Invoice, InvoiceLineItem, InvoiceLifecycleStatus } from "../invoiceService";
+import type {
+  InvoiceService,
+  Invoice,
+  InvoiceLineItem,
+  InvoiceLifecycleStatus,
+  InvoiceListQuery,
+  InvoiceListPage,
+  InvoiceListRow,
+  InvoiceListSummary,
+} from "../invoiceService";
 import type { PaymentService, CustomerPayment } from "../paymentService";
 import type {
   ExpenseService,
@@ -413,6 +422,20 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       (p) => p.companyId === scope.companyId && (scope.includeDeleted || !p.deletedAt)
     );
   }
+  // Mirrors the Supabase filter: unscheduled, or start <= to and
+  // (end >= from, or no end date and start >= from).
+  async function listForCalendar(scope: QueryScope, range: { from: string; to: string }) {
+    const live = await list(scope);
+    return live.filter((p) => {
+      if (p.startDate === null) return true;
+      if (p.startDate > range.to) return false;
+      return p.endDate !== null ? p.endDate >= range.from : p.startDate >= range.from;
+    });
+  }
+  async function listNames(scope: QueryScope) {
+    const live = await list(scope);
+    return live.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
   async function create(input: CreateProjectInput): Promise<Project> {
     const project: Project = {
       id: id(),
@@ -485,7 +508,7 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       changeOrderIds: Array.from(store.changeOrders.values()).filter((c) => c.projectId === projectId).map((c) => c.id),
     };
   }
-  return { getById, list, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, list, listForCalendar, listNames, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }
 
 function createEstimateService(store: InMemoryStore, validation: ValidationService): EstimateService {
@@ -508,6 +531,10 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   }
   async function list(scope: QueryScope) {
     return Array.from(store.estimates.values()).filter((e) => e.companyId === scope.companyId && (scope.includeDeleted || !e.deletedAt));
+  }
+  async function listTitles(scope: QueryScope): Promise<Array<{ id: UUID; title: string | null }>> {
+    const live = await list(scope);
+    return live.map((e) => ({ id: e.id, title: e.title }));
   }
   async function listSummaries(scope: QueryScope, options: EstimateSummaryQuery = {}): Promise<EstimateSummaryPage> {
     const { estimateType, statuses, search, estimateNumber, title, projectName, clientName, sortKey = "createdAt", sortDir = "desc", page = 1, pageSize = 50 } = options;
@@ -835,7 +862,16 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return { rows: pageRows, total };
   }
 
-  return { getById, listForProject, list, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage };
+  async function listLineItemsForEstimates(estimateIds: UUID[]) {
+    const byEstimate = new Map<UUID, EstimateLineItem[]>();
+    for (const id of estimateIds) {
+      const estimate = store.estimates.get(id);
+      byEstimate.set(id, estimate && !estimate.deletedAt ? estimate.lineItems : []);
+    }
+    return byEstimate;
+  }
+
+  return { getById, listForProject, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion
@@ -993,7 +1029,11 @@ function createChangeOrderService(store: InMemoryStore, validation: ValidationSe
     await estimateService.recalculateTotal(co.estimateId);
   }
 
-  return { getById, listForProject, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
+  async function listForProjects(projectIds: UUID[]) {
+    return (await Promise.all(projectIds.map((id) => listForProject(id)))).flat();
+  }
+
+  return { getById, listForProject, listForProjects, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
 }
 
 function createInvoiceService(store: InMemoryStore, transactionService: TransactionService, validation: ValidationService): InvoiceService {
@@ -1025,6 +1065,111 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
   }
   async function listForCompany(scope: QueryScope) {
     return Array.from(store.invoices.values()).filter((i) => i.companyId === scope.companyId && !i.deletedAt).map(withDerivedStatus);
+  }
+
+  /** Every live invoice of a company as a list row, derived and named the
+   * way list_invoices_page does it: names of deleted projects, clients and
+   * estimates come back null. */
+  function listRows(companyId: UUID, today: string): InvoiceListRow[] {
+    return Array.from(store.invoices.values())
+      .filter((i) => i.companyId === companyId && !i.deletedAt)
+      .map((invoice) => {
+        const amountPaid = Array.from(store.payments.values())
+          .filter((p) => p.invoiceId === invoice.id && !p.deletedAt)
+          .reduce((sum, p) => sum + p.amount, 0);
+        const total = invoice.total ?? 0;
+        const status = deriveInvoiceStatus({
+          lifecycleStatus: invoice.lifecycleStatus,
+          total,
+          amountPaid,
+          dueDate: invoice.dueDate,
+          today,
+        });
+        const project = invoice.projectId ? store.projects.get(invoice.projectId) : undefined;
+        const client = invoice.clientId ? store.clients.get(invoice.clientId) : undefined;
+        const estimate = invoice.estimateId ? store.estimates.get(invoice.estimateId) : undefined;
+        return {
+          id: invoice.id,
+          companyId: invoice.companyId,
+          projectId: invoice.projectId ?? null,
+          estimateId: invoice.estimateId ?? null,
+          clientId: invoice.clientId ?? null,
+          invoiceNumber: invoice.invoiceNumber ?? "",
+          issueDate: invoice.issueDate ?? null,
+          dueDate: invoice.dueDate ?? null,
+          createdAt: invoice.createdAt,
+          total,
+          lifecycleStatus: invoice.lifecycleStatus,
+          status,
+          amountPaid,
+          remainingBalance: total - amountPaid,
+          projectName: project && !project.deletedAt ? project.name : null,
+          clientName: client && !client.deletedAt ? client.name : null,
+          estimateTitle: estimate && !estimate.deletedAt ? estimate.title ?? null : null,
+        };
+      });
+  }
+
+  async function listPage(scope: QueryScope, query: InvoiceListQuery): Promise<InvoiceListPage> {
+    const q = query.search.trim().toLowerCase();
+    const inTab = (status: string) => {
+      switch (query.tab) {
+        case "all":
+          return true;
+        case "open":
+          return ["sent", "viewed", "partially_paid", "overdue"].includes(status);
+        case "draft":
+          return status === "draft";
+        case "paid":
+          return status === "paid";
+        default:
+          return status === query.tab;
+      }
+    };
+    const matches = listRows(scope.companyId, query.today).filter((r) => {
+      if (!inTab(r.status)) return false;
+      if (!q) return true;
+      return [r.invoiceNumber, r.projectName, r.clientName, r.estimateTitle].some((v) => (v ?? "").toLowerCase().includes(q));
+    });
+    const key = (a: InvoiceListRow, b: InvoiceListRow) => {
+      if (query.sort === "total") return b.total - a.total;
+      if (query.sort === "dueDate") return (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
+      return b.createdAt.localeCompare(a.createdAt);
+    };
+    const sorted = [...matches].sort((a, b) => key(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const paid = sorted.filter((r) => r.status !== "paid");
+    const settled = sorted.filter((r) => r.status === "paid");
+    const ordered = [...paid, ...settled];
+    const start = (query.page - 1) * query.pageSize;
+    const rows = ordered.slice(start, start + query.pageSize);
+    // Matches list_invoices_page: the total rides on the rows, so a page past
+    // the end reports zero.
+    return { rows, total: rows.length > 0 ? ordered.length : 0 };
+  }
+
+  async function listSummary(companyId: UUID, today: string): Promise<InvoiceListSummary> {
+    const rows = listRows(companyId, today);
+    const owed = (r: InvoiceListRow) =>
+      r.lifecycleStatus !== "void" && r.lifecycleStatus !== "cancelled" && r.status !== "draft" && !["paid", "cancelled", "void"].includes(r.status) && r.total > 0;
+    const sumOf = (list: InvoiceListRow[], pick: (r: InvoiceListRow) => number) => ({
+      amount: list.reduce((t, r) => t + pick(r), 0),
+      count: list.length,
+    });
+    const byStatus = (s: string) => rows.filter((r) => r.status === s);
+    return {
+      counts: {
+        all: rows.length,
+        open: rows.filter((r) => ["sent", "viewed", "partially_paid", "overdue"].includes(r.status)).length,
+        draft: byStatus("draft").length,
+        paid: byStatus("paid").length,
+        cancelled: byStatus("cancelled").length,
+        void: byStatus("void").length,
+      },
+      outstanding: sumOf(rows.filter(owed), (r) => r.remainingBalance),
+      overdue: sumOf(byStatus("overdue"), (r) => r.remainingBalance),
+      drafts: sumOf(byStatus("draft"), (r) => r.total),
+      paidInFull: sumOf(byStatus("paid"), (r) => r.total),
+    };
   }
   async function issueInvoice(
     companyId: UUID,
@@ -1198,7 +1343,16 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     store.invoices.set(invoiceId, { ...invoice, deletedAt: null, deleteReason: null });
   }
 
-  return { getById, listForProject, listForCompany, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
+  async function listLineItemsForInvoices(invoiceIds: UUID[]) {
+    const byInvoice = new Map<UUID, InvoiceLineItem[]>();
+    for (const id of invoiceIds) {
+      const invoice = store.invoices.get(id);
+      byInvoice.set(id, invoice && !invoice.deletedAt ? invoice.lineItems : []);
+    }
+    return byInvoice;
+  }
+
+  return { getById, listForProject, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {
@@ -2223,6 +2377,10 @@ function createClientService(store: InMemoryStore, validation: ValidationService
   async function list(scope: QueryScope): Promise<Client[]> {
     return Array.from(store.clients.values()).filter((c) => c.companyId === scope.companyId && !c.deletedAt);
   }
+  async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
+    const live = await list(scope);
+    return live.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   async function create(input: CreateClientInput): Promise<Client> {
     const client: Client = {
@@ -2266,7 +2424,7 @@ function createClientService(store: InMemoryStore, validation: ValidationService
     store.clients.set(clientId, { ...client, deletedAt: null, deleteReason: null });
   }
 
-  return { getById, list, create, update, softDelete, restore };
+  return { getById, list, listNames, create, update, softDelete, restore };
 }
 
 /** Mirrors ClientService's shape exactly (same soft-delete/restore/

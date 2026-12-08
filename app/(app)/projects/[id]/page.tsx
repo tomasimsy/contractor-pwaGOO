@@ -158,7 +158,7 @@ function ProjectDetailContent() {
     } catch {
       setLaborLines([]);
     }
-  }, [financialEngine, estimateService, timeEntryService, employeeService, projectId, project?.companyId, project?.status]);
+  }, [financialEngine, estimateService, timeEntryService, employeeService, projectId, project]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

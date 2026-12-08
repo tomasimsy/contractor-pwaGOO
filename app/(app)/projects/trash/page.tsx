@@ -95,7 +95,7 @@ function TrashedProjectsContent() {
                   {project.clientId ? clientsById[project.clientId]?.name ?? "Unknown client" : "No client"}
                   {" · "}Deleted {project.deletedAt ? new Date(project.deletedAt).toLocaleDateString() : "—"}
                 </div>
-                {project.deleteReason && <div className="mt-0.5 text-xs italic text-muted-foreground">"{project.deleteReason}"</div>}
+                {project.deleteReason && <div className="mt-0.5 text-xs italic text-muted-foreground">&quot;{project.deleteReason}&quot;</div>}
               </div>
               <button
                 type="button"

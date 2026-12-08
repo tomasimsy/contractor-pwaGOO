@@ -75,6 +75,9 @@ interface ChangeOrderLineItemRow {
   type: string;
 }
 
+/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
+const ID_BATCH_SIZE = 150;
+
 function rowToChangeOrder(row: ChangeOrderRow): ChangeOrder {
   return {
     id: row.id,
@@ -159,6 +162,22 @@ export function createSupabaseChangeOrderService(
     const { data, error } = await supabase.from("change_orders").select("*").eq("project_id", projectId).is("deleted_at", null).order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list change orders: ${error.message}`);
     return (data as ChangeOrderRow[]).map(rowToChangeOrder);
+  }
+
+  async function listForProjects(projectIds: UUID[]): Promise<ChangeOrder[]> {
+    if (projectIds.length === 0) return [];
+    // Chunked so a large portfolio never produces an over-long PostgREST URL.
+    const rows: ChangeOrderRow[] = [];
+    for (let i = 0; i < projectIds.length; i += ID_BATCH_SIZE) {
+      const { data, error } = await supabase
+        .from("change_orders")
+        .select("*")
+        .in("project_id", projectIds.slice(i, i + ID_BATCH_SIZE))
+        .is("deleted_at", null);
+      if (error) throw new Error(`Failed to list change orders: ${error.message}`);
+      rows.push(...(data as ChangeOrderRow[]));
+    }
+    return rows.map(rowToChangeOrder).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   }
 
   async function listForEstimate(estimateId: UUID): Promise<ChangeOrder[]> {
@@ -409,5 +428,5 @@ export function createSupabaseChangeOrderService(
     await estimateService.recalculateTotal((currentRow as { estimate_id: string }).estimate_id);
   }
 
-  return { getById, listForProject, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
+  return { getById, listForProject, listForProjects, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
 }

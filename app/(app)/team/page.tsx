@@ -157,6 +157,7 @@ function TeamContent() {
   }, [companyId, expenseService]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
@@ -199,6 +200,8 @@ function TeamContent() {
     }
   }, [inviteEmail, invitePassword, inviteRole, load]);
 
+  const { notify, toast } = useToast();
+
   const handleRoleChange = useCallback(
     async (userId: string, role: string) => {
       setUpdatingId(userId);
@@ -221,7 +224,6 @@ function TeamContent() {
   );
 
   const { ask, dialog } = useConfirmDialog();
-  const { notify, toast } = useToast();
 
   const handleToggleDisabled = useCallback(
     async (userId: string, disable: boolean) => {

@@ -55,8 +55,7 @@ function ChangeOrdersListContent() {
       setProjectsById(Object.fromEntries(projectList.map((p) => [p.id, p])));
       setEstimatesById(Object.fromEntries(estimateList.map((e) => [e.id, e])));
 
-      const perProject = await Promise.all(projectList.map((p) => changeOrderService.listForProject(p.id)));
-      setChangeOrders(perProject.flat());
+      setChangeOrders(await changeOrderService.listForProjects(projectList.map((p) => p.id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load change orders.");
     } finally {

@@ -111,7 +111,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
   }, [financialEngine, estimateId, projectId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     loadEntries();
   }, [loadEntries]);
 
@@ -126,7 +126,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
   }, [expenseReceiptService, expenses]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     loadReceipts();
   }, [loadReceipts]);
 

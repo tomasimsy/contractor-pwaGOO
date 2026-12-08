@@ -1,4 +1,4 @@
-/* eslint-disable no-restricted-globals */
+ 
 /**
  * Service worker: offline app shell + static asset cache.
  *

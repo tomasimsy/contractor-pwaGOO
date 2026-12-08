@@ -46,7 +46,7 @@ function MyPayContent() {
             profile.companyId
           )
         : null,
-    [profile?.companyId, services.employeeService, services.timeEntryService, services.estimateService, services.projectService, services.expenseService]
+    [profile, services.employeeService, services.timeEntryService, services.estimateService, services.projectService, services.expenseService]
   );
 
   const me = rows.find((r) => r.kind === "employee") ?? null;

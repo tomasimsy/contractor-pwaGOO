@@ -132,6 +132,41 @@ export function createSupabaseProjectService(
     return (data as ProjectRow[]).map(rowToProject);
   }
 
+  const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+  async function listForCalendar(scope: QueryScope, range: { from: string; to: string }): Promise<Project[]> {
+    // The bounds are interpolated into a PostgREST filter string, so they
+    // must be plain calendar dates — anything else is refused outright.
+    if (!DATE_ONLY.test(range.from) || !DATE_ONLY.test(range.to)) {
+      throw new Error("Calendar range must be YYYY-MM-DD dates.");
+    }
+    const base = () => {
+      let query = supabase.from("projects").select("*").eq("company_id", scope.companyId);
+      if (!scope.includeDeleted) query = query.is("deleted_at", null);
+      if (scope.locationId) query = query.eq("location_id", scope.locationId);
+      return query;
+    };
+    const [unscheduled, scheduled] = await Promise.all([
+      base().is("start_date", null),
+      base()
+        .lte("start_date", range.to)
+        .or(`end_date.gte.${range.from},and(end_date.is.null,start_date.gte.${range.from})`),
+    ]);
+    if (unscheduled.error) throw new Error(`Failed to list projects: ${unscheduled.error.message}`);
+    if (scheduled.error) throw new Error(`Failed to list projects: ${scheduled.error.message}`);
+    const rows = [...((unscheduled.data ?? []) as ProjectRow[]), ...((scheduled.data ?? []) as ProjectRow[])];
+    return rows.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(rowToProject);
+  }
+
+  async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
+    let query = supabase.from("projects").select("id, name").eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) query = query.is("deleted_at", null);
+    if (scope.locationId) query = query.eq("location_id", scope.locationId);
+    const { data, error } = await query.order("name", { ascending: true });
+    if (error) throw new Error(`Failed to list project names: ${error.message}`);
+    return (data ?? []) as Array<{ id: UUID; name: string }>;
+  }
+
   async function create(input: CreateProjectInput): Promise<Project> {
     await assertClientOwnership(input.clientId, input.companyId);
     await assertPropertyOwnership(input.propertyId, input.companyId, input.clientId);
@@ -287,5 +322,5 @@ export function createSupabaseProjectService(
     };
   }
 
-  return { getById, list, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, list, listForCalendar, listNames, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }

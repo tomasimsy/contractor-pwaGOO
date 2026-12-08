@@ -104,6 +104,67 @@ export interface Invoice extends AuditedEntity {
   profileId: UUID | null;
 }
 
+/** The tabs of the invoices list. `open` is every status still owed money. */
+export type InvoiceListTab = "open" | "draft" | "paid" | "all" | "cancelled" | "void";
+export type InvoiceListSort = "createdAt" | "dueDate" | "total";
+
+export interface InvoiceListQuery {
+  tab: InvoiceListTab;
+  /** Matches invoice number, project name, client name or estimate title,
+   * case-insensitively. Blank means no search. */
+  search: string;
+  sort: InvoiceListSort;
+  /** 1-based. */
+  page: number;
+  pageSize: number;
+  /** Business date (YYYY-MM-DD) the statuses are derived against. */
+  today: string;
+}
+
+/** One row of the invoices list: the invoice, its derived status and
+ * balance, and the names the row shows and searches by. A name is null
+ * when the project, client or estimate is missing or soft-deleted. */
+export interface InvoiceListRow {
+  id: UUID;
+  companyId: UUID;
+  projectId: UUID | null;
+  estimateId: UUID | null;
+  clientId: UUID | null;
+  invoiceNumber: string;
+  issueDate: string | null;
+  dueDate: string | null;
+  createdAt: string;
+  total: number;
+  lifecycleStatus: InvoiceLifecycleStatus;
+  status: InvoiceStatus;
+  amountPaid: number;
+  /** Total less payments. Negative when overpaid. */
+  remainingBalance: number;
+  projectName: string | null;
+  clientName: string | null;
+  estimateTitle: string | null;
+}
+
+export interface InvoiceListPage {
+  rows: InvoiceListRow[];
+  /** Rows matching the tab and search across every page. Zero when the
+   * requested page is past the end, since no row came back to count. */
+  total: number;
+}
+
+/** Company-wide figures for the list. Ignores the tab and the search. */
+export interface InvoiceListSummary {
+  counts: Record<InvoiceListTab, number>;
+  /** Billed, still open, with a balance to collect. Amount is remaining balances. */
+  outstanding: { amount: number; count: number };
+  /** Amount is remaining balances. */
+  overdue: { amount: number; count: number };
+  /** Amount is invoice totals. */
+  drafts: { amount: number; count: number };
+  /** Amount is invoice totals. */
+  paidInFull: { amount: number; count: number };
+}
+
 export interface InvoiceService {
   /** `hasTotalDrift` flags an ISSUED invoice whose stored total no
    * longer matches its own line items — almost always a legacy row
@@ -114,6 +175,11 @@ export interface InvoiceService {
    * to void and reissue. Drafts self-heal instead, so this is always
    * false for them. */
   getById(invoiceId: UUID): Promise<(Invoice & { lineItems: InvoiceLineItem[]; hasTotalDrift?: boolean }) | null>;
+
+  /** Active line items for many invoices in one round trip. Read-only:
+   * unlike getById it never self-heals a draft's total, so it is safe on
+   * every Dashboard load. Invoices with no lines map to []. */
+  listLineItemsForInvoices(invoiceIds: UUID[]): Promise<Map<UUID, InvoiceLineItem[]>>;
   listForProject(projectId: UUID): Promise<Invoice[]>;
 
   /** Company-wide, date-ranged — the read path
@@ -122,6 +188,14 @@ export interface InvoiceService {
    * just scoped to every project in the company for a period instead
    * of one project's whole history. */
   listForCompany(scope: QueryScope): Promise<Invoice[]>;
+
+  /** One page of the invoices list, filtered, sorted and paged by the
+   * database (see the list_invoices_page migration). Derived status and
+   * balances come from the same formulas as getById and listForCompany. */
+  listPage(scope: QueryScope, query: InvoiceListQuery): Promise<InvoiceListPage>;
+
+  /** Company-wide counts and totals for the list. Ignores tab and search. */
+  listSummary(companyId: UUID, today: string): Promise<InvoiceListSummary>;
 
   /** Generates a new invoice from an estimate's current line items
    * (+ any approved change orders) — the one implementation of the

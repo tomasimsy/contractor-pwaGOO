@@ -116,6 +116,7 @@ function ExpensesContent() {
   // Any filter/sort change invalidates the current page — jump back to
   // 1 rather than risk landing on a now-nonexistent page.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [query, typeFilter, sortKey]);
 

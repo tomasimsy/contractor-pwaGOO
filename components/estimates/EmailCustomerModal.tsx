@@ -91,6 +91,7 @@ export function EmailCustomerModal({
   // previous send's success/error state never lingers into the next one.
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTo(clientEmail ?? "");
       setSubject(`Your Proposal from ${companyName} — #${estimateNumber}`);
       setMessage(buildDefaultMessage(clientName, companyName, messageTemplate));
