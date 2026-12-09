@@ -19,7 +19,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown,
   Pencil, Trash2, GitPullRequest, Receipt, Wallet,
-  FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw,
+  FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw, Copy, Check, ExternalLink,
 } from "lucide-react";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
@@ -181,6 +181,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  // "Editable PDF copy" share link (app/estimate-copy/[token]): minted on
+  // demand, never stored. The recipient edits text in their own browser
+  // and saves a PDF; nothing is written back to this estimate.
+  const [copyLinkState, setCopyLinkState] = useState<"idle" | "working" | "copied" | "error">("idle");
+  const [copyLinkUrl, setCopyLinkUrl] = useState<string | null>(null);
   /** "Mark Project Complete" — confirm-then-call-changeStatus, same
    * shape as the Archive action on the Project detail page. Never
    * fires automatically from a signature or invoice event; the whole
@@ -1342,6 +1347,50 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               No portal link yet — re-save or migrate tokens to enable client view.
             </p>
           )}
+
+          {/* Editable PDF copy: a separate link from the portal. Whoever
+              opens it can change any text and save their own PDF; it can't
+              sign or approve, and edits never reach this estimate. */}
+          <div className="border-t border-[#E2E5E0] pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold text-[#1B2430]">Editable PDF copy</h3>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  disabled={copyLinkState === "working"}
+                  onClick={async () => {
+                    setCopyLinkState("working");
+                    try {
+                      const res = await fetch(`/api/estimates/${estimate.id}/editable-link`, { method: "POST" });
+                      const body = await res.json();
+                      if (!res.ok || !body.path) throw new Error(body.error || "failed");
+                      const url = `${portalOrigin}${body.path}`;
+                      setCopyLinkUrl(url);
+                      try { await navigator.clipboard.writeText(url); } catch { /* link still shown below */ }
+                      setCopyLinkState("copied");
+                      window.setTimeout(() => setCopyLinkState((s) => (s === "copied" ? "idle" : s)), 2500);
+                    } catch {
+                      setCopyLinkState("error");
+                    }
+                  }}
+                  className={NEUTRAL_BTN_SM}
+                >
+                  {copyLinkState === "copied" ? <Check className="size-2.5" /> : <Copy className="size-2.5" />}
+                  <span>{copyLinkState === "working" ? "Creating…" : copyLinkState === "copied" ? "Copied" : "Copy link"}</span>
+                </button>
+                {copyLinkUrl && (
+                  <a href={copyLinkUrl} target="_blank" rel="noreferrer" className={NEUTRAL_BTN_SM}>
+                    <ExternalLink className="size-2.5" /> Open
+                  </a>
+                )}
+              </div>
+            </div>
+            <p className="mt-1 text-[10px] leading-snug text-[#5B6675]">
+              {copyLinkState === "error"
+                ? <span className="text-rose-600">Couldn&apos;t create the link. Try again.</span>
+                : "Anyone with this link can change names, phone, email or any text and save their own PDF. Can't sign. Your estimate stays as is. Expires in 30 days."}
+            </p>
+          </div>
 
           {/* Client + signature — full name always visible */}
           <div className="flex items-center justify-between gap-2 rounded bg-[#F8F9F7] px-2 py-1.5">
