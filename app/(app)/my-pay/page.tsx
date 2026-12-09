@@ -83,9 +83,9 @@ function MyPayContent() {
         {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-3">
+          <div>
             <div className="text-lg font-medium text-foreground">My pay</div>
-            <HowItWorks guide={HOW_IT_WORKS.myPay} variant="link" />
+            <HowItWorks guide={HOW_IT_WORKS.myPay} className="mt-0.5" />
           </div>
           <div className="flex items-center gap-1.5 text-sm">
             <button type="button" aria-label="Previous period" onClick={() => setRefDate(shiftPeriodDays(refDate, -periodDays))} className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">←</button>

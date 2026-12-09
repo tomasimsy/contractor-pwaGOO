@@ -1932,7 +1932,9 @@ export function EstimateForm({
           <span className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-hint)] lg:text-lg">
             {title.trim() || "Untitled estimate"}
           </span>
-          <HowItWorks guide={HOW_IT_WORKS.estimateForm} variant="link" className="ml-auto" />
+          <div className="basis-full">
+            <HowItWorks guide={HOW_IT_WORKS.estimateForm} className="-mt-1.5" />
+          </div>
         </div>
       )}
 

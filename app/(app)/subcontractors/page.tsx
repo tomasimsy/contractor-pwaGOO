@@ -153,9 +153,9 @@ function SubcontractorsContent() {
               Contacts, W-9s and insurance. Pay them in{" "}
               <Link href="/payroll" className="text-primary hover:underline">Payroll</Link>.
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.subcontractors} className="mt-1.5" />
           </div>
           <div className="flex items-center gap-3">
-          <HowItWorks guide={HOW_IT_WORKS.subcontractors} variant="link" />
           <button
             type="button"
             onClick={() => setAdding((v) => !v)}

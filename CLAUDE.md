@@ -1,4 +1,24 @@
 @AGENTS.md
+
+# Owner's standing rules (read first, every UI change)
+
+These come straight from the owner. Do not make them repeat themselves.
+
+1. **Fit on mobile AND desktop before you ship.** Every UI change must look
+   right at phone width (~375px) and desktop width (~1280px+). Nothing may
+   overlap, crowd, wrap awkwardly or push other controls off the line.
+   Take screenshots at both widths and look at them before opening a PR.
+   Example of unacceptable work: the "How this page works" link was dropped
+   into the Expenses page's header bar, and on mobile it overlapped the
+   other items there.
+2. **Match the app's design system and theme.** New elements must look like
+   they belong: reuse the existing components, type scale, colours and
+   placement patterns. Never just shove something in because it was asked
+   for; find the place in the existing layout where it fits.
+3. **If a request is vague, ask before coding.** When an ask can be read
+   more than one way, or the right placement or behaviour is unclear, ask
+   the owner a clarifying question (with options or screenshots) first.
+
 # OSRPros Frontend Design System
 
 ## Core Design Principle

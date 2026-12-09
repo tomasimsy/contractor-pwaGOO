@@ -162,8 +162,8 @@ function PaymentsListContent() {
             <Link href="/payroll" className="text-primary hover:underline">Payroll</Link> and{" "}
             <Link href="/bills" className="text-primary hover:underline">Vendor bills</Link>.
           </p>
+          <HowItWorks guide={HOW_IT_WORKS.payments} className="mt-1.5" />
           </div>
-          <HowItWorks guide={HOW_IT_WORKS.payments} variant="link" />
         </div>
 
         <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-4">

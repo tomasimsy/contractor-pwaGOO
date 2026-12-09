@@ -363,7 +363,7 @@ function ExpenseV2Content() {
     ------------------------------------------------------- */}
     <div className="mb-6 pt-4">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm border border-gray-200/60 sm:p-5">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-200">
             <Receipt className="size-5" />
           </div>
@@ -374,11 +374,11 @@ function ExpenseV2Content() {
             <p className="text-xs text-gray-500 truncate sm:text-sm">
               Track job expenditures & receipts
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.expenses} className="mt-1" />
           </div>
         </div>
 
         <div className="flex items-center gap-2 ml-auto">
-          <HowItWorks guide={HOW_IT_WORKS.expenses} variant="link" className="mr-1" />
           <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 border border-amber-200/50">
             <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
               <HandCoins className="size-3.5" />
