@@ -1,8 +1,9 @@
 @AGENTS.md
 
-# Owner's standing rules (read first, every UI change)
+# Owner's standing rules (read first)
 
 These come straight from the owner. Do not make them repeat themselves.
+Rules 1 and 2 apply to every UI change. Rule 3 applies to EVERYTHING.
 
 1. **Fit on mobile AND desktop before you ship.** Every UI change must look
    right at phone width (~375px) and desktop width (~1280px+). Nothing may
@@ -15,9 +16,12 @@ These come straight from the owner. Do not make them repeat themselves.
    they belong: reuse the existing components, type scale, colours and
    placement patterns. Never just shove something in because it was asked
    for; find the place in the existing layout where it fits.
-3. **If a request is vague, ask before coding.** When an ask can be read
-   more than one way, or the right placement or behaviour is unclear, ask
-   the owner a clarifying question (with options or screenshots) first.
+3. **If anything is unclear, ask before acting.** This is not limited to
+   UI or new features: it covers any request, instruction, bug report,
+   wording, or message from the owner. If you don't clearly understand what
+   they mean, if it can be read more than one way, or if you would have to
+   guess, stop and ask a clarifying question first (offer options or
+   screenshots where they help). Don't guess and build.
 
 # OSRPros Frontend Design System
 
