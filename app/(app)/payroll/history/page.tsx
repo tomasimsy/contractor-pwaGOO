@@ -15,6 +15,8 @@ import type { PaymentAllocation, PayeeRow } from "@/lib/services/payeeOwed";
 import { shortDate } from "@/lib/payPeriods";
 import type { CompanySettings } from "@/lib/company";
 import type { Employee } from "@/lib/services/employeeService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const INPUT =
   "h-8 rounded-lg border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -453,6 +455,7 @@ function HistoryContent() {
             <div className="text-xs text-muted-foreground">Everything paid to employees, team members, subcontractors and agents</div>
           </div>
           <div className="flex items-center gap-3">
+            <HowItWorks guide={HOW_IT_WORKS.payrollHistory} variant="link" />
             <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground disabled:opacity-40">
               Export CSV
             </button>

@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { FolderKanban, Plus, Mail, Phone, MapPin } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -91,7 +92,7 @@ function ClientDetailContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.clientDetail}
         title={client.name}
         description="Client details and every project on record for them."
       />

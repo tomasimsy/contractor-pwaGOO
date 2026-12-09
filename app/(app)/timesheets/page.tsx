@@ -8,6 +8,8 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -149,21 +151,6 @@ const OFFICE_FILTERS: Array<[OfficeFilter, string]> = [
 /** Clock-in choice for hours not on any job. Chosen on purpose; never the default. */
 const COMPANY_TIME = "__company_time__";
 
-/** The example walked through in the "How Timesheet works" notes. */
-const HOW_STEPS: Array<{ title: string; detail: string }> = [
-  { title: "Office assigns Khuyn to the job", detail: "Open the job's estimate and add Khuyn in the Employees panel. Being assigned doesn't create any pay or cost by itself." },
-  { title: "Khuyn sees the job", detail: "The timesheet lists the jobs Khuyn is assigned to, with the address and a Directions link." },
-  { title: "Khuyn picks the job and clocks in", detail: "Tap the job in My jobs so it's selected, then tap Clock in. The rate ($25/h) is copied onto the entry at that moment." },
-  { title: "Khuyn takes a break", detail: "Tap Break, then Back from break. The clock pauses, and the break isn't logged as hours." },
-  { title: "Khuyn switches jobs (optional)", detail: "While clocked in, tap another job in My jobs and confirm Switch job. The first job's time closes and the next one starts." },
-  { title: "Khuyn clocks out", detail: "Tap Clock out and add a note if needed. Hours come from the two times, so 8:00 to 4:30 is 8.5 hours." },
-  { title: "Khuyn adds a missed day", detail: "Add hours with the date, the hours (up to 24) and the job. The entry has hours only, with no clock times." },
-  { title: "Office approves", detail: "Open the week view, select Khuyn's entries and tap Approve. Only approved hours count toward cost and pay." },
-  { title: "Office fixes a mistake", detail: "Editing an approved entry sends it back to submitted, so it needs approval again. Approved entries can't be deleted." },
-  { title: "Pay is calculated", detail: "Approved hours × $25 is the labor cost for the job. The pay page shows approved, pending and paid amounts. Days in a paid period are locked." },
-  { title: "The job is finished", detail: "When the project is marked completed, the job moves to Completed. Fixed job pay, if set, replaces the hourly pay on that job and counts once the project is complete." },
-];
-
 function TimesheetsContent() {
   const { employeeService, timeEntryService, estimateService, projectService, expenseService } = useServices();
   const { profile } = useAuth();
@@ -208,7 +195,6 @@ function TimesheetsContent() {
   const [clockOutNote, setClockOutNote] = useState("");
   const [switching, setSwitching] = useState(false);
   const [switchJob, setSwitchJob] = useState("");
-  const [howOpen, setHowOpen] = useState(false);
   const [staleEnd, setStaleEnd] = useState("");
   // The employee's own pay period: its entries and their payments.
   const [periodEntries, setPeriodEntries] = useState<TimeEntry[]>([]);
@@ -823,9 +809,7 @@ function TimesheetsContent() {
               description="Approve hours and fix entries for the week."
               actions={
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setHowOpen(true)} className={GHOST}>
-                    How Timesheet works
-                  </button>
+                  <HowItWorks guide={HOW_IT_WORKS.timesheets} />
                   <button type="button" onClick={openAdd} disabled={!filterEmployee} className={BUTTON}>
                     <Plus className="mr-1 inline size-4" aria-hidden="true" />
                     Add hours
@@ -1105,9 +1089,7 @@ function TimesheetsContent() {
               </button>
             )}
             {isSelf && (
-              <button type="button" onClick={() => setHowOpen(true)} className="text-sm font-medium text-primary hover:underline">
-                How Timesheet works
-              </button>
+              <HowItWorks guide={HOW_IT_WORKS.timesheets} variant="link" />
             )}
           </div>
 
@@ -1575,25 +1557,6 @@ function TimesheetsContent() {
         </div>
         </>
       )}
-
-      {/* How it works: the example, step by step, for the office. */}
-      <Modal open={howOpen} onClose={() => setHowOpen(false)} title="How Timesheet works" size="lg">
-        <p className="mb-4 text-sm text-muted-foreground">Example: Khuyn, paid $25 an hour, works the Smith roof job.</p>
-        <ol className="space-y-3">
-          {HOW_STEPS.map((step, i) => (
-            <li key={step.title} className="flex gap-3">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span>
-              <div>
-                <div className="text-sm font-medium text-foreground">{step.title}</div>
-                <div className="text-sm text-muted-foreground">{step.detail}</div>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-5 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
-          Always pick the job before clocking in. Hours logged as company time are not on any job, so they don&apos;t count toward that job and stay hourly, even when the job has fixed pay.
-        </p>
-      </Modal>
 
       {/* Entry detail: view, edit, delete. */}
       <Modal open={detail !== null} onClose={() => setDetail(null)} title={detail ? jobLabel(detail.estimateId ? jobById.get(detail.estimateId) : null) : ""}>

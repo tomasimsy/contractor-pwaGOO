@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { DateRangeFilter, resolveDateRangePreset, type DateRangePreset } from "@/components/dashboard/DateRangeFilter";
@@ -372,7 +373,7 @@ function AccountingContent() {
 
   return (
     <PageContainer className="sm:px-0 sm:py-0 lg:px-0">
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.accounting}
         title="Accounting"
         description="Income, expenses, receivables and payables."
         actions={<DateRangeFilter value={preset} onChange={(p) => { setPreset(p); setTxPage(1); }} />}

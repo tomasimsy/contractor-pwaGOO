@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Receipt, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -217,7 +218,7 @@ function InvoicesListContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.invoices}
         title="Invoices"
         description="Bill clients and track what's owed."
         actions={

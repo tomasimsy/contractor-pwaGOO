@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { UsersRound, Plus } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -46,7 +47,7 @@ function EmployeesContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.employees}
         title="Employees"
         description="Your W-2 staff: pay rate, login, and the jobs they work on."
         actions={

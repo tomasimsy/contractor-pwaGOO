@@ -17,6 +17,8 @@ import { supabase } from "@/lib/supabase/client";
 import { createSupabasePayeePaymentService } from "@/lib/services/supabase/payeePaymentService";
 import { buildPayStub, type PayStubData } from "@/lib/payStub";
 import { PayStub, type PayStubCompany, type PayStubEmployee } from "@/components/payroll/PayStub";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 function PayStubContent() {
   const { paymentId } = useParams<{ paymentId: string }>();
@@ -145,11 +147,14 @@ function PayStubContent() {
         <Link href={isEmployee ? "/my-pay" : "/payroll/history"} className="text-[13px] text-primary hover:underline">
           ← {isEmployee ? "My pay" : "Payment history"}
         </Link>
+        <div className="flex items-center gap-3">
+        <HowItWorks guide={HOW_IT_WORKS.myPayDetail} variant="link" />
         {data && (
           <button type="button" onClick={() => window.print()} className="rounded-md bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90">
             Print / Save as PDF
           </button>
         )}
+        </div>
       </div>
       {loading ? (
         <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>

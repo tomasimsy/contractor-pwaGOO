@@ -37,6 +37,8 @@ import { isNeverInvoiced, isUnstaffedSoon } from "@/components/projects/projectS
 import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
 import type { Expense } from "@/lib/services/expenseService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -248,7 +250,8 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               Here&apos;s what&apos;s happening with your business.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <HowItWorks guide={HOW_IT_WORKS.dashboard} variant="dark" />
             <DateRangeFilter value={preset} onChange={setPreset} dark />
           </div>
         </div>

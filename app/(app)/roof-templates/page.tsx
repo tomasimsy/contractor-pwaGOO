@@ -14,6 +14,7 @@ import Link from "next/link";
 import { LayoutTemplate, Trash2, FilePlus2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { RequirePermission } from "@/components/layout/RequirePermission";
@@ -78,7 +79,7 @@ function RoofTemplatesContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.roofTemplates}
         title="Roof Area Templates"
         description="Reusable roof area presets, saved from the roof estimate editor's “Save as Template” button. Start a new estimate directly from one, or load one into an area you're already editing."
       />

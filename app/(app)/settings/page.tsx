@@ -2,13 +2,14 @@ import Link from "next/link";
 import { Building2, FolderLock, BellRing } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 
 export default function SettingsPage() {
   return (
     <RequirePermission resource="company_settings" action="view">
       <PageContainer>
-        <PageHeader title="Settings" description="Configure company information and business documents." />
+        <PageHeader howItWorks={HOW_IT_WORKS.settings} title="Settings" description="Configure company information and business documents." />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Link

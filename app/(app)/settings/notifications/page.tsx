@@ -8,6 +8,7 @@
  */
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { usePushNotifications } from "@/lib/hooks/usePushNotifications";
 import { BellRing } from "lucide-react";
 
@@ -16,7 +17,7 @@ export default function NotificationSettingsPage() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.notifications}
         title="Notifications"
         description="Get a push notification on this device the moment a customer signs an estimate."
       />

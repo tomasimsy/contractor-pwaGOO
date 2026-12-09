@@ -15,6 +15,7 @@ import Link from "next/link";
 import { Building2, FolderLock, Mail, Upload } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { usePermission } from "@/lib/hooks/usePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -206,7 +207,7 @@ function CompanySettingsContent() {
   if (loading || !form) {
     return (
       <PageContainer>
-        <PageHeader title="Company Settings" description="This information appears on every invoice, estimate, PDF, and customer-facing page." />
+        <PageHeader howItWorks={HOW_IT_WORKS.companySettings} title="Company Settings" description="This information appears on every invoice, estimate, PDF, and customer-facing page." />
         <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
       </PageContainer>
     );
@@ -214,7 +215,7 @@ function CompanySettingsContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.companySettings}
         title="Company Settings"
         description="This information appears on every invoice, estimate, PDF, and customer-facing page."
         actions={

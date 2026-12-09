@@ -33,6 +33,8 @@ import type {
 import type { PayeeBalance } from "@/lib/services/types";
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) =>
   n.toLocaleString("en-US", {
@@ -376,6 +378,7 @@ function ExpenseV2Content() {
         </div>
 
         <div className="flex items-center gap-2 ml-auto">
+          <HowItWorks guide={HOW_IT_WORKS.expenses} variant="link" className="mr-1" />
           <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 border border-amber-200/50">
             <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
               <HandCoins className="size-3.5" />

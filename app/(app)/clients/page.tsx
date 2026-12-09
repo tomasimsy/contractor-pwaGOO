@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Users, Plus, Pencil, Search, Trash2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListPager, usePageSize, useDebouncedValue } from "@/components/ui/ListPager";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -90,7 +91,7 @@ function ClientsContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.clients}
         title="Clients"
         description="Every project needs a client to attach to."
         actions={

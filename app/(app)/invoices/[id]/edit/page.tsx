@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { InvoiceBuilder } from "@/components/invoices/InvoiceBuilder";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -26,7 +27,7 @@ export default function EditInvoicePage() {
   return (
     <RequirePermission resource="invoice" action="update">
       <PageContainer>
-        <PageHeader title="Edit Invoice" />
+        <PageHeader howItWorks={HOW_IT_WORKS.invoices} title="Edit Invoice" />
         {loading ? (
           <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
         ) : !invoice ? (

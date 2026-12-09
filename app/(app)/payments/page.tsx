@@ -24,6 +24,8 @@ import { formatPaymentMethod, PAYMENT_METHODS } from "@/components/payments/paym
 import type { CustomerPayment } from "@/lib/services/paymentService";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { Client } from "@/lib/services/clientService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const shortDate = (iso: string) =>
@@ -152,13 +154,16 @@ function PaymentsListContent() {
   return (
     <PageContainer className="sm:px-0 sm:py-0 lg:px-0">
       <div className="flex flex-col gap-4">
-        <div>
+        <div className="flex items-start justify-between gap-3">
+          <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Payments received</h1>
           <p className="text-[12px] text-muted-foreground">
             Money in from customers, across every invoice. Money out is in{" "}
             <Link href="/payroll" className="text-primary hover:underline">Payroll</Link> and{" "}
             <Link href="/bills" className="text-primary hover:underline">Vendor bills</Link>.
           </p>
+          </div>
+          <HowItWorks guide={HOW_IT_WORKS.payments} variant="link" />
         </div>
 
         <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-4">

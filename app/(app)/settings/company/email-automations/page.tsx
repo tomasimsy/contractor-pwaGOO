@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -54,7 +55,7 @@ function EmailAutomationsContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.emailAutomations}
         title="Email Automations"
         description="Automatically send customer emails based on estimates, invoices, payments, and completed jobs."
       />

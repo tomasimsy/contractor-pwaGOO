@@ -24,6 +24,8 @@ import type { AgentAssignment } from "@/lib/services/agentCommissionService";
 import { calculateChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { EXPENSE_TYPE_LABEL, type Expense } from "@/lib/services";
 import type { AuditLogEntry, ProjectStatus, EstimateStatus, ChangeOrderStatus, ProjectFinancials } from "@/lib/services";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 type Tone = "neutral" | "success" | "warning" | "danger";
 const TONE_TEXT: Record<Tone, string> = {
@@ -341,6 +343,7 @@ function ProjectDetailContent() {
               </div>
             </div>
             <div className="relative flex items-center gap-1.5">
+              <HowItWorks guide={HOW_IT_WORKS.projectDetail} variant="link" className="mr-2" />
               <Link href={`/projects/${project.id}/edit`} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium text-foreground hover:bg-muted">
                 Edit
               </Link>

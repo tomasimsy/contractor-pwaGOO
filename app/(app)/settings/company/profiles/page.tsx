@@ -18,6 +18,7 @@ import Link from "next/link";
 import { ArrowLeft, Building2, Pencil, Plus, Trash2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { RequirePermission } from "@/components/layout/RequirePermission";
@@ -181,7 +182,7 @@ function BusinessProfilesContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.businessProfiles}
         title="Business Profiles"
         description="Alternate customer-facing brands (name, logo, contact info) this company can present as on an estimate or invoice. The legal company and its financials never change — only what the customer sees."
         actions={

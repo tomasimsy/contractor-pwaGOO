@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Pencil, Trash2, Check, X, GitPullRequest, History, FileText } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { RequirePermission } from "@/components/layout/RequirePermission";
@@ -144,7 +145,7 @@ function ChangeOrderDetailContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.changeOrders}
         title={changeOrder.changeOrderNumber}
         description={changeOrder.title}
         actions={

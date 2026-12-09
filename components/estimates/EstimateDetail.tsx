@@ -73,6 +73,8 @@ import { ROOFING_LINE_ITEMS_ENABLED } from "@/lib/featureFlags";
 import type { EstimateAreaLineItem } from "@/lib/services/estimateAreaLineItemService";
 import type { AuditLogEntry, EstimateStatus, ChangeOrderStatus, EstimateFinancials } from "@/lib/services";
 import type { ScopeLine } from "@/lib/services/estimateService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -821,6 +823,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <span className="hidden sm:inline">Delete</span>
           </button>
         </div>
+      </div>
+
+      <div className="-mt-1 mb-3 flex justify-end sm:-mt-2">
+        <HowItWorks guide={HOW_IT_WORKS.estimateDetail} variant="link" />
       </div>
 
       {error && <div className="mb-4 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
