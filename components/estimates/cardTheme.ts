@@ -38,9 +38,9 @@ export const TAG_PILL =
 /* Small buttons. The shape has no display class, so a caller can add
  * `hidden sm:inline-flex` without two display utilities fighting. */
 const SM_BTN =
-  "h-8 shrink-0 items-center justify-center gap-1 rounded-md border px-3 text-xs font-semibold transition-[transform,box-shadow,background-color] enabled:active:translate-y-[2px] enabled:active:shadow-none disabled:cursor-not-allowed disabled:opacity-45";
-export const SM_PRIMARY = "border-[#105a3a] bg-[#17794f] text-white shadow-[0_2px_0_#105a3a] enabled:hover:bg-[#105a3a]";
-export const SM_NEUTRAL = "border-[#c5e3d3] bg-white font-medium text-[#0f1f18] shadow-[0_2px_0_#c5e3d3] hover:bg-[#e3f2ea]";
+  "h-7 shrink-0 items-center justify-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition-[transform,background-color] enabled:active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-45";
+export const SM_PRIMARY = "border-[#105a3a] bg-[#17794f] text-white enabled:hover:bg-[#105a3a]";
+export const SM_NEUTRAL = "border-[#c5e3d3] bg-white font-medium text-[#0f1f18] hover:bg-[#e3f2ea]";
 export const SM_BTN_BASE = SM_BTN;
 
 /** Primary action with a bottom lip and a press shift. */
