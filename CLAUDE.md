@@ -1,3 +1,5 @@
+No human reads this file. It is the map, the reuse index, and the scars. Scars, not scores.
+
 @AGENTS.md
 
 # Owner's standing rules (read first)
