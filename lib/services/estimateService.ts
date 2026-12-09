@@ -13,7 +13,7 @@
  * during the service-layer completion pass — see that file's header
  * for why. This service now owns only the proposal document itself.
  */
-import type { UUID, AuditedEntity, EstimateStatus, ProjectStatus, ValidationResult, QueryScope } from "./types";
+import type { UUID, AuditedEntity, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "./types";
 import type { EstimateTermsTemplateKey } from "../estimateTerms";
 
 export type EstimateLineItemUnit = "EA" | "SF" | "SQFT" | "SQ" | "LF" | "FT" | "HR" | "DAY" | "LS";
@@ -78,6 +78,14 @@ export interface EstimateSummaryPage {
   /** Rows matching the filters, across all pages. */
   total: number;
 }
+
+/** Statuses an estimate may be closed out from: anything not yet turned
+ * into an invoice. */
+export const CLOSABLE_ESTIMATE_STATUSES: readonly EstimateStatus[] = ["draft", "sent", "viewed", "approved", "rejected"];
+
+/** The groups the Estimates list can show. See listPage's doc comment. */
+export type EstimateListLifecycle =
+  | "active" | "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "closed_out" | "all";
 
 export interface Estimate extends AuditedEntity {
   projectId: UUID;
@@ -149,6 +157,11 @@ export interface Estimate extends AuditedEntity {
    * company's own default identity, exactly today's behavior; not a
    * "needs backfilling" state. */
   profileId: UUID | null;
+  /** Set once the estimate is closed out (hidden from the working
+   * lists, never deleted). Optional so older fixtures need no change;
+   * absent and null both mean open. */
+  closedOutAt?: string | null;
+  closedOutReason?: CloseOutReason | null;
 }
 
 /**
@@ -323,6 +336,16 @@ export interface EstimateService {
    * deleted_at/deleted_by/delete_reason, nothing else. */
   restore(estimateId: UUID): Promise<void>;
 
+  /** Hides the estimate from the working lists (sets closed_out_at).
+   * Not a delete and not a status change: the estimate keeps its status
+   * and its history. Refused for an estimate already turned into an
+   * invoice (that one leaves Active on its own). No-op when already
+   * closed out. */
+  closeOut(estimateId: UUID, reason: CloseOutReason): Promise<Estimate>;
+
+  /** Clears closed_out_at/closed_out_reason. No-op when open. */
+  reopen(estimateId: UUID): Promise<Estimate>;
+
   /**
    * Server-side-filtered/sorted/paginated read for the Estimates list
    * page — the ONLY estimate read in this codebase that pushes status
@@ -347,16 +370,21 @@ export interface EstimateService {
    *               estimate can (and should) still say "converted_to_
    *               invoice" forever. See ProjectService.changeStatus.
    *   archived  — project.status === "archived"
+   *   active    — draft + sent + signed together: everything still
+   *               being worked (the page's default view)
+   *   closed_out — closed_out_at is set (any status, any project)
    *   all       — no status filter at all
    *
-   * draft/sent/signed/invoiced additionally EXCLUDE estimates whose
+   * draft/sent/signed/invoiced/active additionally EXCLUDE estimates whose
    * project has already reached completed/archived, so a finished job
    * moves out of the active tabs the moment it's marked complete,
    * without needing a second "is this active" flag anywhere.
+   *
+   * Every lifecycle except closed_out leaves closed-out estimates out.
    */
   listPage(params: {
     companyId: UUID;
-    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+    lifecycle: EstimateListLifecycle;
     estimateType?: "all" | "standard" | "roofing";
     /** Matched against estimate_number/title only — the columns that
      * live on `estimates` itself. Client/project name search would

@@ -26,6 +26,7 @@ export type AutomationKey =
   | "estimate_followup_1"
   | "estimate_followup_2"
   | "estimate_followup_3"
+  | "estimate_closeout_notice"
   | "invoice_due_reminder"
   | "invoice_overdue_reminder"
   | "job_completion_thankyou"
@@ -34,6 +35,10 @@ export type AutomationKey =
   | "warranty_checkin";
 
 export type DelayUnit = "hours" | "days";
+
+/** Days between the close-out notice and the estimate being closed out
+ * as "no response". */
+export const CLOSE_OUT_GRACE_DAYS = 7;
 
 /** The fields a stored `email_automations` row (or the effective,
  * merged-with-defaults view of one) carries. */
@@ -110,6 +115,16 @@ export const AUTOMATION_META: AutomationMeta[] = [
     description: "Final reminder for an estimate that's still unaccepted.",
     entityTable: "estimates",
     defaultDelay: { value: 14, unit: "days" },
+    defaultEnabled: true,
+    supportsCondition: false,
+    delayDirection: "after",
+  },
+  {
+    key: "estimate_closeout_notice",
+    label: "Estimate Close-Out Notice",
+    description: `Last-chance email for an estimate nobody has answered. If there's still no reply ${CLOSE_OUT_GRACE_DAYS} days later, the estimate is closed out (hidden, never deleted).`,
+    entityTable: "estimates",
+    defaultDelay: { value: 30, unit: "days" },
     defaultEnabled: true,
     supportsCondition: false,
     delayDirection: "after",
@@ -233,7 +248,7 @@ async function projectStillCompleted(services: ServerAppServices, projectId: str
   return project?.status === "completed";
 }
 
-async function findSentEstimates(supabase: SupabaseClient, companyId: string): Promise<AutomationCandidate[]> {
+export async function findSentEstimates(supabase: SupabaseClient, companyId: string): Promise<AutomationCandidate[]> {
   const { data, error } = await supabase
     .from("audit_logs")
     .select("entity_id, occurred_at")
@@ -254,7 +269,8 @@ async function findSentEstimates(supabase: SupabaseClient, companyId: string): P
 async function estimateStillPending(services: ServerAppServices, estimateId: string): Promise<boolean> {
   const estimate = await services.estimateService.getById(estimateId);
   if (!estimate) return false;
-  return (estimate.status === "sent" || estimate.status === "viewed") && !estimate.signature;
+  // A closed-out estimate gets no more follow-ups.
+  return (estimate.status === "sent" || estimate.status === "viewed") && !estimate.signature && !estimate.closedOutAt;
 }
 
 async function findOutstandingInvoices(supabase: SupabaseClient, services: ServerAppServices, companyId: string): Promise<AutomationCandidate[]> {
@@ -335,6 +351,14 @@ export const AUTOMATION_RUNTIME: Record<AutomationKey, AutomationRuntime> = {
     renderDefault: (companyName) => ({
       subject: "Final follow-up on your estimate",
       body: `This is our last check-in on the estimate from ${companyName}. If your plans have changed, no worries — just let us know if you'd like us to keep it open.`,
+    }),
+  },
+  estimate_closeout_notice: {
+    findCandidates: (supabase, _services, companyId) => findSentEstimates(supabase, companyId),
+    stillEligible: (services, entityId) => estimateStillPending(services, entityId),
+    renderDefault: (companyName) => ({
+      subject: "Before we close out your estimate",
+      body: `Hi {clientName}, it shows here we still have your estimate from ${companyName} open. Have you made a decision? If we don't hear back within a week, we'll close it out — you can always reach out later and we'll pick it right back up.`,
     }),
   },
   invoice_due_reminder: {

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Estimates list — organized by LIFECYCLE (Drafts/Sent/Signed/Invoiced/
- * Completed/Archived/All), each tab its own server-side query via
+ * Estimates list — organized by LIFECYCLE (Active/Invoiced/Completed/
+ * Archived/Closed out/All), each tab its own server-side query via
  * EstimateService.listPage. Nothing here fetches a company's full
  * estimate set and filters/paginates in React: status filtering, type
  * filtering, search, sorting and pagination are all pushed to
@@ -31,19 +31,29 @@ import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/em
 import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 
 type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
-type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+type Tab = "active" | "invoiced" | "completed" | "archived" | "closed_out" | "all";
+/** Narrows the Active tab to one stage. */
+type Stage = "all" | "draft" | "sent" | "signed";
 
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
-const LIFECYCLE_TABS: { key: Lifecycle; label: string }[] = [
-  { key: "draft", label: "Drafts" },
-  // { key: "sent", label: "Sent" },
-  // { key: "signed", label: "Signed" },
+/** Active (the default) is every estimate still being worked: drafts, sent
+ * and signed-but-not-invoiced. Closed out holds the ones nobody answered,
+ * or that staff closed by hand; every other tab leaves them out. */
+const LIFECYCLE_TABS: { key: Tab; label: string; short?: string }[] = [
+  { key: "active", label: "Active" },
   { key: "invoiced", label: "Invoiced" },
   { key: "completed", label: "Completed" },
   { key: "archived", label: "Archived" },
+  { key: "closed_out", label: "Closed out", short: "Closed" },
   { key: "all", label: "All" },
 ];
+
+const CLOSE_OUT_REASON_LABEL: Record<string, string> = {
+  no_response: "no reply",
+  manual: "closed by hand",
+  paid: "paid",
+};
 
 const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -84,7 +94,8 @@ function EstimatesListContent() {
   const { estimateService } = useServices();
   const { profile } = useAuth();
 
-  const [lifecycle, setLifecycle] = useState<Lifecycle>("all");
+  const [lifecycle, setLifecycle] = useState<Tab>("active");
+  const [stage, setStage] = useState<Stage>("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "standard" | "roofing">("all");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [searchInput, setSearchInput] = useState("");
@@ -109,7 +120,7 @@ function EstimatesListContent() {
   // Any filter/sort/search/page-size change invalidates the current
   // page number — jumping back to 1 avoids landing on a now-nonexistent
   // page (e.g. "page 4" after switching to a tab with only 1 page).
-  const filtersKey = `${lifecycle}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
+  const filtersKey = `${lifecycle}|${stage}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
   // State, not a ref, so the comparison can run during render (React
   // Compiler forbids reading refs during render). Setting state while
   // rendering is React's supported pattern for resetting derived state.
@@ -126,7 +137,7 @@ function EstimatesListContent() {
     try {
       const result = await estimateService.listPage({
         companyId: profile.companyId,
-        lifecycle,
+        lifecycle: lifecycle === "active" && stage !== "all" ? stage : lifecycle,
         estimateType: typeFilter,
         search: search || undefined,
         sortKey,
@@ -145,7 +156,7 @@ function EstimatesListContent() {
     } finally {
       setLoading(false);
     }
-  }, [estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
+  }, [estimateService, profile, lifecycle, stage, typeFilter, sortKey, search, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -188,19 +199,26 @@ function EstimatesListContent() {
   {/* Lifecycle tabs — each one is its own server-side query (see
       listPage's `lifecycle` param), not a client-side re-filter of
       one big fetched set. */}
-  <div className="mb-3 flex gap-1 overflow-x-auto rounded-lg border border-emerald-200/60 bg-white p-1">
+  <div className="mb-3 flex gap-0.5 overflow-x-auto rounded-lg border border-emerald-200/60 bg-white p-1 sm:gap-1">
     {LIFECYCLE_TABS.map((tab) => (
       <button
         key={tab.key}
         type="button"
         onClick={() => setLifecycle(tab.key)}
-        className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
+        className={`shrink-0 rounded-md px-1.5 py-1.5 text-[11px] sm:px-2.5 sm:text-xs font-semibold transition-colors ${
           lifecycle === tab.key
             ? "bg-emerald-600 text-white shadow-sm"
             : "text-emerald-700 hover:bg-emerald-50"
         }`}
       >
-        {tab.label}
+        {tab.short ? (
+          <>
+            <span className="sm:hidden">{tab.short}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
+          </>
+        ) : (
+          tab.label
+        )}
       </button>
     ))}
   </div>
@@ -217,6 +235,21 @@ function EstimatesListContent() {
         className="h-7 w-full rounded-lg border border-emerald-200 bg-white pl-6 pr-1.5 text-[10px] sm:text-xs outline-none focus-visible:border-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-200/50 transition-all"
       />
     </div>
+
+    {/* Stage filter – only on Active, where drafts, sent and signed share one tab */}
+    {lifecycle === "active" && (
+      <select
+        value={stage}
+        onChange={(e) => setStage(e.target.value as Stage)}
+        aria-label="Stage"
+        className="h-7 flex-1 min-w-0 rounded-lg border border-emerald-200 bg-white px-1 text-[10px] sm:text-xs outline-none focus-visible:border-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-200/50 transition-all text-emerald-900"
+      >
+        <option value="all">All stages</option>
+        <option value="draft">Drafts</option>
+        <option value="sent">Sent</option>
+        <option value="signed">Signed</option>
+      </select>
+    )}
 
     {/* Type filter – flex-1 to share space */}
     <select
@@ -247,8 +280,14 @@ function EstimatesListContent() {
   ) : rows.length === 0 ? (
     <EmptyState
       icon={FileText}
-      title={total === 0 && !search && lifecycle === "all" ? "No estimates yet" : "No estimates match this view"}
-      description={total === 0 && !search && lifecycle === "all" ? "Create your first estimate from a project." : "Try a different tab, search, or type filter."}
+      title={total === 0 && !search && lifecycle === "all" ? "No estimates yet" : lifecycle === "active" && stage === "all" && !search ? "Nothing active right now" : "No estimates match this view"}
+      description={
+        total === 0 && !search && lifecycle === "all"
+          ? "Create your first estimate from a project."
+          : lifecycle === "active" && stage === "all" && !search
+            ? "Every estimate is invoiced, finished or closed out. Check the other tabs."
+            : "Try a different tab, search, or type filter."
+      }
     />
   ) : (
     <>
@@ -309,12 +348,18 @@ function EstimatesListContent() {
                 <td className="px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge tone={STATUS_TONE[estimate.status]}>{estimate.status.replace(/_/g, " ")}</Badge>
-                    {isStaleDraft(estimate.status, estimate.createdAt) && (
+                    {isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt && (
                       <span className="inline-flex items-center rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white normal-case">
                         Stale
                       </span>
                     )}
                   </div>
+                  {estimate.closedOutAt && (
+                    <div className="mt-0.5 text-[11px] text-emerald-600/60 normal-case">
+                      Closed {new Date(estimate.closedOutAt).toLocaleDateString()}
+                      {estimate.closedOutReason ? ` · ${CLOSE_OUT_REASON_LABEL[estimate.closedOutReason] ?? ""}` : ""}
+                    </div>
+                  )}
                 </td>
                 <td className="px-3 py-2.5 text-right font-bold text-emerald-700">
                   {formatMoney(estimate.total)}
@@ -427,7 +472,9 @@ function EstimatesListContent() {
 
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] text-white/50">
-                    {new Date(estimate.updatedAt).toLocaleDateString()}
+                    {estimate.closedOutAt
+                      ? `Closed ${new Date(estimate.closedOutAt).toLocaleDateString()}`
+                      : new Date(estimate.updatedAt).toLocaleDateString()}
                   </span>
                   <span
                     className={`
@@ -442,7 +489,7 @@ function EstimatesListContent() {
                   >
                     {status.label}
                   </span>
-                  {isStaleDraft(estimate.status, estimate.createdAt) && (
+                  {isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt && (
                     <span className="rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                       Stale
                     </span>

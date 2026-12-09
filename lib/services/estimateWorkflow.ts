@@ -156,6 +156,17 @@ export async function signEstimate(
   // signature failed when it was saved.
   let estimate = await estimateService.recordSignature(estimateId, signature);
 
+  // A signature on a closed-out estimate means the customer came back:
+  // put it back in the Active list. Best-effort, like every step after
+  // the signature itself.
+  if (estimate.closedOutAt) {
+    try {
+      estimate = await estimateService.reopen(estimateId);
+    } catch (err) {
+      console.error(`Signed estimate ${estimateId} could not be reopened from close-out:`, err);
+    }
+  }
+
   if (estimate.status === "draft" || estimate.status === "sent" || estimate.status === "viewed") {
     try {
       const result = await estimateService.changeStatus(estimateId, "approved");

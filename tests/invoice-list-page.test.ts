@@ -136,7 +136,7 @@ describe("invoiceService.listSummary", () => {
 
     const summary = await services.invoiceService.listSummary(COMPANY, TODAY);
 
-    expect(summary.counts).toEqual({ all: 4, open: 1, draft: 1, paid: 1, cancelled: 1, void: 0 });
+    expect(summary.counts).toEqual({ all: 4, open: 1, draft: 1, paid: 1, cancelled: 1, void: 0, closed_out: 0 });
     expect(summary.overdue).toEqual({ amount: 150, count: 1 });
     expect(summary.outstanding).toEqual({ amount: 150, count: 1 });
     expect(summary.drafts).toEqual({ amount: 100, count: 1 });

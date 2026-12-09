@@ -7,7 +7,7 @@
  * PaymentService, not here — this service only owns what's BILLED,
  * not what's been RECEIVED.
  */
-import type { UUID, AuditedEntity, QueryScope, ValidationResult } from "./types";
+import type { UUID, AuditedEntity, QueryScope, ValidationResult, CloseOutReason } from "./types";
 
 /**
  * The full invoice lifecycle. Split deliberately into two kinds of
@@ -102,10 +102,16 @@ export interface Invoice extends AuditedEntity {
    * already is. Null = the company's own default identity, exactly
    * today's behavior. */
   profileId: UUID | null;
+  /** Set once the invoice is closed out (hidden from the working lists).
+   * Never a delete or a void: it still counts in every report. Optional
+   * so older fixtures need no change; absent and null both mean open. */
+  closedOutAt?: string | null;
+  closedOutReason?: CloseOutReason | null;
 }
 
-/** The tabs of the invoices list. `open` is every status still owed money. */
-export type InvoiceListTab = "open" | "draft" | "paid" | "all" | "cancelled" | "void";
+/** The tabs of the invoices list. `open` is every status still owed money.
+ * `closed_out` lists closed-out invoices; every other tab leaves them out. */
+export type InvoiceListTab = "open" | "draft" | "paid" | "all" | "cancelled" | "void" | "closed_out";
 export type InvoiceListSort = "createdAt" | "dueDate" | "total";
 
 export interface InvoiceListQuery {
@@ -143,6 +149,7 @@ export interface InvoiceListRow {
   projectName: string | null;
   clientName: string | null;
   estimateTitle: string | null;
+  closedOutAt: string | null;
 }
 
 export interface InvoiceListPage {
@@ -264,4 +271,16 @@ export interface InvoiceService {
    * ProjectService.restore: clears deleted_at/deleted_by/delete_reason,
    * nothing else. */
   restore(invoiceId: UUID): Promise<void>;
+
+  /** Hides the invoice from the working lists (sets closed_out_at). Only
+   * for an invoice that needs nothing more: paid in full, cancelled or
+   * void. An invoice still owed money, or a draft, is refused. Never
+   * touches totals, payments or the ledger. No-op when already closed. */
+  closeOut(invoiceId: UUID, reason: CloseOutReason): Promise<Invoice>;
+
+  /** Clears closed_out_at/closed_out_reason. No-op when open. */
+  reopen(invoiceId: UUID): Promise<Invoice>;
 }
+
+/** Statuses an invoice may be closed out from. */
+export const CLOSABLE_INVOICE_STATUSES: readonly InvoiceStatus[] = ["paid", "cancelled", "void"];

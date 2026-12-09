@@ -90,6 +90,7 @@ describe("invoice list RPC mapping", () => {
       projectName: "Kitchen remodel",
       clientName: "Smith Roofing",
       estimateTitle: null,
+      closedOutAt: null,
     });
     expect(page.rows[1].invoiceNumber).toBe("");
   });
@@ -129,7 +130,7 @@ describe("invoice list RPC mapping", () => {
       expect(name).toBe("invoice_list_summary");
       return {
         data: [{
-          all_count: 132, open_count: 59, draft_count: 7, paid_count: 26, cancelled_count: 24, void_count: 16,
+          all_count: 132, open_count: 59, draft_count: 7, paid_count: 26, cancelled_count: 24, void_count: 16, closed_out_count: 41,
           outstanding_amount: "114770.30", outstanding_count: 52,
           overdue_amount: 73015.55, overdue_count: 30,
           drafts_amount: 38100, drafts_count: 7,
@@ -141,7 +142,7 @@ describe("invoice list RPC mapping", () => {
 
     const summary = await service(client).listSummary(COMPANY, "2027-03-10");
 
-    expect(summary.counts).toEqual({ all: 132, open: 59, draft: 7, paid: 26, cancelled: 24, void: 16 });
+    expect(summary.counts).toEqual({ all: 132, open: 59, draft: 7, paid: 26, cancelled: 24, void: 16, closed_out: 41 });
     expect(summary.outstanding).toEqual({ amount: 114770.3, count: 52 });
     expect(summary.overdue).toEqual({ amount: 73015.55, count: 30 });
     expect(summary.drafts).toEqual({ amount: 38100, count: 7 });

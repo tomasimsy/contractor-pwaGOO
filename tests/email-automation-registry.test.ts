@@ -2,9 +2,10 @@ import { describe, test, expect } from "vitest";
 import { AUTOMATION_META, computeDueDate, isDue } from "../lib/services/emailAutomationRegistry";
 
 describe("AUTOMATION_META", () => {
-  test("has exactly the 11 automations from the design spec, each with sane defaults", () => {
+  test("has exactly the 12 automations (the 11 from the design spec plus the close-out notice), each with sane defaults", () => {
     const keys = AUTOMATION_META.map((a) => a.key).sort();
     expect(keys).toEqual([
+      "estimate_closeout_notice",
       "estimate_followup_1", "estimate_followup_2", "estimate_followup_3",
       "future_project_checkin", "google_review",
       "invoice_due_reminder", "invoice_overdue_reminder",

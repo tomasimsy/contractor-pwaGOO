@@ -20,7 +20,9 @@ import { useRouter } from "next/navigation";
 import { ChevronDown,
   Pencil, Trash2, GitPullRequest, Receipt, Wallet,
   FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw, Copy, Check, ExternalLink,
+  Archive, ArchiveRestore,
 } from "lucide-react";
+import { CLOSABLE_ESTIMATE_STATUSES } from "@/lib/services/estimateService";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
@@ -417,6 +419,22 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       setNotice(`Invoice ${inv.invoiceNumber} sent and locked.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The invoice could not be sent.");
+    }
+  }
+
+  /** Close out hides an estimate nobody is working any more from the
+   * Active list; Reopen brings it back. Status and history are untouched. */
+  async function handleCloseOut() {
+    if (!estimate) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = estimate.closedOutAt
+        ? await estimateService.reopen(estimate.id)
+        : await estimateService.closeOut(estimate.id, "manual");
+      setEstimate((prev) => (prev ? { ...prev, closedOutAt: updated.closedOutAt, closedOutReason: updated.closedOutReason } : prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update the estimate.");
     }
   }
 
@@ -817,6 +835,22 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </button>
           )}
 
+          {(estimate.closedOutAt || CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)) && (
+            <button
+              type="button"
+              onClick={handleCloseOut}
+              className={DOC_BUTTON}
+              title={
+                estimate.closedOutAt
+                  ? "Reopen — put this estimate back in the Active list"
+                  : "Close out — hide this estimate from the Active list. Nothing is deleted."
+              }
+            >
+              {estimate.closedOutAt ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+              <span className="hidden sm:inline">{estimate.closedOutAt ? "Reopen" : "Close out"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={openDeleteConfirm}
@@ -834,6 +868,13 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
       {error && <div className="mb-4 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
       {notice && <div className="mb-4 rounded-xl bg-warning/15 px-4 py-3 text-sm font-medium text-warning-foreground">{notice}</div>}
+      {estimate.closedOutAt && (
+        <div className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+          Closed out {new Date(estimate.closedOutAt).toLocaleDateString()}
+          {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. Hidden from Active
+          (see Estimates › Closed out). Reopens on its own if the customer signs.
+        </div>
+      )}
 
       {/* Main Grid Content — flattened (no left/right wrapper divs) so
           every top-level section can carry its own `order` + explicit
