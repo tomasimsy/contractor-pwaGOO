@@ -33,6 +33,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import type { DraftAreaLineItem } from "./RoofingAreaLineItemEditor";
 import { RoofingAreaLineItemEditor, type RoofingAreaLineItemEditorHandle } from "./RoofingAreaLineItemEditor";
 import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
+import { PhotoUploadError, uploadEstimatePhoto } from "@/lib/uploads/photoUpload";
 import { ROOFING_AREA_QUANTITY_UNITS, type RoofingAreaQuantityUnit } from "@/lib/services/roofingAreaService";
 import type { RoofingArea, RoofingPhoto } from "@/lib/services";
 import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
@@ -320,23 +321,18 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       const uploadKey = `${areaId}-${photoType}`;
       setUploading((prev) => ({ ...prev, [uploadKey]: true }));
       try {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("estimateId", estimateId);
-        formData.append("areaId", areaId);
-        formData.append("photoType", photoType);
-
-        const res = await fetch("/api/estimate-photos/upload", { method: "POST", body: formData });
-        if (!res.ok) {
-          const error = await res.json();
-          throw new Error(error.error || "Failed to upload photo");
-        }
+        await uploadEstimatePhoto({ estimateId, areaId, photoType, file });
 
         const updatedPhotos = await roofingAreaService.getPhotosForArea(areaId);
         setAreaPhotos((prev) => ({ ...prev, [areaId]: updatedPhotos }));
       } catch (error) {
         console.error("Photo upload error:", error);
-        notify(`Failed to upload photo: ${error instanceof Error ? error.message : "Unknown error"}`);
+        // Every failure is shown: the readable reason from the upload helper, or the raw message.
+        notify(
+          error instanceof PhotoUploadError
+            ? error.message
+            : `Failed to upload photo: ${error instanceof Error ? error.message : "Unknown error"}`
+        );
       } finally {
         setUploading((prev) => ({ ...prev, [uploadKey]: false }));
       }

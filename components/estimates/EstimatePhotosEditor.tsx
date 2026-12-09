@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/useToast";
 import { Plus, Trash2, Upload } from "lucide-react";
 import type { EstimatePhoto } from "@/lib/services/estimatePhotoService";
 import type { UUID } from "@/lib/services/types";
+import { PhotoUploadError, uploadEstimatePhoto } from "@/lib/uploads/photoUpload";
 
 export interface EstimatePhotosEditorProps {
   estimateId: UUID;
@@ -57,29 +58,14 @@ export function EstimatePhotosEditor({ estimateId, photos, onChange, onDelete, o
       const uploadKey = `${photoType}`;
       setUploading((prev) => ({ ...prev, [uploadKey]: true }));
       try {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("estimateId", estimateId);
-        formData.append("photoType", photoType);
-
-        const res = await fetch("/api/estimate-photos/upload", {
-          method: "POST",
-          body: formData,
-        });
-
-        if (!res.ok) {
-          throw new Error("Failed to upload photo");
-        }
-
-        const data = await res.json();
+        const data = await uploadEstimatePhoto({ estimateId, photoType, file });
         if (data.photo && onPhotoUpload) {
-          onPhotoUpload(data.photo);
+          onPhotoUpload(data.photo as EstimatePhoto);
         }
-        // Optionally show success message
-        // notify(`${photoType.charAt(0).toUpperCase() + photoType.slice(1)} photo uploaded successfully!`);
       } catch (error) {
         console.error("Photo upload error:", error);
-        notify("Failed to upload photo. Please try again.");
+        // Every failure is shown: a readable reason when we have one, a generic one otherwise.
+        notify(error instanceof PhotoUploadError ? error.message : "Failed to upload photo. Please try again.");
       } finally {
         setUploading((prev) => ({ ...prev, [uploadKey]: false }));
       }
@@ -115,7 +101,7 @@ export function EstimatePhotosEditor({ estimateId, photos, onChange, onDelete, o
               className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
             >
               <Upload className="size-3.5" />
-              Add {type} Photo
+              {uploading[type] ? "Uploading…" : `Add ${type} Photo`}
             </button>
             <input
               ref={(el) => {
