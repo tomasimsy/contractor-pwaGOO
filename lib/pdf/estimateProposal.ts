@@ -601,7 +601,7 @@ export function renderEstimateProposalHtml(
         ${approvedChangeOrderTotal ? `<div class="summary-row muted"><span>Approved Change Orders</span><span>${formatCurrency(approvedChangeOrderTotal)}</span></div>` : ""}
         ${
           estimate.estimate_type === "roofing"
-            ? `<div class="summary-row muted"><span>Payment Terms</span><span>Due within 30 days</span></div>`
+            ? (options.editableCopy ? "" : `<div class="summary-row muted"><span>Payment Terms</span><span>Due within 30 days</span></div>`)
             : `<div class="summary-row"><span>Deposit due at signing (${escapeHtml(company.default_deposit_percentage)}%)</span><span>${formatCurrency(depositAmount)}</span></div>`
         }
         <div class="summary-row balance"><span>Total</span><span>${formatCurrency(contractTotal)}</span></div>
