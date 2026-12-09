@@ -422,7 +422,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
         ? `
           <div class="section" style="page-break-inside: avoid;">
             <div style="font-size: 14px; font-weight: 800; color: #111827; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; border-bottom: 2px solid #111827; padding-bottom: 6px;">
-              Detailed Areas &amp; Scope of Work
+              Deficiency
             </div>
             ${roofingAreas
               .map((area, idx) => {
@@ -435,7 +435,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                   <div style="background-color:${cardBg}; border:1px solid #e5e7eb; border-radius:8px; padding:20px; margin-bottom:28px; page-break-inside:avoid;">
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e5e7eb; padding-bottom:12px; margin-bottom:16px;">
                       <div style="font-size:13.5px; font-weight:800; color:#111827; letter-spacing:0.02em;">
-                        Area ${idx + 1} &mdash; ${escapeHtml(area.area_name || "Untitled Area")}
+                        ${idx + 1}
                       </div>
                     </div>
                     <div style="display:flex; gap:20px; align-items:flex-start; margin-bottom:16px;">
@@ -447,7 +447,6 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                         }
                       </div>
                       <div style="width:54%; flex-grow:1; font-size:11.5px; color:#374151; line-height:1.5;">
-                        ${labelValueBlock("Title / Area Name", `<span style="font-weight:600; color:#1f2937; font-size:12px;">${escapeHtml(area.area_name || "-")}</span>`)}
                         ${area.quantity ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Quantity:</strong> ${escapeHtml(area.quantity)}${area.quantity_unit ? ` ${escapeHtml(area.quantity_unit)}` : ""}</div>` : ""}
                         ${area.measurements ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Measurements:</strong> ${escapeHtml(area.measurements)}</div>` : ""}
                         ${area.location ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Location:</strong> ${escapeHtml(area.location)}</div>` : ""}
