@@ -344,22 +344,48 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
   const termsKey = (estimate.terms_template as EstimateTermsTemplateKey) ?? DEFAULT_ESTIMATE_TERMS_TEMPLATE;
   const termsTemplate = getEstimateTermsTemplate(termsKey, overrideForTemplateKey(company, termsKey));
 
-  const bodyHtml = `
+  const proposalNumber = escapeHtml(estimate.estimate_number || estimate.id.slice(0, 8));
+  const issuedDate = formatDate(estimate.created_at);
+
+  // Standard estimates: compact two-column header. Company and the proposal
+  // line on the left, one "Prepared For" block on the right. Roofing keeps
+  // the original header below.
+  const headerHtml = estimate.estimate_type === "roofing"
+    ? `
     <!-- Minimal Header -->
     <div class="header" style="border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 24px;">
       <div>${renderCompanyHeaderBlock(company, origin)}</div>
       <div style="text-align: right;">
         <div style="font-size: 15px; font-weight: 700; color: #111827; letter-spacing: 0.05em;">PROPOSAL</div>
         <div style="font-size: 12px; font-weight: 600; color: #4b5563; margin-top: 2px;">
-          #${escapeHtml(estimate.estimate_number || estimate.id.slice(0, 8))}
+          #${proposalNumber}
         </div>
         ${estimate.title ? `<div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${escapeHtml(estimate.title)}</div>` : ""}
-        <div style="font-size: 10px; color: #9ca3af; margin-top: 4px;">Issued ${formatDate(estimate.created_at)}</div>
+        <div style="font-size: 10px; color: #9ca3af; margin-top: 4px;">Issued ${issuedDate}</div>
       </div>
-    </div>
+    </div>`
+    : `
+    <!-- Compact Header (Standard) -->
+    <div class="header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 24px;">
+      <div style="min-width: 0;">
+        ${renderCompanyHeaderBlock(company, origin)}
+        <div style="margin-top: 8px; font-size: 11px; color: #4b5563;">
+          <span style="font-weight: 700; color: #111827;">PROPOSAL #${proposalNumber}</span>${estimate.title ? ` · ${escapeHtml(estimate.title)}` : ""} · Issued ${issuedDate}
+        </div>
+      </div>
+      <div style="max-width: 260px; text-align: right; font-size: 11.5px; color: #374151;">
+        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
+        <div style="font-weight: 700; color: #111827; font-size: 12.5px;">${escapeHtml(client?.name || "No client")}</div>
+        <div>${escapeHtml(client?.phone)}</div>
+        <div style="white-space: pre-line;">${escapeHtml(propertyAddress)}</div>
+      </div>
+    </div>`;
 
-    <!-- Client & Project Details -->
+  const bodyHtml = `${headerHtml}
+
+    <!-- Client & Project Details. Standard: the client block is in the header, so only Project Scope shows. -->
     <div style="display: flex; gap: 24px; margin-bottom: 24px; font-size: 11.5px; color: #374151;">
+      ${estimate.estimate_type === "roofing" ? `
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
         <div style="font-weight: 700; color: #111827; font-size: 12.5px; margin-bottom: 2px;">${escapeHtml(client?.name || "No client")}</div>
@@ -368,7 +394,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
         <div>${escapeHtml(client?.address)}</div>
         ${projectName ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Project:</span> ${escapeHtml(projectName)}</div>` : ""}
         ${propertyAddress ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Property:</span> ${escapeHtml(propertyAddress)}</div>` : ""}
-      </div>
+      </div>` : ""}
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Project Scope</div>
         <div style="line-height: 1.5; color: #4b5563; white-space: pre-wrap;">${escapeHtml(estimate.description || "No project overview provided.")}</div>

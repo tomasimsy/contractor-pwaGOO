@@ -34,6 +34,8 @@ type PortalPayload = {
   }[];
   client?: { name?: string; email?: string; phone?: string; address?: string } | null;
   company?: Record<string, string | null> | null;
+  /** Job site address (the estimate's property), null when none. */
+  property_address?: string | null;
 };
 
 type PortalPhoto = { id: string; photo_type: "before" | "after"; storage_path: string; display_order: number };
@@ -300,9 +302,35 @@ export default async function CustomerPortalPage({
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
         <div className="bg-white p-4 sm:border sm:border-[#e2e5e8] sm:p-8 sm:shadow-sm lg:p-12">
 
+          {/* Standard estimates (no roof areas): same compact header as the
+              PDF. Company and the proposal line on the left, one Prepared
+              For block on the right. */}
+          {!hasAreas && (
+            <div className="mb-4 flex flex-col gap-2 border-b-2 border-[#1f2429] pb-3 sm:mb-5 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:pb-4">
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold tracking-tight text-[#1f2429]">{company.company_name}</h1>
+                {company.dba && <p className="mt-0.5 text-[10.5px] text-gray-500">dba {company.dba}</p>}
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-gray-500">
+                  {[company.company_phone, company.company_email].filter(Boolean).join(" · ")}
+                </p>
+                <p className="mt-2 text-[11px] text-gray-500">
+                  <span className="font-bold uppercase tracking-wide text-[#1f2429]">Proposal #{estimate.estimate_number ?? estimate.id.slice(0, 8)}</span>
+                  {estimate.title ? ` · ${estimate.title}` : ""} · Issued {new Date(estimate.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+                </p>
+              </div>
+              <div className="max-w-[260px] shrink-0 text-left text-[11.5px] text-gray-700 sm:text-right">
+                <p className={sectionTitle}>Prepared For</p>
+                <p className="mb-0.5 text-[12.5px] font-bold text-[#1f2429]">{client?.name || "—"}</p>
+                {client?.phone && <p>{client.phone}</p>}
+                {payload?.property_address && <p className="whitespace-pre-line">{payload.property_address}</p>}
+              </div>
+            </div>
+          )}
+
           {/* HEADER — stacked on phones (company, then the Proposal
               block, left-aligned); side by side from sm up, same shape
-              as the PDF's .header. */}
+              as the PDF's .header. Roofing estimates (with areas) only. */}
+          {hasAreas && (
           <div className="flex flex-col gap-2 border-b-2 border-[#1f2429] pb-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:pb-4 sm:mb-5">
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight text-[#1f2429]">{company.company_name}</h1>
@@ -319,6 +347,7 @@ export default async function CustomerPortalPage({
               </p>
             </div>
           </div>
+          )}
 
           {/* STATUS — approval state and its trail. No big contract-total
               number up here: the total, deposit and payment terms each
@@ -358,6 +387,8 @@ export default async function CustomerPortalPage({
           {/* PREPARED FOR / PROJECT SCOPE — the PDF's own two-column
               info-grid: fixed-width label, value beside it. */}
           <div className="mb-4 flex flex-col gap-4 rounded-md bg-[#f7f8f9] p-3 text-[12px] text-gray-700 sm:mb-5 sm:flex-row sm:gap-6 sm:p-4">
+            {/* Standard estimates show Prepared For in the header above. */}
+            {hasAreas && (
             <div className="flex-1">
               <p className={sectionTitle}>Prepared For</p>
               <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5">{client?.name || "—"}</p>
@@ -365,6 +396,7 @@ export default async function CustomerPortalPage({
               {client?.email && <p>{client.email}</p>}
               {client?.address && <p>{client.address}</p>}
             </div>
+            )}
             <div className="flex-1">
               <p className={sectionTitle}>Project Scope</p>
               <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5 capitalize">{estimate.title || "Project Estimate"}</p>
