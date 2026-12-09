@@ -416,9 +416,9 @@ export default async function CustomerPortalPage({
               ever true for a roofing one. */}
           {hasAreas && (
             <div className="mb-6">
-              <p className={sectionTitle}>Detailed Areas &amp; Scope of Work</p>
+              <p className={sectionTitle}>Deficiency</p>
               <div className="space-y-2">
-                {portalAreas.map((area) => {
+                {portalAreas.map((area, idx) => {
                   const photos = areaPhotosById[area.id] ?? { before: [], after: [] };
                   // Quantity/Location/Measurements are short facts — one
                   // line each, not boxed grid cells. The narrative
@@ -444,7 +444,7 @@ export default async function CustomerPortalPage({
                     // glance; each can still be collapsed to a single row.
                     <details key={area.id} open className="group rounded-md bg-[#f7f8f9] px-3 py-2 open:pb-3">
                       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
-                        <span className="min-w-0 truncate font-bold text-[#1f2429]">{area.area_name || `Area ${area.sequence_number + 1}`}</span>
+                        <span className="min-w-0 truncate font-bold text-[#1f2429]">{idx + 1}</span>
                         <span aria-hidden className="shrink-0 text-gray-400 transition-transform group-open:rotate-180">▾</span>
                       </summary>
                       <div className="mt-2.5">
