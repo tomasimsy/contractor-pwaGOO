@@ -20,6 +20,7 @@ import type { Invoice } from "@/lib/services/invoiceService";
 import type { ProjectStatus } from "@/lib/services";
 import type { UUID } from "@/lib/services/types";
 import { isNeverInvoiced } from "@/components/projects/projectStatus";
+import { useLatestRequest } from "@/lib/hooks/useLatestRequest";
 
 const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -48,8 +49,11 @@ function ProjectsListContent() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   // Net profit for this page's projects. null = failed to load.
   const [profitByProject, setProfitByProject] = useState<Record<string, number | null>>({});
+  // True while the estimate, invoice and profit figures for this page load.
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const begin = useLatestRequest();
 
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim());
@@ -68,6 +72,7 @@ function ProjectsListContent() {
 
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
+    const isCurrent = begin();
     setLoading(true);
     setError(null);
     try {
@@ -83,6 +88,7 @@ function ProjectsListContent() {
         }),
         clientService.listNames(scope),
       ]);
+      if (!isCurrent()) return;
       // A page past the end (the list shrank under us) comes back empty:
       // show the first page rather than an empty table.
       if (result.rows.length === 0 && page > 1) {
@@ -100,24 +106,27 @@ function ProjectsListContent() {
         setProfitByProject({});
         return;
       }
+      setDetailsLoading(true);
       const [estimateRows, invoiceRows, financials] = await Promise.all([
         estimateService.listForProjects(ids),
         invoiceService.listForProjects(ids),
         // Best-effort: a failed profit lookup shows "—", it does not block the table.
         financialEngine.getFinancialsForProjects(ids).catch(() => null),
       ]);
+      if (!isCurrent()) return;
       setEstimates(estimateRows);
       setInvoices(invoiceRows);
       setProfitByProject(Object.fromEntries(ids.map((id) => [id, financials?.get(id)?.netProfit ?? null])));
+      setDetailsLoading(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load projects.");
+      if (isCurrent()) setError(err instanceof Error ? err.message : "Failed to load projects.");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
     // Depends on the whole `profile` object — the React Compiler infers
     // that as the dependency regardless of the narrower `profile?.companyId`
     // written here, so matching it keeps this memoized correctly.
-  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile, search, statusFilter, sortKey, clientIdFilter, page, pageSize]);
+  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile, search, statusFilter, sortKey, clientIdFilter, page, pageSize, begin]);
 
   const estimatesByProject = useMemo(() => {
     const map: Record<string, Estimate[]> = {};
@@ -223,6 +232,7 @@ function ProjectsListContent() {
                   const projectInvoices = invoicesByProject[project.id] ?? [];
                   const invoicedTotal = projectInvoices.filter(isRevenueInvoice).reduce((sum, i) => sum + i.total, 0);
                   const profit = profitByProject[project.id];
+                  const pending = detailsLoading ? "…" : null;
                   return (
                   <tr key={project.id} className="hover:bg-muted/40">
                     <td className="px-3 py-2.5">
@@ -235,7 +245,7 @@ function ProjectsListContent() {
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone={STATUS_TONE[project.status]}>{project.status.replace("_", " ")}</Badge>
-                        {isNeverInvoiced(project.status, projectInvoices.length) && (
+                        {!detailsLoading && isNeverInvoiced(project.status, projectInvoices.length) && (
                           <span className="inline-flex items-center rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                             Not Invoiced
                           </span>
@@ -249,20 +259,20 @@ function ProjectsListContent() {
                       {new Date(project.updatedAt).toLocaleDateString()}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">
-                      {projectEstimates.length === 0
+                      {pending ?? (projectEstimates.length === 0
                         ? "No estimates"
-                        : `${projectEstimates.length} estimate${projectEstimates.length === 1 ? "" : "s"}`}
+                        : `${projectEstimates.length} estimate${projectEstimates.length === 1 ? "" : "s"}`)}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">
-                      {projectInvoices.length === 0
+                      {pending ?? (projectInvoices.length === 0
                         ? "No invoices"
-                        : `${projectInvoices.length} invoice${projectInvoices.length === 1 ? "" : "s"}`}
+                        : `${projectInvoices.length} invoice${projectInvoices.length === 1 ? "" : "s"}`)}
                     </td>
                     <td className="hidden px-3 py-2.5 text-right text-xs text-muted-foreground lg:table-cell">
-                      {formatMoney(invoicedTotal)}
+                      {pending ?? formatMoney(invoicedTotal)}
                     </td>
                     <td className={`hidden px-3 py-2.5 text-right text-sm font-semibold tabular-nums lg:table-cell ${profit != null && profit < 0 ? "text-danger" : "text-foreground"}`}>
-                      {profit == null ? "—" : formatMoney(profit)}
+                      {detailsLoading ? "…" : profit == null ? "—" : formatMoney(profit)}
                     </td>
                   </tr>
                   );
@@ -279,7 +289,7 @@ function ProjectsListContent() {
                   <span className="font-medium text-foreground">{project.name}</span>
                   <div className="flex items-center gap-1.5">
                     <Badge tone={STATUS_TONE[project.status]}>{project.status.replace("_", " ")}</Badge>
-                    {isNeverInvoiced(project.status, (invoicesByProject[project.id] ?? []).length) && (
+                    {!detailsLoading && isNeverInvoiced(project.status, (invoicesByProject[project.id] ?? []).length) && (
                       <span className="inline-flex items-center rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                         Not Invoiced
                       </span>

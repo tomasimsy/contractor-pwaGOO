@@ -1,4 +1,5 @@
 "use client";
+import { PRIMARY_BTN } from "@/components/estimates/cardTheme";
 
 /**
  * Commission assignments for agents on one project, and what each is owed.
@@ -7,11 +8,10 @@
  * and number and shows as one payment.
  *
  * Balance breakdown per agent:
- *   Commission Earned   = balances[assignment.id].committed  (AgentCommissionService.getBalance)
+ *   Commission Earned   = balances[assignment.agentId].contracted (AgentCommissionService.getBalance)
  *   Reimbursements Owed  = reimbursementsOwedByAgent[agentId] (sum of ExpenseService.listPendingReimbursements —
  *                          the SAME rows an agent-paid Expense already produces; nothing new is written here)
- *   Payments Made        = balance.paid + compensationByAgent[agentId].totalReimbursements
- *                          (commission payments + settled reimbursement payments — AgentCommissionService.getCompensationSummary)
+ *   Payments Made        = balance.paid (commission payments, AgentCommissionService.getCompensationSummary)
  *   Total Outstanding     = calculateAgentOutstandingBalance(commissionEarned, reimbursementsOwed, paymentsMade)
  *                          (financialCalculations.ts — the one formula, not re-derived here)
  *
@@ -20,17 +20,23 @@
  * see its doc comment) — this component never creates or duplicates that
  * reimbursement record, it only reads it via useAgentAssignments.
  */
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import Link from "next/link";
-import { Briefcase, Plus, Receipt, Trash2, Lock } from "lucide-react";
 import { useAgentAssignments } from "@/lib/hooks/useAgentAssignments";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useToast } from "@/components/ui/useToast";
 import { calculateAgentOutstandingBalance } from "@/lib/services/financialCalculations";
+import {
+  AssignmentTab,
+  FIELD_CLASS,
+  type AssignmentRowData,
+  type AssignmentSummary,
+  type ClearableRef,
+} from "@/components/estimates/AssignmentTab";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-export interface AgentAssignmentPanelRef {
+export interface AgentAssignmentPanelRef extends ClearableRef {
   refresh: () => Promise<void>;
 }
 
@@ -39,26 +45,48 @@ export const AgentAssignmentPanel = forwardRef<AgentAssignmentPanelRef, {
   projectId: string;
   estimateId?: string | null;
   onChanged?: () => void;
-  compact?: boolean;
-}>(function AgentAssignmentPanel({ companyId, projectId, estimateId, onChanged, compact = false }, ref) {
+  onSummaryChange?: (s: AssignmentSummary) => void;
+}>(function AgentAssignmentPanel({ companyId, projectId, estimateId, onChanged, onSummaryChange }, ref) {
   const {
     roster, assignments, balances, paidByAssignment, pendingReimbursements, reimbursementsOwedByAgent,
     loading, error, assign, removeAssignment, createAgent, refresh,
   } = useAgentAssignments(companyId, projectId, estimateId);
   const [agentId, setAgentId] = useState("");
-  const [assignedAmount, setAssignedAmount] = useState(0);
+  const [assignedAmount, setAssignedAmount] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
-  const [showNewAgent, setShowNewAgent] = useState(false);
-  const [newAgentName, setNewAgentName] = useState("");
-  const [newAgentRate, setNewAgentRate] = useState("");
-
-  useImperativeHandle(ref, () => ({ refresh }), [refresh]);
 
   const { ask, dialog } = useConfirmDialog();
   const { notify, toast } = useToast();
 
-  if (loading) return <div className={compact ? "text-xs text-muted-foreground" : "rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground"}>Loading agents…</div>;
+  const isLocked = (assignmentId: string) => (paidByAssignment?.[assignmentId] ?? 0) > 0;
+  const assignedIds = useMemo(() => new Set(assignments.map((a) => a.agentId)), [assignments]);
+  const clearableCount = assignments.filter((a) => !isLocked(a.id)).length;
+
+  useEffect(() => {
+    onSummaryChange?.({ count: assignments.length, clearable: clearableCount });
+  }, [assignments.length, clearableCount, onSummaryChange]);
+
+  async function removeRow(assignmentId: string) {
+    await removeAssignment(assignmentId, "User removed assignment via UI");
+    onChanged?.();
+  }
+
+  async function handleAssign() {
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      await assign(agentId, parseFloat(assignedAmount) || 0);
+      onChanged?.();
+      setAgentId("");
+      setAssignedAmount("");
+    } catch (err) {
+      setAssignError(err instanceof Error ? err.message : "Could not assign.");
+    } finally {
+      setAssigning(false);
+    }
+  }
 
   async function handleRemove(a: (typeof assignments)[number]) {
     const confirmed = await ask({
@@ -70,8 +98,7 @@ export const AgentAssignmentPanel = forwardRef<AgentAssignmentPanelRef, {
     if (confirmed === null) return;
     setBusyId(a.id);
     try {
-      await removeAssignment(a.id, "User removed assignment via UI");
-      onChanged?.();
+      await removeRow(a.id);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not remove this assignment.");
     } finally {
@@ -79,207 +106,166 @@ export const AgentAssignmentPanel = forwardRef<AgentAssignmentPanelRef, {
     }
   }
 
-  const Wrapper = compact ? "div" : "section";
+  async function clearAll() {
+    const removable = assignments.filter((a) => !isLocked(a.id));
+    if (removable.length === 0) {
+      notify("Nothing to clear. Agents with payments stay assigned.");
+      return;
+    }
+    const confirmed = await ask({
+      title: `Remove ${removable.length} agent${removable.length === 1 ? "" : "s"} from this estimate?`,
+      message: "Agents with recorded payments stay. Their payments are not affected.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (confirmed === null) return;
+    try {
+      for (const a of removable) await removeRow(a.id);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not clear this tab.");
+    }
+  }
+
+  useImperativeHandle(ref, () => ({ refresh, clearAll }));
+
+  const rows: AssignmentRowData[] = assignments.map((a) => {
+    const agent = roster.find((r) => r.id === a.agentId);
+    const balance = balances[a.agentId];
+    const owedExpenses = pendingReimbursements?.[a.agentId] ?? [];
+    const reimbursementsOwed = reimbursementsOwedByAgent?.[a.agentId] ?? 0;
+    const commissionEarned = balance?.contracted ?? 0;
+    const paymentsMade = balance?.paid ?? 0;
+    const totalOutstanding = calculateAgentOutstandingBalance(commissionEarned, reimbursementsOwed, paymentsMade);
+
+    return {
+      id: a.id,
+      title: a.agentName,
+      meta: agent?.commissionRate ? `${agent.commissionRate}% commission` : "No commission rate",
+      value: `${money(totalOutstanding)} owed`,
+      locked: isLocked(a.id),
+      onRemove: busyId === a.id ? undefined : () => handleRemove(a),
+      details: (
+        <div className="space-y-3">
+          <div className="grid grid-cols-4 gap-4">
+            <div>
+              <div className="text-[11px] text-zinc-500">Commission earned</div>
+              <div className="font-semibold tabular-nums text-zinc-950">{money(commissionEarned)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-zinc-500">Reimbursements owed</div>
+              <div className="font-semibold tabular-nums text-zinc-950">{money(reimbursementsOwed)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-zinc-500">Paid</div>
+              <div className="font-semibold tabular-nums text-zinc-950">{money(paymentsMade)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-zinc-500">Outstanding</div>
+              <div className="font-semibold tabular-nums text-zinc-950">{money(totalOutstanding)}</div>
+            </div>
+          </div>
+          {owedExpenses.length > 0 && (
+            <div>
+              <div className="text-[11px] text-zinc-500">Expenses they paid for</div>
+              <ul className="mt-1 space-y-0.5">
+                {owedExpenses.map((exp) => (
+                  <li key={exp.id} className="text-zinc-700">
+                    {exp.description || exp.vendor || exp.category} · {money(exp.amount)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <Link
+            href={`/payroll?person=${encodeURIComponent(`agent:${a.agentId}`)}`}
+            className="inline-block font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline"
+          >
+            {owedExpenses.length > 0 ? "Pay commission and reimbursements in Payroll →" : "Pay commission in Payroll →"}
+          </Link>
+        </div>
+      ),
+    };
+  });
 
   return (
-    <Wrapper className={compact ? "" : "rounded-lg border border-gray-200 bg-white p-3 shadow-sm"}>
-      {!compact && (
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-600">
-            <Briefcase className="size-3.5 text-emerald-500" /> Agents
-          </h2>
-          <span className="text-[10px] text-gray-400">{assignments.length}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded bg-red-50 px-2 py-1 text-xs text-red-600">
-          <span>{error}</span>
-          <button type="button" onClick={() => refresh()} className="font-medium underline">Retry</button>
-        </div>
-      )}
-
-      {/* Assign Section - Compact */}
-      <div className="mb-2 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          <select
-            value={agentId}
-            onChange={(e) => setAgentId(e.target.value)}
-            className="h-7 min-w-[100px] flex-1 rounded border border-gray-200 bg-gray-50 px-2 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-          >
-            <option value="">Select agent…</option>
-            {roster.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowNewAgent((v) => !v)}
-            className="inline-flex h-7 items-center gap-0.5 rounded border border-gray-200 px-2 text-[10px] font-medium text-gray-600 hover:bg-gray-50"
-          >
-            <Plus className="size-3" /> New
-          </button>
-          <input
-            type="number" min="0" step="any" placeholder="$"
-            value={assignedAmount || ""}
-            onChange={(e) => setAssignedAmount(parseFloat(e.target.value) || 0)}
-            className="h-7 w-20 rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-          />
-          <button
-            type="button"
-            disabled={!agentId || assignedAmount <= 0}
-            onClick={async () => {
-              setAssignError(null);
-              try {
-                await assign(agentId, assignedAmount);
-                onChanged?.();
-                setAgentId("");
-                setAssignedAmount(0);
-              } catch (err) {
-                setAssignError(err instanceof Error ? err.message : "Could not assign.");
-              }
-            }}
-            className="inline-flex h-7 items-center rounded bg-emerald-600 px-2.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Assign
-          </button>
-        </div>
-        {assignError && <p className="text-[10px] text-red-500">{assignError}</p>}
-
-        {showNewAgent && (
-          <div className="flex flex-wrap items-center gap-1 border-t border-gray-100 pt-1.5">
-            <input
-              placeholder="Name" value={newAgentName} onChange={(e) => setNewAgentName(e.target.value)}
-              className="h-7 flex-1 rounded border border-gray-200 bg-gray-50 px-2 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-            />
-            <input
-              type="number" min="0" step="any" placeholder="Rate %"
-              value={newAgentRate} onChange={(e) => setNewAgentRate(e.target.value)}
-              className="h-7 w-16 rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-            />
-            <button
-              type="button"
-              disabled={!newAgentName.trim()}
-              onClick={async () => {
-                const created = await createAgent(newAgentName.trim(), newAgentRate ? parseFloat(newAgentRate) : undefined);
-                setAgentId(created.id);
-                setNewAgentName("");
-                setNewAgentRate("");
-                setShowNewAgent(false);
-              }}
-              className="inline-flex h-7 items-center rounded bg-emerald-600 px-2.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              Add
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Assignments List - Compact */}
-      {assignments.length === 0 ? (
-        <div className="py-4 text-center">
-          <p className="text-xs text-gray-400">No agents assigned</p>
-        </div>
-      ) : (
-        <ul className="max-h-64 divide-y divide-gray-100 overflow-y-auto pr-0.5">
-          {assignments.map((a) => {
-            const agent = roster.find(r => r.id === a.agentId);
-            const balance = balances[a.agentId];
-            const owedExpenses = pendingReimbursements?.[a.agentId] ?? [];
-            const reimbursementsOwed = reimbursementsOwedByAgent?.[a.agentId] ?? 0;
-            const commissionEarned = balance?.contracted ?? 0;
-            const paymentsMade = balance?.paid ?? 0;
-            const totalOutstanding = calculateAgentOutstandingBalance(commissionEarned, reimbursementsOwed, paymentsMade);
-            const hasPayments = (paidByAssignment?.[a.id] ?? 0) > 0;
-
-            return (
-              <li key={a.id} className="py-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <span className="font-medium text-gray-800">{a.agentName}</span>
-                      {agent?.commissionRate && (
-                        <span className="text-[9px] text-gray-400">· {agent.commissionRate}%</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <div className={`text-[10px] font-semibold ${totalOutstanding > 0 ? "text-emerald-600" : "text-gray-800"}`}>
-                      {money(totalOutstanding)}
-                    </div>
-                    <div className="text-[9px] text-gray-400">owed</div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {hasPayments ? (
-                      <span className="flex items-center gap-0.5 rounded border border-gray-200 px-1.5 py-0.5 text-[9px] font-medium text-gray-500 bg-gray-100">
-                        <Lock className="size-2.5" /> Paid
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(a)}
-                        disabled={busyId === a.id}
-                        title="Remove" aria-label="Remove" className="rounded p-1 text-gray-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Balance breakdown - compact */}
-                <div className="mt-1.5 grid grid-cols-4 gap-1 text-[10px]">
-                  <div className="flex justify-between px-1.5 py-0.5 rounded bg-gray-100/50">
-                    <span className="text-gray-500">Earned</span>
-                    <span className="font-medium text-gray-700">{money(commissionEarned)}</span>
-                  </div>
-                  <div className="flex justify-between px-1.5 py-0.5 rounded bg-gray-100/50">
-                    <span className="text-gray-500">Reimb.</span>
-                    <span className="font-medium text-gray-700">{money(reimbursementsOwed)}</span>
-                  </div>
-                  <div className="flex justify-between px-1.5 py-0.5 rounded bg-gray-100/50">
-                    <span className="text-gray-500">Paid</span>
-                    <span className="font-medium text-gray-700">{money(paymentsMade)}</span>
-                  </div>
-                  <div className="flex justify-between px-1.5 py-0.5 rounded bg-emerald-100/50">
-                    <span className="text-emerald-700">Owed</span>
-                    <span className={`font-semibold ${totalOutstanding > 0 ? "text-emerald-600" : "text-gray-700"}`}>
-                      {money(totalOutstanding)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Commission and reimbursements are paid on Payroll, in one check. */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  <Link
-                    href={`/payroll?person=${encodeURIComponent(`agent:${a.agentId}`)}`}
-                    className="inline-flex h-6 items-center rounded border border-emerald-600/40 px-2 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50"
-                  >
-                    {owedExpenses.length > 0 ? "Pay commission and reimbursements in Payroll →" : "Pay commission in Payroll →"}
-                  </Link>
-                </div>
-
-                {/* What they paid for and are owed back — paid in Payroll. */}
-                {owedExpenses.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <span className="text-[9px] text-gray-400">Owed back:</span>
-                    {owedExpenses.map((exp) => (
-                      <span key={exp.id} className="inline-flex items-center gap-0.5 rounded bg-gray-100 px-1.5 py-0.5 text-[9px] text-gray-500">
-                        <Receipt className="size-2" />
-                        {exp.description || exp.vendor || exp.category} · {money(exp.amount)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <div>
       {dialog}
       {toast}
-    </Wrapper>
+      <AssignmentTab
+        loading={loading}
+        error={assignError ?? error ?? null}
+        pickerLabel="Agent"
+        picker={
+          <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className={FIELD_CLASS}>
+            <option value="">Select agent…</option>
+            {roster.map((a) => (
+              <option key={a.id} value={a.id} disabled={assignedIds.has(a.id)}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        }
+        amount={{ label: "Assigned amount", value: assignedAmount, onChange: setAssignedAmount, placeholder: "$" }}
+        canAssign={!!agentId && (parseFloat(assignedAmount) || 0) > 0}
+        assigning={assigning}
+        onAssign={handleAssign}
+        emptyText="No agents assigned to this estimate."
+        addNewLabel="New"
+        addNewForm={(close) => (
+          <NewAgentForm
+            onCreate={async (name, rate) => {
+              const created = await createAgent(name, rate);
+              setAgentId(created.id);
+              close();
+            }}
+            onCancel={close}
+          />
+        )}
+        rows={rows}
+      />
+    </div>
   );
 });
+
+function NewAgentForm({
+  onCreate,
+  onCancel,
+}: {
+  onCreate: (name: string, rate?: number) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [rate, setRate] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <div className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+      <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLASS} aria-label="New agent name" />
+      <input
+        type="number" min="0" step="any" placeholder="Commission %"
+        value={rate} onChange={(e) => setRate(e.target.value)} className={FIELD_CLASS} aria-label="Commission percent"
+      />
+      <button
+        type="button"
+        disabled={!name.trim() || saving}
+        onClick={async () => {
+          setSaving(true);
+          try {
+            await onCreate(name.trim(), rate ? parseFloat(rate) : undefined);
+          } finally {
+            setSaving(false);
+          }
+        }}
+        className={PRIMARY_BTN}
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-950 hover:bg-zinc-50"
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}

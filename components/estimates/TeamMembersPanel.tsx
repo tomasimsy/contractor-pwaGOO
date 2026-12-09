@@ -1,66 +1,31 @@
 "use client";
 
 /**
- * Team Members on an estimate — assignment + a per-member money card.
+ * Team members on an estimate: assignment plus a per-member money summary.
  *
- * ============================================================
- * ADDITIVE. NOTHING EXISTING CHANGES.
- * ============================================================
- * The Assigned Agent section is untouched and this renders below it.
- * No agent, commission, payment, expense or FinancialEngine behaviour is
- * modified: assignments live in their own table that no financial
- * calculation reads, so adding one moves no total anywhere.
- *
- * ============================================================
- * WHERE EACH FIGURE COMES FROM
- * ============================================================
- * Only "Assigned Labor" is stored. The other three are derived from the
- * SAME expense rows the rest of the app already uses — a team member's
- * personally-paid costs are `estimate_expenses` rows with
- * `paid_by = 'employee'` and `paid_by_id` = that member:
- *
- *   Assigned Labor        assignment.amount        (the commitment)
- *   Personally Paid       sum of their expense rows on this estimate
- *   Reimbursed            those with reimbursementStatus "reimbursed"
- *   Pending Reimbursement calculateExpenseTotals(theirRows)
- *                           .outstandingReimbursements
- *
- * That last one is deliberately the shared function rather than a local
- * filter, so the rule for "outstanding" (reimbursable && pending) has
- * exactly one definition — the same one ExpenseService.getTotalsForProject
- * and the Team page use.
- *
- * "Personally Paid" and "Reimbursed" are plain sums over rows already
- * fetched. They are display aggregation of existing rows, not a new cost
- * model: none of these numbers feeds job cost or profit, which continue
- * to come from FinancialEngine exactly as before.
- *
- * ============================================================
- * MODULARITY
- * ============================================================
- * Paying a team member later is ONE EXPENSE RECORD (an
- * `estimate_expenses` row typed `labor`, tagged with the payee) —
- * the same shape a subcontractor payout already uses. When that lands,
- * "Reimbursed" and "Pending" here update on their own, because they are
- * reads of expense rows rather than stored balances. No redesign, no
- * schema change.
+ * Only "Assigned Labor" (the amount assigned) is stored. Personally paid,
+ * reimbursed and pending reimbursement are derived from the estimate's
+ * expenses, so they can't drift from the expense register.
  */
-import { buttonClass } from "@/components/ui/Button";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
-import { UsersRound, Plus, Trash2, Lock } from "lucide-react";
 import { CreateOrSelect, type DirectoryOption } from "@/components/shared/CreateOrSelect";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { createCompanyUserDirectory } from "@/components/expenses/directories";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { supabase } from "@/lib/supabase/client";
 import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
 import type { Expense } from "@/lib/services/expenseService";
 import type { TeamAssignmentWithName } from "@/lib/services/teamAssignmentService";
+import {
+  AssignmentTab,
+  type AssignmentRowData,
+  type AssignmentSummary,
+  type ClearableRef,
+} from "@/components/estimates/AssignmentTab";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-export interface TeamMembersPanelRef {
+export interface TeamMembersPanelRef extends ClearableRef {
   refresh: () => Promise<void>;
 }
 
@@ -78,24 +43,23 @@ export const TeamMembersPanel = forwardRef<
     estimateId: string;
     projectId: string | null;
     onChanged?: () => Promise<void> | void;
-    compact?: boolean;
+    onSummaryChange?: (s: AssignmentSummary) => void;
   }
->(function TeamMembersPanel({ companyId, estimateId, projectId, onChanged, compact = false }, ref) {
+>(function TeamMembersPanel({ companyId, estimateId, projectId, onChanged, onSummaryChange }, ref) {
   const { teamAssignmentService, expenseService } = useServices();
 
   const [cards, setCards] = useState<MemberCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [adding, setAdding] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [memberLabel, setMemberLabel] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
-  const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const memberDir = useMemo(() => createCompanyUserDirectory(supabase), []);
+  const { ask, dialog } = useConfirmDialog();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -145,11 +109,18 @@ export const TeamMembersPanel = forwardRef<
     load();
   }, [load]);
 
-  useImperativeHandle(ref, () => ({ refresh: load }), [load]);
+  const clearableCount = cards.filter((c) => c.labourPaid <= 0).length;
+  useEffect(() => {
+    onSummaryChange?.({ count: cards.length, clearable: clearableCount });
+  }, [cards.length, clearableCount, onSummaryChange]);
 
   async function handleAssign() {
     if (!memberId) {
       setError("Pick a team member.");
+      return;
+    }
+    if (cards.some((c) => c.userId === memberId)) {
+      setError("This team member is already assigned to this estimate.");
       return;
     }
     setSaving(true);
@@ -161,13 +132,11 @@ export const TeamMembersPanel = forwardRef<
         projectId,
         userId: memberId,
         amount: parseFloat(amount) || 0,
-        notes: notes.trim() || null,
+        notes: null,
       });
       setMemberId(null);
       setMemberLabel(null);
       setAmount("");
-      setNotes("");
-      setAdding(false);
       await load();
       await onChanged?.();
     } catch (err) {
@@ -176,8 +145,6 @@ export const TeamMembersPanel = forwardRef<
       setSaving(false);
     }
   }
-
-  const { ask, dialog } = useConfirmDialog();
 
   async function handleRemove(card: MemberCard) {
     if (card.labourPaid > 0) {
@@ -207,164 +174,92 @@ export const TeamMembersPanel = forwardRef<
     }
   }
 
-  return (
-    <div className={compact ? "" : "rounded-lg border border-gray-200 bg-white p-3 shadow-sm"}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-2">
-        {!compact ? (
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-600">
-            <UsersRound className="size-3.5 text-[#b4540f]" /> Team Members
-          </h2>
-        ) : (
-          <span />
-        )}
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-gray-400">{cards.length}</span>
-          {!adding && (
-            <button
-              type="button"
-              onClick={() => {
-                setAdding(true);
-                setError(null);
-              }}
-              className="inline-flex h-6 items-center gap-0.5 rounded border border-gray-200 px-2 text-[10px] font-medium text-gray-600 hover:bg-gray-50"
-            >
-              <Plus className="size-3" /> Assign
-            </button>
-          )}
+  async function clearAll() {
+    const removable = cards.filter((c) => c.labourPaid <= 0);
+    if (removable.length === 0) {
+      setError("Nothing to clear. Team members already paid for this estimate stay assigned.");
+      return;
+    }
+    const confirmed = await ask({
+      title: `Remove ${removable.length} team member${removable.length === 1 ? "" : "s"} from this estimate?`,
+      message: "Team members already paid stay assigned. Their recorded expenses are not affected.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (confirmed === null) return;
+    setError(null);
+    try {
+      for (const c of removable) {
+        await teamAssignmentService.softDelete(c.id, "User removed assignment via UI");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove these assignments.");
+    }
+    await load();
+    await onChanged?.();
+  }
+
+  useImperativeHandle(ref, () => ({ refresh: load, clearAll }));
+
+  const rows: AssignmentRowData[] = cards.map((c) => ({
+    id: c.id,
+    title: c.memberName,
+    meta: `${money(c.personallyPaid)} paid personally`,
+    value: `${money(c.amount)} assigned`,
+    badge: c.pending > 0 ? "Reimburse due" : null,
+    locked: c.labourPaid > 0,
+    onRemove: busyId === c.id ? undefined : () => handleRemove(c),
+    details: (
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+        <div>
+          <div className="text-[11px] text-zinc-500">Assigned labor</div>
+          <div className="font-semibold tabular-nums text-zinc-950">{money(c.amount)}</div>
+        </div>
+        <div>
+          <div className="text-[11px] text-zinc-500">Personally paid</div>
+          <div className="font-semibold tabular-nums text-zinc-950">{money(c.personallyPaid)}</div>
+        </div>
+        <div>
+          <div className="text-[11px] text-zinc-500">Reimbursed</div>
+          <div className="font-semibold tabular-nums text-zinc-950">{money(c.reimbursed)}</div>
+        </div>
+        <div>
+          <div className="text-[11px] text-zinc-500">Pending reimbursement</div>
+          <div className="font-semibold tabular-nums text-zinc-950">{money(c.pending)}</div>
         </div>
       </div>
+    ),
+  }));
 
-      {error && (
-        <div role="alert" className="mb-2 rounded bg-red-50 px-2 py-1 text-xs text-red-600">
-          {error}
-        </div>
-      )}
-
-      {/* Assign Form - Compact */}
-      {adding && (
-        <div className="mb-2 space-y-1.5 rounded border border-[#E2E5E0] bg-white p-2">
-          <CreateOrSelect
-            adapter={memberDir}
-            value={memberId}
-            valueLabel={memberLabel}
-            onChange={(opt: DirectoryOption | null) => {
-              setMemberId(opt?.id ?? null);
-              setMemberLabel(opt?.label ?? null);
-            }}
-            placeholder="Select team member"
-          />
-
-          <div className="flex flex-wrap items-center gap-1">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="$"
-              className="h-7 w-20 rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-[#0E7C7B] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#b4540f]"
-            />
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Notes"
-              className="h-7 flex-1 min-w-[80px] rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-[#0E7C7B] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#b4540f]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setAdding(false);
-                setError(null);
-              }}
-              className="inline-flex h-6 items-center rounded border border-gray-200 px-2 text-[10px] font-medium text-gray-600 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleAssign}
-              disabled={saving}
-              className={buttonClass("primary", "h-7 px-2.5 text-xs")}
-            >
-              {saving ? "…" : "Assign"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Cards List - Compact */}
-      {loading ? (
-        <p className="py-3 text-center text-xs text-gray-400">Loading…</p>
-      ) : cards.length === 0 ? (
-        <div className="py-4 text-center">
-          <UsersRound className="mx-auto size-6 text-gray-300" />
-          <p className="mt-1 text-xs text-gray-400">No team members assigned</p>
-        </div>
-      ) : (
-        <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
-          {cards.map((c) => (
-            <div key={c.id} className="rounded border border-gray-200 bg-gray-50/50 p-2">
-              {/* Header Row */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-medium text-gray-800">{c.memberName}</span>
-                    {c.notes && <span className="text-[9px] text-gray-400">· {c.notes}</span>}
-                  </div>
-                </div>
-
-                {c.labourPaid > 0 ? (
-                  <span className="flex shrink-0 items-center gap-0.5 rounded border border-gray-200 px-1.5 py-0.5 text-[9px] font-medium text-gray-500 bg-gray-100">
-                    <Lock className="size-2.5" /> Paid
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(c)}
-                    disabled={busyId === c.id}
-                    title="Remove" aria-label="Remove" className="rounded p-1 text-gray-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                )}
-              </div>
-
-              {/* Stats - Label above value, 2-column grid */}
-              <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
-                <div>
-                  <div className="text-[9px] font-medium uppercase tracking-wider text-gray-400">
-                    Assigned Labor
-                  </div>
-                  <div className="text-xs font-semibold text-gray-800">{money(c.amount)}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] font-medium uppercase tracking-wider text-gray-400">
-                    Personally Paid
-                  </div>
-                  <div className="text-xs font-semibold text-gray-800">{money(c.personallyPaid)}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] font-medium uppercase tracking-wider text-gray-400">
-                    Reimbursed
-                  </div>
-                  <div className="text-xs font-semibold text-[#b4540f]">{money(c.reimbursed)}</div>
-                </div>
-                <div>
-                  <div className="text-[9px] font-medium uppercase tracking-wider text-gray-400">
-                    Pending Reimbursement
-                  </div>
-                  <div className={`text-xs font-semibold ${c.pending > 0 ? "text-amber-600" : "text-gray-400"}`}>
-                    {money(c.pending)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+  return (
+    <div>
       {dialog}
+      <AssignmentTab
+        loading={loading}
+        error={error}
+        pickerLabel="Team member"
+        picker={
+          // CreateOrSelect takes no className, so its theme colours are mapped to the card's zinc palette here.
+          <div className="[&_button]:h-9 [&_button]:min-h-9 [&_button]:border-zinc-300 [&_button]:bg-white [&_.bg-background]:bg-white [&_.bg-card]:bg-white [&_.text-foreground]:text-zinc-950 [&_.text-muted-foreground]:text-zinc-500">
+            <CreateOrSelect
+              adapter={memberDir}
+              value={memberId}
+              valueLabel={memberLabel}
+              onChange={(opt: DirectoryOption | null) => {
+                setMemberId(opt?.id ?? null);
+                setMemberLabel(opt?.label ?? null);
+              }}
+              placeholder="Select team member"
+            />
+          </div>
+        }
+        amount={{ label: "Assigned labor", value: amount, onChange: setAmount, placeholder: "$" }}
+        canAssign={!!memberId}
+        assigning={saving}
+        onAssign={handleAssign}
+        emptyText="No team members assigned to this estimate."
+        rows={rows}
+      />
     </div>
   );
 });

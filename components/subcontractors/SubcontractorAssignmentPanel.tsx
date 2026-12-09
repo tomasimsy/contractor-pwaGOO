@@ -1,4 +1,5 @@
 "use client";
+import { PRIMARY_BTN } from "@/components/estimates/cardTheme";
 
 /**
  * Assignment + cost tracking for subcontractors on one project.
@@ -13,45 +14,41 @@
  * FinancialEngine.getPayeeBalances, which reads those same expense rows.
  * Keyed by PAYEE (not assignment) because one payee has one balance.
  */
-import { useEffect, useMemo, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import Link from "next/link";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useToast } from "@/components/ui/useToast";
-import { HardHat, Plus, Trash2, Lock, ChevronDown, ChevronRight } from "lucide-react";
 import { useSubcontractorAssignments } from "@/lib/hooks/useSubcontractorAssignments";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { useServices } from "@/components/providers/ServicesProvider";
 import {
   complianceWarning,
   subcontractorCompliance,
   type SubcontractorDocument,
 } from "@/lib/services/subcontractorDocumentService";
+import {
+  AssignmentTab,
+  FIELD_CLASS,
+  type AssignmentRowData,
+  type AssignmentSummary,
+  type ClearableRef,
+} from "@/components/estimates/AssignmentTab";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-export function SubcontractorAssignmentPanel({
-  companyId,
-  projectId,
-  estimateId,
-  onChanged,
-  compact = false,
-}: {
+export const SubcontractorAssignmentPanel = forwardRef<ClearableRef, {
   companyId: string;
   projectId: string;
   estimateId?: string | null;
   onChanged?: () => void;
-  compact?: boolean;
-}) {
-  const { roster, assignments, balances, paidByAssignment, loading, error, assign, markFinal, removeAssignment, createSubcontractor, refresh } =
+  onSummaryChange?: (s: AssignmentSummary) => void;
+}>(function SubcontractorAssignmentPanel({ companyId, projectId, estimateId, onChanged, onSummaryChange }, ref) {
+  const { roster, assignments, balances, paidByAssignment, loading, error, assign, markFinal, removeAssignment, createSubcontractor } =
     useSubcontractorAssignments(companyId, projectId, estimateId);
   const [subcontractorId, setSubcontractorId] = useState("");
-  const [contractedAmount, setContractedAmount] = useState(0);
+  const [contractedAmount, setContractedAmount] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
-  const [showNewSub, setShowNewSub] = useState(false);
-  const [newSubName, setNewSubName] = useState("");
-  const [newSubTrade, setNewSubTrade] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const { ask, dialog } = useConfirmDialog();
   const { notify, toast } = useToast();
@@ -79,7 +76,33 @@ export function SubcontractorAssignmentPanel({
     return out;
   }, [roster, docs]);
 
-  if (loading) return <div className="text-xs text-muted-foreground py-2">Loading subcontractors…</div>;
+  const isLocked = (assignmentId: string) => (paidByAssignment[assignmentId] ?? 0) > 0;
+  const assignedIds = useMemo(() => new Set(assignments.map((a) => a.subcontractorId)), [assignments]);
+  const clearableCount = assignments.filter((a) => !isLocked(a.id)).length;
+
+  useEffect(() => {
+    onSummaryChange?.({ count: assignments.length, clearable: clearableCount });
+  }, [assignments.length, clearableCount, onSummaryChange]);
+
+  async function removeRow(assignmentId: string) {
+    await removeAssignment(assignmentId, "User removed assignment via UI");
+    onChanged?.();
+  }
+
+  async function handleAssign() {
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      await assign(subcontractorId, parseFloat(contractedAmount) || 0);
+      onChanged?.();
+      setSubcontractorId("");
+      setContractedAmount("");
+    } catch (err) {
+      setAssignError(err instanceof Error ? err.message : "Could not assign.");
+    } finally {
+      setAssigning(false);
+    }
+  }
 
   async function handleRemove(a: (typeof assignments)[number]) {
     const confirmed = await ask({
@@ -91,8 +114,7 @@ export function SubcontractorAssignmentPanel({
     if (confirmed === null) return;
     setBusyId(a.id);
     try {
-      await removeAssignment(a.id, "User removed assignment via UI");
-      onChanged?.();
+      await removeRow(a.id);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not remove this assignment.");
     } finally {
@@ -100,207 +122,163 @@ export function SubcontractorAssignmentPanel({
     }
   }
 
-  const Wrapper = compact ? "div" : "section";
+  async function clearAll() {
+    const removable = assignments.filter((a) => !isLocked(a.id));
+    if (removable.length === 0) {
+      notify("Nothing to clear. Subcontractors with payments stay assigned.");
+      return;
+    }
+    const confirmed = await ask({
+      title: `Remove ${removable.length} subcontractor${removable.length === 1 ? "" : "s"} from this estimate?`,
+      message: "Subcontractors with recorded payments stay. Their payments are not affected.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (confirmed === null) return;
+    try {
+      for (const a of removable) await removeRow(a.id);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not clear this tab.");
+    }
+  }
+
+  useImperativeHandle(ref, () => ({ clearAll }));
+
+  // The balance is per payee, not per assignment, so a duplicate row shows no balance
+  // (it would count the same amount twice).
+  const seen = new Set<string>();
+  const rows: AssignmentRowData[] = assignments.map((a) => {
+    const isDuplicate = seen.has(a.subcontractorId);
+    seen.add(a.subcontractorId);
+    const balance = balances[a.subcontractorId];
+    const warning = papers.get(a.subcontractorId);
+    return {
+      id: a.id,
+      title: a.subcontractorName,
+      meta: warning && !isDuplicate ? warning : a.trade ?? null,
+      value: balance && !isDuplicate ? `${money(balance.outstanding)} owed` : null,
+      badge: isDuplicate ? "Duplicate" : a.isFinal ? "Final" : null,
+      locked: isLocked(a.id),
+      onRemove: busyId === a.id ? undefined : () => handleRemove(a),
+      details: (
+        <div className="space-y-2">
+          {balance && (
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <div className="text-[11px] text-zinc-500">Contracted</div>
+                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.contracted)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-zinc-500">Paid</div>
+                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.paid)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-zinc-500">Outstanding</div>
+                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.outstanding)}</div>
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              href={`/payroll?person=${encodeURIComponent(`sub:${a.subcontractorId}`)}`}
+              className="font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline"
+            >
+              Pay in Payroll →
+            </Link>
+            {!a.isFinal && (
+              <button
+                type="button"
+                onClick={() => {
+                  markFinal(a.id);
+                  onChanged?.();
+                }}
+                className="font-medium text-zinc-700 underline-offset-2 hover:underline"
+              >
+                Mark as final
+              </button>
+            )}
+          </div>
+        </div>
+      ),
+    };
+  });
 
   return (
-    <Wrapper className={compact ? "" : "rounded-lg border border-gray-200 bg-white p-3 shadow-sm"}>
-      {!compact && (
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-600">
-            <HardHat className="size-3.5 text-emerald-500" /> Subcontractors
-          </h2>
-          <span className="text-[10px] text-gray-400">{assignments.length}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded bg-red-50 px-2 py-1 text-xs text-red-600">
-          <span>{error}</span>
-          <button type="button" onClick={() => refresh()} className="font-medium underline">Retry</button>
-        </div>
-      )}
-
-      {/* Assign Section - Compact */}
-      <div className="mb-2 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          <select
-            value={subcontractorId}
-            onChange={(e) => setSubcontractorId(e.target.value)}
-            className="h-7 min-w-[100px] flex-1 rounded border border-gray-200 bg-gray-50 px-2 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-          >
-            <option value="">Select sub…</option>
-            {roster.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowNewSub((v) => !v)}
-            className="inline-flex h-7 items-center gap-0.5 rounded border border-gray-200 px-2 text-[10px] font-medium text-gray-600 hover:bg-gray-50"
-          >
-            <Plus className="size-3" /> New
-          </button>
-          <input
-            type="number" min="0" step="any" placeholder="$"
-            value={contractedAmount || ""}
-            onChange={(e) => setContractedAmount(parseFloat(e.target.value) || 0)}
-            className="h-7 w-20 rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-          />
-          <button
-            type="button"
-            disabled={!subcontractorId || contractedAmount <= 0}
-            onClick={async () => {
-              setAssignError(null);
-              try {
-                await assign(subcontractorId, contractedAmount);
-                onChanged?.();
-                setSubcontractorId("");
-                setContractedAmount(0);
-              } catch (err) {
-                setAssignError(err instanceof Error ? err.message : "Could not assign.");
-              }
-            }}
-            className="inline-flex h-7 items-center rounded bg-emerald-600 px-2.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Assign
-          </button>
-        </div>
-        {assignError && <p className="text-[10px] text-red-500">{assignError}</p>}
-
-        {showNewSub && (
-          <div className="flex flex-wrap items-center gap-1 border-t border-gray-100 pt-1.5">
-            <input
-              placeholder="Name" value={newSubName} onChange={(e) => setNewSubName(e.target.value)}
-              className="h-7 flex-1 rounded border border-gray-200 bg-gray-50 px-2 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-            />
-            <input
-              placeholder="Trade" value={newSubTrade} onChange={(e) => setNewSubTrade(e.target.value)}
-              className="h-7 w-20 rounded border border-gray-200 bg-gray-50 px-1.5 text-xs text-gray-700 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400/30"
-            />
-            <button
-              type="button"
-              disabled={!newSubName.trim()}
-              onClick={async () => {
-                const created = await createSubcontractor(newSubName.trim(), newSubTrade.trim() || undefined);
-                setSubcontractorId(created.id);
-                setNewSubName("");
-                setNewSubTrade("");
-                setShowNewSub(false);
-              }}
-              className="inline-flex h-7 items-center rounded bg-emerald-600 px-2.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              Add
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Assignments List - Compact */}
-      {assignments.length === 0 ? (
-        <div className="py-4 text-center">
-          <p className="text-xs text-gray-400">No subcontractors assigned</p>
-        </div>
-      ) : (
-        <div className="max-h-64 overflow-y-auto pr-0.5 space-y-1">
-          {/* The balance is per payee, not per assignment, so repeating it on
-              every duplicate row would count the same amount several times.
-              Only the first row for a subcontractor shows it; later rows are
-              labelled so they can be removed with the existing remove action. */}
-          {(() => { const seenSubs = new Set<string>(); return assignments.map((a) => {
-            const isDuplicate = seenSubs.has(a.subcontractorId);
-            seenSubs.add(a.subcontractorId);
-            const balance = balances[a.subcontractorId];
-            const isExpanded = expanded[a.id] || false;
-            const hasPayments = (paidByAssignment[a.id] ?? 0) > 0;
-
-            return (
-              <div key={a.id} className="rounded border border-gray-200 bg-gray-50/50">
-                {/* Header Row - Always Visible */}
-                <div className="flex items-center gap-1.5 px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setExpanded({ ...expanded, [a.id]: !isExpanded })}
-                    className="shrink-0 p-0.5 text-gray-400 hover:text-gray-600"
-                  >
-                    {isExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                  </button>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-medium text-gray-800">{a.subcontractorName}</span>
-                      {a.trade && <span className="text-[10px] text-gray-400">· {a.trade}</span>}
-                      {a.isFinal && <span className="text-[9px] text-gray-400">(Final)</span>}
-                      {isDuplicate && <span className="text-[9px] font-medium text-amber-700">Duplicate</span>}
-                    </div>
-                    {papers.has(a.subcontractorId) && !isDuplicate && (
-                      <Link href={`/subcontractors/${a.subcontractorId}`} className="block truncate text-[10px] text-red-700 hover:underline">
-                        {papers.get(a.subcontractorId)}
-                      </Link>
-                    )}
-                  </div>
-
-                  {balance && !isDuplicate && (
-                    <div className="shrink-0 text-right">
-                      <div className="text-[10px] font-semibold text-gray-800">{money(balance.outstanding)}</div>
-                      <div className="text-[9px] text-gray-400">owed</div>
-                    </div>
-                  )}
-
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {hasPayments ? (
-                      <span className="flex items-center gap-0.5 rounded border border-gray-200 px-1.5 py-0.5 text-[9px] font-medium text-gray-500 bg-gray-100">
-                        <Lock className="size-2.5" /> Paid
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(a)}
-                        disabled={busyId === a.id}
-                        title="Remove" aria-label="Remove" className="rounded p-1 text-gray-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Expanded Details */}
-                {isExpanded && (
-                  <div className="border-t border-gray-200/60 px-2 py-1.5 space-y-1.5">
-                    {balance && (
-                      <div className="flex items-center gap-3 text-[10px] text-gray-500">
-                        <span>Contracted: <span className="font-medium text-gray-700">{money(balance.contracted)}</span></span>
-                        <span>Paid: <span className="font-medium text-gray-700">{money(balance.paid)}</span></span>
-                        <span>Outstanding: <span className="font-medium text-emerald-600">{money(balance.outstanding)}</span></span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Link
-                        href={`/payroll?person=${encodeURIComponent(`sub:${a.subcontractorId}`)}`}
-                        className="inline-flex h-6 items-center rounded border border-emerald-600/40 px-2 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50"
-                      >
-                        Pay in Payroll →
-                      </Link>
-                      {!a.isFinal && (
-                        <button
-                          type="button"
-                          onClick={() => { markFinal(a.id); onChanged?.(); }}
-                          className="inline-flex h-6 items-center rounded border border-gray-200 px-2 text-[10px] font-medium text-gray-600 hover:bg-gray-100"
-                        >
-                          Final
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          }); })()}
-        </div>
-      )}
+    <div>
       {dialog}
       {toast}
-    </Wrapper>
+      <AssignmentTab
+        loading={loading}
+        error={assignError ?? error ?? null}
+        pickerLabel="Subcontractor"
+        picker={
+          <select value={subcontractorId} onChange={(e) => setSubcontractorId(e.target.value)} className={FIELD_CLASS}>
+            <option value="">Select subcontractor…</option>
+            {roster.map((s) => (
+              <option key={s.id} value={s.id} disabled={assignedIds.has(s.id)}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        }
+        amount={{ label: "Contract amount", value: contractedAmount, onChange: setContractedAmount, placeholder: "$" }}
+        canAssign={!!subcontractorId && (parseFloat(contractedAmount) || 0) > 0}
+        assigning={assigning}
+        onAssign={handleAssign}
+        emptyText="No subcontractors assigned to this estimate."
+        addNewLabel="New"
+        addNewForm={(close) => (
+          <NewSubcontractorForm
+            onCreate={async (name, trade) => {
+              const created = await createSubcontractor(name, trade);
+              setSubcontractorId(created.id);
+              close();
+            }}
+            onCancel={close}
+          />
+        )}
+        rows={rows}
+      />
+    </div>
+  );
+});
+
+function NewSubcontractorForm({
+  onCreate,
+  onCancel,
+}: {
+  onCreate: (name: string, trade?: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [trade, setTrade] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <div className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+      <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLASS} aria-label="New subcontractor name" />
+      <input placeholder="Trade (optional)" value={trade} onChange={(e) => setTrade(e.target.value)} className={FIELD_CLASS} aria-label="Trade" />
+      <button
+        type="button"
+        disabled={!name.trim() || saving}
+        onClick={async () => {
+          setSaving(true);
+          try {
+            await onCreate(name.trim(), trade.trim() || undefined);
+          } finally {
+            setSaving(false);
+          }
+        }}
+        className={PRIMARY_BTN}
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-950 hover:bg-zinc-50"
+      >
+        Cancel
+      </button>
+    </div>
   );
 }

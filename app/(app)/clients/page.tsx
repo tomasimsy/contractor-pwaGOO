@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useLatestRequest } from "@/lib/hooks/useLatestRequest";
 import Link from "next/link";
 import { Users, Plus, Pencil, Search, Trash2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -29,6 +30,7 @@ function ClientsContent() {
   const [page, setPage] = useState(1);
   const pageSize = usePageSize();
   const [loading, setLoading] = useState(true);
+  const begin = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState<Client | "new" | null>(null);
 
@@ -42,6 +44,7 @@ function ClientsContent() {
 
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
+    const isCurrent = begin();
     setLoading(true);
     setError(null);
     try {
@@ -51,6 +54,7 @@ function ClientsContent() {
       );
       // A page past the end (the list shrank under us) comes back empty:
       // show the first page rather than an empty table.
+      if (!isCurrent()) return;
       if (result.rows.length === 0 && page > 1) {
         setPage(1);
         return;
@@ -58,13 +62,13 @@ function ClientsContent() {
       setClients(result.rows);
       setTotal(result.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load clients.");
+      if (isCurrent()) setError(err instanceof Error ? err.message : "Failed to load clients.");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
     // See projects/page.tsx's identical load() for why this depends on
     // the whole `profile` object, not profile?.companyId.
-  }, [clientService, profile, search, page, pageSize]);
+  }, [clientService, profile, search, page, pageSize, begin]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

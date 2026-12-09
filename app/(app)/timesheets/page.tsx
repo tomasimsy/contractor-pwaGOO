@@ -146,6 +146,24 @@ const OFFICE_FILTERS: Array<[OfficeFilter, string]> = [
   ["review", "Needs review"],
 ];
 
+/** Clock-in choice for hours not on any job. Chosen on purpose; never the default. */
+const COMPANY_TIME = "__company_time__";
+
+/** The example walked through in the "How Timesheet works" notes. */
+const HOW_STEPS: Array<{ title: string; detail: string }> = [
+  { title: "Office assigns Khuyn to the job", detail: "Open the job's estimate and add Khuyn in the Employees panel. Being assigned doesn't create any pay or cost by itself." },
+  { title: "Khuyn sees the job", detail: "The timesheet lists the jobs Khuyn is assigned to, with the address and a Directions link." },
+  { title: "Khuyn picks the job and clocks in", detail: "Tap the job in My jobs so it's selected, then tap Clock in. The rate ($25/h) is copied onto the entry at that moment." },
+  { title: "Khuyn takes a break", detail: "Tap Break, then Back from break. The clock pauses, and the break isn't logged as hours." },
+  { title: "Khuyn switches jobs (optional)", detail: "While clocked in, tap another job in My jobs and confirm Switch job. The first job's time closes and the next one starts." },
+  { title: "Khuyn clocks out", detail: "Tap Clock out and add a note if needed. Hours come from the two times, so 8:00 to 4:30 is 8.5 hours." },
+  { title: "Khuyn adds a missed day", detail: "Add hours with the date, the hours (up to 24) and the job. The entry has hours only, with no clock times." },
+  { title: "Office approves", detail: "Open the week view, select Khuyn's entries and tap Approve. Only approved hours count toward cost and pay." },
+  { title: "Office fixes a mistake", detail: "Editing an approved entry sends it back to submitted, so it needs approval again. Approved entries can't be deleted." },
+  { title: "Pay is calculated", detail: "Approved hours × $25 is the labor cost for the job. The pay page shows approved, pending and paid amounts. Days in a paid period are locked." },
+  { title: "The job is finished", detail: "When the project is marked completed, the job moves to Completed. Fixed job pay, if set, replaces the hourly pay on that job and counts once the project is complete." },
+];
+
 function TimesheetsContent() {
   const { employeeService, timeEntryService, estimateService, projectService, expenseService } = useServices();
   const { profile } = useAuth();
@@ -190,6 +208,7 @@ function TimesheetsContent() {
   const [clockOutNote, setClockOutNote] = useState("");
   const [switching, setSwitching] = useState(false);
   const [switchJob, setSwitchJob] = useState("");
+  const [howOpen, setHowOpen] = useState(false);
   const [staleEnd, setStaleEnd] = useState("");
   // The employee's own pay period: its entries and their payments.
   const [periodEntries, setPeriodEntries] = useState<TimeEntry[]>([]);
@@ -523,7 +542,6 @@ function TimesheetsContent() {
   // Active: not completed, with hours this week or on the clock. Completed: the project is done.
   const activeRows = jobRows.filter((r) => !r.job.completed && (r.hours > 0 || r.onClock));
   const completedRows = jobRows.filter((r) => r.job.completed && (r.hours > 0 || r.onClock || payByJob.has(r.job.id)));
-  const otherRows = jobRows.filter((r) => !r.job.completed && !(r.hours > 0 || r.onClock));
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -553,9 +571,9 @@ function TimesheetsContent() {
   }
 
   function clockIn() {
-    if (!employee) return;
+    if (!employee || !clockJob) return;
     run(async () => {
-      await clockInTo(clockJob || null);
+      await clockInTo(clockJob === COMPANY_TIME ? null : clockJob);
       writeBreak(employee.id, null);
       setOnBreak(null);
     });
@@ -608,6 +626,17 @@ function TimesheetsContent() {
       await clockInTo(switchJob || null);
       setSwitching(false);
     });
+  }
+
+  /** Tapping a job in My jobs picks it for the one clock button below; while clocked in it opens the switch panel on that job. */
+  function pickJob(estimateId: string) {
+    if (openShift) {
+      if (openShift.estimateId === estimateId) return;
+      setSwitchJob(estimateId);
+      setSwitching(true);
+      return;
+    }
+    setClockJob(estimateId);
   }
 
   /** A shift left open from an earlier day: the employee says when they actually left. */
@@ -793,10 +822,15 @@ function TimesheetsContent() {
               title="Timesheets"
               description="Approve hours and fix entries for the week."
               actions={
-                <button type="button" onClick={openAdd} disabled={!filterEmployee} className={BUTTON}>
-                  <Plus className="mr-1 inline size-4" aria-hidden="true" />
-                  Add hours
-                </button>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setHowOpen(true)} className={GHOST}>
+                    How Timesheet works
+                  </button>
+                  <button type="button" onClick={openAdd} disabled={!filterEmployee} className={BUTTON}>
+                    <Plus className="mr-1 inline size-4" aria-hidden="true" />
+                    Add hours
+                  </button>
+                </div>
               }
             />
 
@@ -1070,6 +1104,11 @@ function TimesheetsContent() {
                 <Plus className="size-4" aria-hidden="true" /> Add hours
               </button>
             )}
+            {isSelf && (
+              <button type="button" onClick={() => setHowOpen(true)} className="text-sm font-medium text-primary hover:underline">
+                How Timesheet works
+              </button>
+            )}
           </div>
 
           )}
@@ -1077,6 +1116,41 @@ function TimesheetsContent() {
           {isOffice && (
             <div className="-mt-1 text-xs text-muted-foreground">
               {pendingHours.toFixed(1)} h awaiting approval · {reviewIssues.length} to review
+            </div>
+          )}
+
+          {/* My jobs: every job assigned to this employee, so they can see what to do today. */}
+          {isSelf && jobRows.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-4">
+              <div className="mb-1 text-sm font-semibold text-foreground">My jobs</div>
+              <div className="divide-y divide-border">
+                {jobRows.map((r) => {
+                  const status = r.job.completed
+                    ? "Done"
+                    : r.onClock
+                      ? "Working now"
+                      : r.hours > 0
+                        ? `${r.hours.toFixed(1)} h logged this week`
+                        : "Not started";
+                  const picked = !r.job.completed && !r.onClock && clockJob === r.job.id;
+                  return (
+                    <button
+                      key={r.job.id}
+                      type="button"
+                      disabled={r.job.completed || r.onClock}
+                      aria-pressed={picked}
+                      onClick={() => pickJob(r.job.id)}
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left disabled:cursor-default"
+                    >
+                      <div className="min-w-0">
+                        <div className={`truncate text-sm font-medium ${picked ? "text-primary" : "text-foreground"}`}>{jobLabel(r.job)}</div>
+                        <div className="text-xs text-muted-foreground">{status}</div>
+                      </div>
+                      {picked && <span className="shrink-0 text-xs font-medium text-primary">Selected</span>}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1201,8 +1275,20 @@ function TimesheetsContent() {
             <div className="space-y-3 rounded-xl border-2 border-success/50 bg-card p-4">
               <div className="text-xs text-muted-foreground">Off the clock</div>
               <select value={clockJob} onChange={(e) => setClockJob(e.target.value)} className={INPUT} aria-label="Job">
-                {jobOptions}
+                <option value="">Choose a job…</option>
+                {jobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {jobLabel(j)}
+                    {payByJob.has(j.id) ? ` · job pay ${money(payByJob.get(j.id)?.amount ?? 0)}` : ""}
+                  </option>
+                ))}
+                {allowCompanyTime && <option value={COMPANY_TIME}>Company time (no job)</option>}
               </select>
+              {clockJob === COMPANY_TIME && (
+                <p className="text-xs text-muted-foreground">
+                  Company time isn&apos;t on a job, so it doesn&apos;t count toward that job&apos;s cost or job pay.
+                </p>
+              )}
               {clockJob && jobById.get(clockJob)?.address && (
                 <a href={directionsUrl(jobById.get(clockJob)!.address!)} target="_blank" rel="noreferrer" className="block truncate text-xs text-primary hover:underline">
                   {jobById.get(clockJob)!.address} · Directions
@@ -1210,7 +1296,7 @@ function TimesheetsContent() {
               )}
               <button
                 type="button"
-                disabled={busy || !employee || (!allowCompanyTime && !clockJob)}
+                disabled={busy || !employee || !clockJob}
                 onClick={clockIn}
                 className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-white disabled:opacity-60"
               >
@@ -1486,14 +1572,28 @@ function TimesheetsContent() {
             </div>
           )}
 
-          {otherRows.length > 0 && (
-            <div className="text-xs text-muted-foreground">
-              Assigned, no hours this week: {otherRows.map((r) => jobLabel(r.job)).join(" · ")}
-            </div>
-          )}
         </div>
         </>
       )}
+
+      {/* How it works: the example, step by step, for the office. */}
+      <Modal open={howOpen} onClose={() => setHowOpen(false)} title="How Timesheet works" size="lg">
+        <p className="mb-4 text-sm text-muted-foreground">Example: Khuyn, paid $25 an hour, works the Smith roof job.</p>
+        <ol className="space-y-3">
+          {HOW_STEPS.map((step, i) => (
+            <li key={step.title} className="flex gap-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span>
+              <div>
+                <div className="text-sm font-medium text-foreground">{step.title}</div>
+                <div className="text-sm text-muted-foreground">{step.detail}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-5 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
+          Always pick the job before clocking in. Hours logged as company time are not on any job, so they don&apos;t count toward that job and stay hourly, even when the job has fixed pay.
+        </p>
+      </Modal>
 
       {/* Entry detail: view, edit, delete. */}
       <Modal open={detail !== null} onClose={() => setDetail(null)} title={detail ? jobLabel(detail.estimateId ? jobById.get(detail.estimateId) : null) : ""}>

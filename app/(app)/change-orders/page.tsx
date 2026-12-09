@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { ListPager, usePageSize, useDebouncedValue } from "@/components/ui/ListPager";
+import { useLatestRequest } from "@/lib/hooks/useLatestRequest";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -38,6 +39,7 @@ function ChangeOrdersListContent() {
   const [estimatesById, setEstimatesById] = useState<Record<string, Estimate>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const begin = useLatestRequest();
 
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim());
@@ -56,6 +58,7 @@ function ChangeOrdersListContent() {
 
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
+    const isCurrent = begin();
     setLoading(true);
     setError(null);
     try {
@@ -64,6 +67,7 @@ function ChangeOrdersListContent() {
         changeOrderService.listPage(scope, { search, status: statusFilter, sort: sortKey, page, pageSize }),
         projectService.listNames(scope),
       ]);
+      if (!isCurrent()) return;
       // A page past the end (the list shrank under us) comes back empty:
       // show the first page rather than an empty table.
       if (result.rows.length === 0 && page > 1) {
@@ -75,13 +79,14 @@ function ChangeOrdersListContent() {
       setProjectNameById(Object.fromEntries(projectNames.map((p) => [p.id, p.name])));
       const estimateIds = [...new Set(result.rows.map((c) => c.estimateId))];
       const estimates = await estimateService.listByIds(estimateIds);
+      if (!isCurrent()) return;
       setEstimatesById(Object.fromEntries(estimates.map((e) => [e.id, e])));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load change orders.");
+      if (isCurrent()) setError(err instanceof Error ? err.message : "Failed to load change orders.");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [changeOrderService, projectService, estimateService, profile, search, statusFilter, sortKey, page, pageSize]);
+  }, [changeOrderService, projectService, estimateService, profile, search, statusFilter, sortKey, page, pageSize, begin]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

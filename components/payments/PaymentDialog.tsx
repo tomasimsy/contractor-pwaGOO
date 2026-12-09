@@ -1,4 +1,5 @@
 "use client";
+import { PRIMARY_BTN } from "@/components/estimates/cardTheme";
 import { businessDateString } from "@/lib/businessDate";
 
 /**
@@ -23,6 +24,10 @@ import { calculateRemainingBalance } from "@/lib/services/financialCalculations"
 import type { CustomerPayment } from "@/lib/services/paymentService";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+const FIELD =
+  "h-[38px] w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-950 placeholder:text-zinc-400 outline-none transition-colors focus:border-zinc-900 focus:ring-[3px] focus:ring-zinc-900/15";
+const LABEL = "block text-xs font-medium text-zinc-600";
 
 export function PaymentDialog({
   invoiceTotal,
@@ -83,43 +88,61 @@ export function PaymentDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-card p-4 sm:rounded-2xl sm:p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">{isEdit ? "Edit Payment" : "Record Payment"}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted-foreground hover:bg-muted">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 sm:items-center sm:p-4">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-zinc-200 bg-white p-5 shadow-[0_1px_2px_rgba(9,9,11,0.04),0_8px_24px_-12px_rgba(9,9,11,0.12)] sm:rounded-xl">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500">Payment</div>
+            <h2 className="text-base font-semibold tracking-tight text-zinc-950">{isEdit ? "Edit payment" : "Record payment"}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+          >
             <X className="size-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+          {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-          <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs">
-            <div className="flex justify-between text-muted-foreground"><span>Invoice total</span><span>{money(invoiceTotal)}</span></div>
-            <div className="flex justify-between text-muted-foreground"><span>Already paid</span><span>{money(paidExcludingThis)}</span></div>
-            <div className="flex justify-between font-semibold text-foreground"><span>Balance due</span><span>{money(remainingBefore)}</span></div>
-          </div>
+          <dl className="space-y-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-3 text-zinc-600"><dt>Invoice total</dt><dd className="tabular-nums">{money(invoiceTotal)}</dd></div>
+            <div className="flex items-center justify-between gap-3 text-zinc-600"><dt>Already paid</dt><dd className="tabular-nums">{money(paidExcludingThis)}</dd></div>
+            <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-1 font-semibold text-zinc-950"><dt>Balance due</dt><dd className="tabular-nums">{money(remainingBefore)}</dd></div>
+          </dl>
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-foreground">Amount *</label>
-            <input
-              type="number" step="0.01" min="0" required autoFocus
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-            />
-            {parsedAmount > 0 && (
-              <p className="text-xs text-muted-foreground">
-                Balance after this payment: <span className="font-medium text-foreground">{money(remainingAfter)}</span>
-              </p>
-            )}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className={LABEL}>Amount *</label>
+              <input
+                type="number" step="0.01" min="0" required autoFocus
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={`${FIELD} tabular-nums`}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className={LABEL}>Date *</label>
+              <input
+                type="date" required value={paymentDate}
+                onChange={(e) => setPaymentDate(e.target.value)}
+                className={`${FIELD} tabular-nums`}
+              />
+            </div>
           </div>
+          {parsedAmount > 0 && (
+            <p className="-mt-1 text-xs text-zinc-500">
+              Balance after this payment: <span className="font-medium tabular-nums text-zinc-950">{money(remainingAfter)}</span>
+            </p>
+          )}
 
           {isOverpayment && (
-            <div className="rounded-lg bg-warning/15 px-3 py-2 text-xs text-warning-foreground">
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <p>
-                This is {money(parsedAmount - remainingBefore)} more than the balance due. That may be intentional (a
+                This is <span className="tabular-nums">{money(parsedAmount - remainingBefore)}</span> more than the balance due. That may be intentional (a
                 deposit ahead of extra work, or a rounded payment), so it isn&apos;t blocked — but it must be
                 acknowledged.
               </p>
@@ -130,54 +153,44 @@ export function PaymentDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Method</label>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value)}
-                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
-              >
-                {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Date *</label>
-              <input
-                type="date" required value={paymentDate}
-                onChange={(e) => setPaymentDate(e.target.value)}
-                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
-              />
-            </div>
+          <div className="space-y-1">
+            <label className={LABEL}>Method</label>
+            <select value={method} onChange={(e) => setMethod(e.target.value)} className={FIELD}>
+              {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-foreground">Reference</label>
+            <label className={LABEL}>Reference</label>
             <input
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
               placeholder="Check no., transaction id…"
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
+              className={FIELD}
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-foreground">Notes</label>
+            <label className={LABEL}>Notes</label>
             <textarea
               value={notes} rows={2}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring"
+              className={`${FIELD} h-auto py-2`}
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className="min-h-10 rounded-lg border border-input px-3 text-sm font-medium text-foreground hover:bg-muted">
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-[38px] rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors hover:bg-zinc-50"
+            >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || parsedAmount <= 0 || (isOverpayment && !allowOverpayment)}
-              className="min-h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className={PRIMARY_BTN}
             >
               {saving ? "Saving…" : isEdit ? "Save changes" : "Record payment"}
             </button>

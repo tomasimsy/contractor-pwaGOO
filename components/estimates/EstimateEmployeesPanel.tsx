@@ -1,23 +1,29 @@
 "use client";
 
-import { buttonClass } from "@/components/ui/Button";
-import { useCallback, useEffect, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import type { Employee } from "@/lib/services/employeeService";
 import type { JobPayMode } from "@/lib/services/jobPay";
+import {
+  AssignmentTab,
+  FIELD_CLASS,
+  type AssignmentRowData,
+  type AssignmentSummary,
+  type ClearableRef,
+} from "@/components/estimates/AssignmentTab";
+import { PRIMARY_BTN_SM } from "@/components/estimates/cardTheme";
 
 /** Assign employees to one estimate. Assigned employees can pick this job
  * when they clock in. Assignment does not change any money: labor cost comes
- * from approved hours, not from being assigned. */
-export function EstimateEmployeesPanel({
-  companyId,
-  estimateId,
-  onChanged,
-}: {
+ * from approved hours, not from being assigned. Job pay is set per row,
+ * because it replaces hourly pay on Payroll. */
+export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
   companyId: string;
   estimateId: string;
   onChanged?: () => void;
-}) {
+  onSummaryChange?: (s: AssignmentSummary) => void;
+}>(function EstimateEmployeesPanel({ companyId, estimateId, onChanged, onSummaryChange }, ref) {
   const { employeeService, timeEntryService } = useServices();
   const [assigned, setAssigned] = useState<Employee[]>([]);
   // Employees who already have hours on this estimate. They cannot be removed.
@@ -29,7 +35,10 @@ export function EstimateEmployeesPanel({
   const [available, setAvailable] = useState<Employee[]>([]);
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const { ask, dialog } = useConfirmDialog();
 
   const load = useCallback(async () => {
     try {
@@ -45,11 +54,21 @@ export function EstimateEmployeesPanel({
       setAvailable(all.filter((e) => e.isActive && !mine.some((m) => m.id === e.id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load employees.");
+    } finally {
+      setLoading(false);
     }
   }, [employeeService, timeEntryService, companyId, estimateId]);
 
-  async function savePay(employeeId: string, amount: number | null) {
-    const mode = payMode[employeeId] ?? "replace";
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const clearableCount = assigned.filter((e) => !withHours.has(e.id)).length;
+  useEffect(() => {
+    onSummaryChange?.({ count: assigned.length, clearable: clearableCount });
+  }, [assigned.length, clearableCount, onSummaryChange]);
+
+  async function savePay(employeeId: string, amount: number | null, mode: JobPayMode = payMode[employeeId] ?? "replace") {
     setBusy(true);
     setError(null);
     try {
@@ -64,16 +83,12 @@ export function EstimateEmployeesPanel({
     }
   }
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
-
   async function assign() {
     if (!pick) return;
     setBusy(true);
     setError(null);
     try {
+      // Assigning only links the employee to this estimate. It never changes pay.
       await employeeService.assignToEstimate({ companyId, estimateId, employeeId: pick });
       setPick("");
       await load();
@@ -99,92 +114,113 @@ export function EstimateEmployeesPanel({
     }
   }
 
+  async function clearAll() {
+    const removable = assigned.filter((e) => !withHours.has(e.id));
+    if (removable.length === 0) {
+      setError("Nothing to clear. Employees with hours on this estimate stay assigned.");
+      return;
+    }
+    const confirmed = await ask({
+      title: `Remove ${removable.length} employee${removable.length === 1 ? "" : "s"} from this estimate?`,
+      message: "Employees with hours on this estimate stay. Their recorded hours are not affected.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (confirmed === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const e of removable) {
+        await employeeService.unassignFromEstimate({ estimateId, employeeId: e.id });
+      }
+      await load();
+      onChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove these employees.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useImperativeHandle(ref, () => ({ clearAll }));
+
+  const rows: AssignmentRowData[] = assigned.map((e) => {
+    const pay = jobPay.get(e.id);
+    const hasHours = withHours.has(e.id);
+    return {
+      id: e.id,
+      title: e.name,
+      meta: pay
+        ? `Job pay ${pay.mode === "add" ? "plus hourly" : "replaces hourly"} · paid when the project is completed`
+        : "Paid hourly from approved hours",
+      value: pay ? `$${pay.amount.toFixed(2)} job pay` : "Hourly",
+      badge: hasHours ? "Has hours" : null,
+      onRemove: hasHours ? undefined : () => remove(e.id),
+      details: (
+        <div className="flex flex-wrap items-center gap-2">
+          {pay ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => savePay(e.id, null)}
+              className="font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline disabled:opacity-40"
+            >
+              Switch to hourly
+            </button>
+          ) : (
+            <>
+              <select
+                value={payMode[e.id] ?? "replace"}
+                onChange={(ev) => setPayMode((m) => ({ ...m, [e.id]: ev.target.value as JobPayMode }))}
+                aria-label="Job pay mode"
+                className={`${FIELD_CLASS} w-44`}
+              >
+                <option value="replace">Replaces hourly</option>
+                <option value="add">Plus hourly</option>
+              </select>
+              <input
+                inputMode="decimal"
+                placeholder="Job pay $"
+                value={payDraft[e.id] ?? ""}
+                onChange={(ev) => setPayDraft((d) => ({ ...d, [e.id]: ev.target.value }))}
+                className={`${FIELD_CLASS} w-32`}
+              />
+              <button
+                type="button"
+                disabled={busy || (payDraft[e.id] ?? "") === "" || !(Number(payDraft[e.id]) >= 0)}
+                onClick={() => savePay(e.id, Number(payDraft[e.id]))}
+                className={PRIMARY_BTN_SM}
+              >
+                Set job pay
+              </button>
+            </>
+          )}
+        </div>
+      ),
+    };
+  });
+
   return (
-    <div className="space-y-3">
-      {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div>}
-
-      {assigned.length === 0 ? (
-        <p className="text-xs text-gray-600">No employees assigned to this estimate.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {assigned.map((e) => (
-            <li key={e.id} className="space-y-1.5 py-2 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="text-sm font-semibold text-gray-900">{e.name}</span>
-                {withHours.has(e.id) ? (
-                  <span className="text-xs text-gray-600" title="Hours are recorded on this estimate">Has hours</span>
-                ) : (
-                  <button type="button" disabled={busy} onClick={() => remove(e.id)} className="text-xs text-danger hover:underline disabled:opacity-60">
-                    Remove
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
-                {jobPay.has(e.id) ? (
-                  <>
-                    <span className="rounded-full bg-white px-2 py-0.5 font-medium text-[#b4540f]">
-                      Job pay ${jobPay.get(e.id)?.amount.toFixed(2)} · {jobPay.get(e.id)?.mode === "add" ? "plus hourly" : "replaces hourly"}
-                    </span>
-                    <span className="text-gray-600">paid when the project is completed</span>
-                    <button type="button" disabled={busy} onClick={() => savePay(e.id, null)} className="ml-auto text-gray-600 hover:underline disabled:opacity-60">
-                      Switch to hourly
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-gray-600">Hourly</span>
-                    <select
-                      value={payMode[e.id] ?? "replace"}
-                      onChange={(ev) => setPayMode((m) => ({ ...m, [e.id]: ev.target.value as JobPayMode }))}
-                      className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs text-gray-900"
-                      aria-label="Job pay mode"
-                    >
-                      <option value="replace">Replaces hourly</option>
-                      <option value="add">Plus hourly</option>
-                    </select>
-                    <input
-                      inputMode="decimal"
-                      placeholder="Job pay $"
-                      value={payDraft[e.id] ?? ""}
-                      onChange={(ev) => setPayDraft((d) => ({ ...d, [e.id]: ev.target.value }))}
-                      className="ml-auto w-24 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-900 placeholder:text-gray-500"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || !(Number(payDraft[e.id]) >= 0) || (payDraft[e.id] ?? "") === ""}
-                      onClick={() => savePay(e.id, Number(payDraft[e.id]))}
-                      className={buttonClass("secondary", "h-7 px-2.5 text-xs")}
-                    >
-                      Set job pay
-                    </button>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="flex items-center gap-2">
-        <select
-          value={pick}
-          onChange={(e) => setPick(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-        >
-          <option value="">Choose an employee…</option>
-          {available.map((e) => (
-            <option key={e.id} value={e.id}>{e.name}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          disabled={busy || !pick}
-          onClick={assign}
-          className={buttonClass("primary", "h-8 shrink-0")}
-        >
-          Assign
-        </button>
-      </div>
+    <div>
+      {dialog}
+      <AssignmentTab
+        loading={loading}
+        error={error}
+        pickerLabel="Employee"
+        picker={
+          <select value={pick} onChange={(e) => setPick(e.target.value)} className={FIELD_CLASS}>
+            <option value="">Choose an employee…</option>
+            {available.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+        }
+        canAssign={!!pick}
+        assigning={busy}
+        onAssign={assign}
+        emptyText="No employees assigned to this estimate."
+        rows={rows}
+      />
     </div>
   );
-}
+});

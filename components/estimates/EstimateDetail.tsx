@@ -52,6 +52,7 @@ import {
 } from "@/components/expenses/ProjectExpensesPanel";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
 import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSummaryCard";
+import { CARD, EMPTY, NEUTRAL_BTN_SM, PRIMARY_BTN, SM_BTN_BASE, SM_PRIMARY, TAB_ACTIVE, TAB_BASE, TAB_IDLE, TAG_PILL } from "@/components/estimates/cardTheme";
 import { RoofAreaSummaryCard, ROOF_AREA_ROW_GRID } from "@/components/estimates/RoofAreaSummaryCard";
 import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estimates/SubAgentTabsPanel";
 import { usePermission } from "@/lib/hooks/usePermission";
@@ -104,7 +105,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   /** Which panel of the Money card is showing. Panels stay mounted (hidden, not unmounted) so their refs keep working. */
   const [moneyTab, setMoneyTab] = useState<'invoice' | 'expenses' | 'jobcost'>('invoice');
   // Customer card: collapsed by default on phones; always open on desktop (lg+).
-  const [customerOpen, setCustomerOpen] = useState(false);
+  // Open by default: on phones the card starts expanded (lg: always shows it).
+  const [customerOpen, setCustomerOpen] = useState(true);
 
   const expensesPanelRef = useRef<ProjectExpensesPanelRef>(null);
   const paymentsPanelRef = useRef<InvoicePaymentsPanelRef>(null);
@@ -1263,13 +1265,20 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               costing, notes, activity. Same panels as before, grouped. */}
           <aside className="order-2 lg:col-start-2 lg:sticky lg:top-6 lg:self-start flex flex-col gap-4">
 <hr className="border-t-2 border-[#E2E5E0] lg:hidden" />
-<section className="max-lg:order-3 rounded-2xl border border-[#E2E5E0] bg-white p-4 shadow-sm">
+<section className="max-lg:order-1 rounded-2xl border border-[#E2E5E0] bg-white p-4 shadow-sm">
     <button type="button" onClick={() => setCustomerOpen((v) => !v)} aria-expanded={customerOpen}
-      className="flex w-full items-center justify-between lg:hidden">
-      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1B2430]">
-        <Share2 className="size-3 text-[#5B6675]" /> Customer
+      className="flex w-full items-center justify-between gap-3 lg:hidden">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Share2 className="size-3 shrink-0 text-[#5B6675]" />
+        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#1B2430]">Customer</span>
+        {client?.name && <span className="truncate text-xs font-medium text-[#1B2430]">· {client.name}</span>}
       </span>
-      <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
+      <span className="flex shrink-0 items-center gap-2">
+        <span className={`text-[11px] font-medium ${estimate.signature ? "text-[#0B5F5E]" : "text-[#8A93A0]"}`}>
+          {estimate.signature ? "Signed" : "Unsigned"}
+        </span>
+        <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
+      </span>
     </button>
     <div className={`${customerOpen ? "" : "hidden"} lg:block`}>
     {/* Tab Navigation */}
@@ -1277,11 +1286,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <button
         type="button"
         onClick={() => setActiveTab('customer')}
-        className={`flex-1 rounded-t-md px-2 py-1 text-[11px] font-medium transition-all ${
-          activeTab === 'customer'
-            ? 'bg-[#0B5F5E] text-white shadow-sm'
-            : 'bg-[#F8F9F7] text-[#5B6675] hover:bg-[#F8F9F7]'
-        }`}
+        className={`${TAB_BASE} flex-1 ${activeTab === 'customer' ? TAB_ACTIVE : TAB_IDLE}`}
       >
         <span className="flex items-center justify-center gap-1">
           <Share2 className="size-3" /> Customer
@@ -1290,11 +1295,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <button
         type="button"
         onClick={() => setActiveTab('email')}
-        className={`flex-1 rounded-t-md px-2 py-1 text-[11px] font-medium transition-all ${
-          activeTab === 'email'
-            ? 'bg-[#0B5F5E] text-white shadow-sm'
-            : 'bg-[#F8F9F7] text-[#5B6675] hover:bg-[#F8F9F7]'
-        }`}
+        className={`${TAB_BASE} flex-1 ${activeTab === 'email' ? TAB_ACTIVE : TAB_IDLE}`}
       >
         <span className="flex items-center justify-center gap-1">
           <Mail className="size-3" /> Email History
@@ -1315,7 +1316,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={() => setEmailModalOpen(true)}
-              className="hidden h-6 items-center gap-1 rounded-md bg-[#0B5F5E] px-2 text-[11px] font-medium text-white hover:bg-[#0B5F5E] sm:inline-flex"
+              className={`hidden sm:inline-flex ${SM_BTN_BASE} ${SM_PRIMARY}`}
             >
               <Mail className="size-3" /> Send Email
             </button>
@@ -1355,7 +1356,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               <button
                 type="button"
                 onClick={() => { setSignatureNotice(null); setShowSignatureModal(!showSignatureModal); }}
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5B6675] hover:bg-[#F8F9F7] hover:text-[#5B6675]"
+                className={NEUTRAL_BTN_SM}
               >
                 {showSignatureModal ? "Close" : "Manage"}
               </button>
@@ -1421,9 +1422,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             )}
           </div>
 
-{/* Money card: invoices & payments, expenses and job costing as tabs (design: Money). */}
-<div className="max-lg:order-2 rounded-2xl border border-[#c9e3d3] bg-[#edf7f1] p-4 [&_.bg-gray-50]:bg-white [&_.bg-gray-100]:bg-white [&_.bg-emerald-50]:bg-white">
-            <div role="tablist" aria-label="Money" className="mb-3 flex gap-1 border-b border-[#E2E5E0] pb-2">
+{/* Billing & costs card: no header. Invoices & payments, expenses and job cost as tabs. */}
+<div className={`max-lg:order-2 ${CARD}`}>
+            <div role="tablist" aria-label="Billing and costs" className="mb-3 grid grid-cols-3 gap-1.5">
               {([
                 ["invoice", "Invoice & payments"],
                 ["expenses", "Expenses"],
@@ -1435,8 +1436,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   role="tab"
                   aria-selected={moneyTab === key}
                   onClick={() => setMoneyTab(key)}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors ${
-                    moneyTab === key ? "bg-[#16794f] text-white" : "bg-white text-[#5B6675] hover:text-[#16794f]"
+                  className={`flex min-h-[34px] items-center justify-center rounded-md border px-2 py-1 text-center text-xs leading-tight transition-colors ${
+                    moneyTab === key ? TAB_ACTIVE : TAB_IDLE
                   }`}
                 >
                   {label}
@@ -1448,15 +1449,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             {/* Invoice & Payments Feed Card */}
             <section className="flex flex-col justify-between">
               <div>
-                <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <Receipt className="size-4 text-[#0B5F5E]" /> Invoice & Payments
-                </h2>
                 {canSendInvoice && draftInvoice && (
                   <button
                     type="button"
                     onClick={() => handleSendDraftInvoice(draftInvoice)}
                     title="Mark this invoice Sent and lock it"
-                    className="mb-3 inline-flex items-center gap-1.5 rounded-md bg-[#0E7C7B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5F5E]"
+                    className={`mb-3 ${PRIMARY_BTN}`}
                   >
                     Send invoice {draftInvoice.invoiceNumber}
                   </button>
@@ -1464,7 +1462,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 {panelsLoading && invoices.length === 0 ? (
                   <SkeletonLines rows={2} className="py-1" />
                 ) : invoices.length === 0 ? (
-                  <p className="text-xs text-muted-foreground italic py-1">
+                  <p className={EMPTY}>
                     {estimate.status === "approved" || estimate.status === "converted_to_invoice"
                       ? estimate.total > 0
                         ? "Signed, but no invoice exists yet. Create one from this estimate."
@@ -1473,15 +1471,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    <ul className="divide-y divide-border/60">
+                    <ul className="divide-y divide-[#c5e3d3] overflow-hidden rounded-md border border-[#c5e3d3] bg-white">
                       {invoices.map((inv) => (
                         <li key={inv.id}>
-                          <Link href={`/invoices/${inv.id}`} className="flex items-center justify-between gap-2 py-1.5 text-xs hover:text-[#0B5F5E] transition-colors">
-                            <div>
-                              <span className="font-semibold text-foreground">{inv.invoiceNumber}</span>
-                              <span className="ml-1.5 text-muted-foreground capitalize">({inv.status.replace(/_/g, " ")})</span>
+                          <Link href={`/invoices/${inv.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-[#fef6e4]">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="truncate font-medium text-[#0f1f18]">{inv.invoiceNumber}</span>
+                              <span className={`${TAG_PILL} capitalize`}>
+                                {inv.status.replace(/_/g, " ")}
+                              </span>
                             </div>
-                            <span className="font-semibold text-foreground">{formatMoney(inv.total)}</span>
+                            <span className="shrink-0 font-semibold tabular-nums text-zinc-950">{formatMoney(inv.total)}</span>
                           </Link>
                         </li>
                       ))}
@@ -1514,9 +1514,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             {/* Expenses Card */}
             <section className="flex flex-col justify-between">
               <div>
-                <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <Receipt className="size-4 text-[#0B5F5E]" /> Expenses
-                </h2>
                 {estimate.projectId && (
                   <ProjectExpensesPanel
                     ref={expensesPanelRef}

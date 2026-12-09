@@ -1,4 +1,5 @@
 "use client";
+import { PRIMARY_BTN_SM } from "@/components/estimates/cardTheme";
 
 /**
  * Unified cost history for one project (or estimate) — every cost in
@@ -30,7 +31,6 @@
  */
  
 import Link from "next/link";
-import { buttonClass } from "@/components/ui/Button";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 // import { Plus, Pencil, Trash2, Receipt, RotateCcw, HardHat, Briefcase, FileText } from "lucide-react";
 import { Plus, Pencil, Trash2, Receipt, HardHat, Briefcase, FileText, Image as ImageIcon } from "lucide-react";
@@ -49,9 +49,9 @@ const money = (n: number) => n.toLocaleString("en-US", { style: "currency", curr
 /** Source badge — makes "which domain model is this row?" unmissable,
  * since the three are deliberately NOT the same kind of record. */
 const SOURCE_META: Record<CostEntrySource, { label: string; icon: typeof Receipt; className: string }> = {
-  expense: { label: "Expense", icon: Receipt, className: "bg-muted text-muted-foreground" },
-  subcontractor: { label: "Subcontractor", icon: HardHat, className: "bg-[#E7F3F2] text-[#0B5F5E]" },
-  agent: { label: "Agent", icon: Briefcase, className: "bg-success/15 text-success" },
+  expense: { label: "Expense", icon: Receipt, className: "border border-[#c5e3d3] bg-zinc-100 text-zinc-700" },
+  subcontractor: { label: "Subcontractor", icon: HardHat, className: "border border-[#c5e3d3] bg-zinc-100 text-zinc-700" },
+  agent: { label: "Agent", icon: Briefcase, className: "border border-[#c5e3d3] bg-zinc-100 text-zinc-700" },
 };
 
 export interface ProjectExpensesPanelRef {
@@ -207,19 +207,22 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
   }
 
   return (
-    <div className={compact ? "" : "rounded-lg border border-border/60 bg-card p-3.5"}>
+    <div className={compact ? "" : "rounded-xl border border-[#c5e3d3] bg-white p-4"}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        {!compact && (
-          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            <Receipt className="size-3.5 text-[#0B5F5E]" /> Costs
+        {!compact ? (
+          <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500">
+            <Receipt className="size-3.5 text-zinc-500" /> Costs
           </h3>
+        ) : (
+          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500 tabular-nums">
+            {entries.length} {entries.length === 1 ? "cost" : "costs"}
+          </span>
         )}
-        {compact && <span />}
         {canEdit && (
           <button
             type="button"
             onClick={() => setDialogFor("new")}
-            className={buttonClass("success", "h-7 px-2.5 text-xs")}
+            className={PRIMARY_BTN_SM}
           >
             <Plus className="size-3" /> Record
           </button>
@@ -227,39 +230,39 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
       </div>
 
       {(error || actionError) && (
-        <div className="mb-2 rounded-lg bg-danger/10 px-2.5 py-1.5 text-xs text-danger">{error || actionError}</div>
+        <div role="alert" className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error || actionError}</div>
       )}
 
       {/* Totals first — this is what the page is actually for. */}
-      <dl className="mb-2 grid grid-cols-2 gap-1.5 rounded-md bg-muted/50 p-2 text-xs sm:grid-cols-4">
-        <div>
-          <dt className="text-[10px] text-muted-foreground">Total</dt>
-          <dd className="font-semibold text-foreground">{money(totals.total)}</dd>
+      <dl className="mb-2 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-[#c5e3d3] bg-[#f6fbf8] px-3 py-2.5 text-xs sm:grid-cols-4">
+        <div className="min-w-0">
+          <dt className="text-[11px] text-zinc-500">Total</dt>
+          <dd className="font-semibold tabular-nums text-zinc-950">{money(totals.total)}</dd>
         </div>
-        <div>
-          <dt className="text-[10px] text-muted-foreground">Company paid</dt>
-          <dd className="text-foreground">{money(totals.companyPaid)}</dd>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-zinc-500">Company paid</dt>
+          <dd className="tabular-nums text-zinc-950">{money(totals.companyPaid)}</dd>
         </div>
-        <div>
-          <dt className="text-[10px] text-muted-foreground">Owed back</dt>
-          <dd className={totals.outstandingReimbursements > 0 ? "font-medium text-warning-foreground" : "text-foreground"}>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-zinc-500">Owed back</dt>
+          <dd className={`tabular-nums ${totals.outstandingReimbursements > 0 ? "font-semibold text-zinc-950" : "text-zinc-950"}`}>
             {money(totals.outstandingReimbursements)}
           </dd>
         </div>
-        <div>
-          <dt className="text-[10px] text-muted-foreground">Unpaid</dt>
-          <dd className={totals.unpaid > 0 ? "font-medium text-warning-foreground" : "text-foreground"}>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-zinc-500">Unpaid</dt>
+          <dd className={`tabular-nums ${totals.unpaid > 0 ? "font-semibold text-zinc-950" : "text-zinc-950"}`}>
             {money(totals.unpaid)}
           </dd>
         </div>
       </dl>
 
       {loading || entriesLoading ? (
-        <p className="py-4 text-xs text-muted-foreground">Loading costs…</p>
+        <p className="py-4 text-center text-xs text-zinc-500">Loading costs…</p>
       ) : entries.length === 0 ? (
         <EmptyState title="No costs recorded" description="Expenses, subcontractor payments and agent payments for this job will appear here." />
       ) : (
-        <ul className="max-h-56 divide-y divide-border overflow-y-auto pr-1">
+        <ul className="max-h-56 divide-y divide-[#c5e3d3] overflow-y-auto">
           {entries.map((entry) => {
             const meta = SOURCE_META[entry.source];
             const SourceIcon = meta.icon;
@@ -273,40 +276,40 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
             return (
               <li
                 key={`${entry.source}-${entry.id}`}
-                className={`flex items-start justify-between gap-2 py-1.5 text-xs ${busyId === entry.id ? "opacity-50" : ""}`}
+                className={`flex items-start justify-between gap-3 py-2 text-xs ${busyId === entry.id ? "opacity-50" : ""}`}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="font-medium text-foreground">{money(entry.amount)}</span>
-                    <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${meta.className}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold tabular-nums text-zinc-950">{money(entry.amount)}</span>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium ${meta.className}`}>
                       <SourceIcon className="size-2.5" /> {meta.label}
                     </span>
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{entry.category}</span>
+                    <span className="rounded-full border border-[#c5e3d3] bg-white px-2 py-px text-[11px] font-medium text-zinc-600">{entry.category}</span>
                     {expense?.reimbursable && expense.reimbursementStatus === "pending" && (
-                      <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning-foreground">
+                      <span className="rounded-full border border-zinc-300 bg-zinc-100 px-2 py-px text-[11px] font-medium text-zinc-800">
                         Owed to {PAID_BY_LABEL[expense.paidByType].toLowerCase()}
                       </span>
                     )}
                     {expense?.reimbursementStatus === "reimbursed" && (
-                      <span className="rounded-full bg-success/15 px-1.5 py-0.5 text-[10px] text-success">Reimbursed</span>
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px text-[11px] font-medium text-emerald-700">Reimbursed</span>
                     )}
                     {expense && !expense.isPaid && (
-                      <span className="rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger">Unpaid</span>
+                      <span className="rounded-full border border-red-200 bg-red-50 px-2 py-px text-[11px] font-medium text-red-700">Unpaid</span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  <div className="mt-1 text-[11px] text-zinc-500 tabular-nums">
                     {entry.date}
                     {entry.label ? ` · ${entry.label}` : ""}
                     {expense?.paymentMethod ? ` · ${formatPaymentMethod(expense.paymentMethod)}` : ""}
                     {expense && expense.paidByType !== "company" ? ` · paid by ${PAID_BY_LABEL[expense.paidByType].toLowerCase()}` : ""}
                   </div>
-                  {entry.description && <div className="mt-0.5 text-[11px] text-muted-foreground">{entry.description}</div>}
+                  {entry.description && <div className="mt-0.5 text-[11px] text-zinc-500">{entry.description}</div>}
                   {expense && (receiptsByExpense[expense.id]?.length ?? 0) > 0 && (
                     <a
                       href={receiptsByExpense[expense.id][0].receiptFileUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 rounded-md text-[11px] font-medium text-[#0B5F5E] hover:underline"
+                      className="mt-1 inline-flex items-center gap-1 rounded-md text-[11px] font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline"
                     >
                       <ImageIcon className="size-3" /> View receipt
                     </a>
@@ -314,13 +317,13 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                 </div>
 
                 {canEdit && expense && (
-                  <div className="flex shrink-0 gap-0.5">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     {expense.reimbursable && expense.reimbursementStatus === "pending" && (
                       // People are paid back in Payroll only, so the payment gets a date and check #.
                       <Link
                         href={payrollLinkFor(expense)}
                         title="Pay back in Payroll"
-                        className="rounded-md px-1.5 py-1 text-[11px] font-medium text-primary hover:bg-muted"
+                        className="rounded-md px-1.5 py-1 text-[11px] font-medium text-[#17794f] underline-offset-2 hover:bg-[#e3f2ea] hover:underline"
                       >
                         Pay in Payroll →
                       </Link>
@@ -328,7 +331,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                     <button type="button" onClick={() => setDialogFor(expense)}
                       disabled={busyId === expense.id}
                       aria-label={`Edit ${meta.label} cost`} title={`Edit ${meta.label} cost`}
-                      className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">
+                      className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 disabled:opacity-50">
                       <Pencil className="size-3.5" />
                     </button>
                     {/* ADDITIVE — attaching a vendor invoice UPDATES this
@@ -344,10 +347,10 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
       : `Attach invoice to ${meta.label} cost`
   }
   title={expense.dueDate ? "Bill attached — edit" : "Attach vendor invoice"}
-  className={`rounded-md p-1 disabled:opacity-50 ${
+  className={`rounded-md p-1.5 transition-colors disabled:opacity-50 ${
     expense.dueDate
-      ? "text-[#0B5F5E] hover:bg-[#E7F3F2]"
-      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      ? "text-zinc-950 hover:bg-zinc-100"
+      : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950"
   }`}
 >
   <FileText className="size-3.5" />
@@ -355,7 +358,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                     <button type="button" onClick={() => requestDelete(expense, meta.label)}
                       disabled={busyId === expense.id}
                       aria-label={`Delete ${meta.label} cost`} title={`Delete ${meta.label} cost`}
-                      className="rounded-md p-1 text-gray-600 hover:bg-danger/10 hover:text-danger disabled:opacity-50">
+                      className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-50">
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -399,19 +402,19 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
       <Modal open={!!deleteTarget} onClose={() => { if (busyId === null) setDeleteTarget(null); }} title="Delete this cost?">
         {deleteTarget && (
           <div className="space-y-3 text-sm">
-            <p className="text-foreground">
-              Delete this {money(deleteTarget.expense.amount)} {deleteTarget.sourceLabel.toLowerCase()} cost? This can be
+            <p className="text-zinc-950">
+              Delete this <span className="tabular-nums">{money(deleteTarget.expense.amount)}</span> {deleteTarget.sourceLabel.toLowerCase()} cost? This can be
               restored later.
             </p>
             {actionError && (
-              <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{actionError}</div>
+              <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</div>
             )}
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
                 disabled={busyId !== null}
-                className={buttonClass("secondary", "h-8")}
+                className="h-[38px] rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-950 hover:bg-[#f6fbf8] disabled:opacity-40"
               >
                 Cancel
               </button>
@@ -419,7 +422,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                 type="button"
                 onClick={handleDelete}
                 disabled={busyId !== null}
-                className={buttonClass("danger", "h-8")}
+                className="h-[38px] rounded-md border border-red-700 bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-40"
               >
                 {busyId !== null ? "Deleting…" : "Delete"}
               </button>

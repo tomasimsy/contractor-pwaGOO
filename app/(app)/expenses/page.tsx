@@ -16,6 +16,7 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListPager, useDebouncedValue } from "@/components/ui/ListPager";
+import { useLatestRequest } from "@/lib/hooks/useLatestRequest";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { usePermission } from "@/lib/hooks/usePermission";
@@ -49,6 +50,7 @@ function ExpensesContent() {
   const [receiptsByExpense, setReceiptsByExpense] = useState<Record<string, ExpenseReceipt[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const begin = useLatestRequest();
   const [searchInput, setSearchInput] = useState("");
   const query = useDebouncedValue(searchInput.trim());
   const [typeFilter, setTypeFilter] = useState<ExpenseType | "all">("all");
@@ -67,6 +69,7 @@ function ExpensesContent() {
   const companyId = profile?.companyId ?? null;
   const load = useCallback(async () => {
     if (!companyId) return;
+    const isCurrent = begin();
     setLoading(true);
     setError(null);
     try {
@@ -79,6 +82,7 @@ function ExpensesContent() {
       });
       // A page past the end (the register shrank under us) comes back
       // empty: show the first page rather than an empty list.
+      if (!isCurrent()) return;
       if (result.rows.length === 0 && page > 1) {
         setPage(1);
         return;
@@ -91,20 +95,25 @@ function ExpensesContent() {
         expenseService.totalsFor(companyId, { search: query, type: typeFilter }),
         estimateService.listByIds(estimateIds),
       ]);
+      if (!isCurrent()) return;
       setTotals(summary);
       setEstimatesById(Object.fromEntries(estimates.map((e) => [e.id, e])));
       // Best-effort — a failed lookup just means no photo indicator
       // shows, never blocks the register from loading.
       expenseReceiptService
         .listForExpenses(result.rows.map((e) => e.id))
-        .then(setReceiptsByExpense)
-        .catch(() => setReceiptsByExpense({}));
+        .then((receipts) => {
+          if (isCurrent()) setReceiptsByExpense(receipts);
+        })
+        .catch(() => {
+          if (isCurrent()) setReceiptsByExpense({});
+        });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load expenses.");
+      if (isCurrent()) setError(err instanceof Error ? err.message : "Failed to load expenses.");
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [expenseService, estimateService, expenseReceiptService, companyId, query, typeFilter, sortKey, page]);
+  }, [expenseService, estimateService, expenseReceiptService, companyId, query, typeFilter, sortKey, page, begin]);
 
   const { ask, dialog } = useConfirmDialog();
 
