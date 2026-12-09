@@ -10,14 +10,18 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
 1. **Fit on mobile AND desktop before you ship.** Every UI change must look
    right at phone width (~375px) and desktop width (~1280px+). Nothing may
    overlap, crowd, wrap awkwardly or push other controls off the line.
-   Take screenshots at both widths and look at them before opening a PR.
-   Example of unacceptable work: the "How this page works" link was dropped
-   into the Expenses page's header bar, and on mobile it overlapped the
-   other items there.
+   Scar: the "How this page works" link was dropped into the Expenses
+   page's header bar and overlapped the other items on mobile.
+   Visual QA (Playwright is installed): run the app, open each affected
+   page at both widths, screenshot, look for overlap, overflow, spacing
+   problems, repetition and generic AI/SaaS patterns, fix, re-check.
+   Compiling is not proof the UI is right.
 2. **Match the app's design system and theme.** New elements must look like
-   they belong: reuse the existing components, type scale, colours and
-   placement patterns. Never just shove something in because it was asked
-   for; find the place in the existing layout where it fits.
+   they belong. Never just shove something in because it was asked for;
+   find the place in the existing layout where it fits. Before changing a
+   page, read its implementation, components, data and the patterns used
+   elsewhere, then reuse: no new component when one already does the job,
+   no slightly different versions of the same pattern.
 3. **Unclear request: ask only when it matters.** Covers any request, not
    just UI. If it can be read more than one way AND the answer would change
    something expensive to undo, ask ONE clarifying question before doing
@@ -28,7 +32,10 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
    and say what changed.
 5. **Only change what was asked.** Don't touch code, UI or behaviour the
    owner didn't ask about. If you spot something else worth fixing, mention
-   it and ask; don't fix it on your own.
+   it and ask; don't fix it on your own. Visual work never changes business
+   logic or breaks: database/Supabase queries, auth, permissions, RLS,
+   estimate/invoice/financial calculations, PDF generation, email, client
+   portal, existing routes, existing API behaviour.
 6. **Plan tool calls and batch them.** Work out the calls up front and run
    independent ones together instead of one at a time.
 
@@ -36,13 +43,9 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
 
 ## Core Design Principle
 
-Build interfaces that look intentionally designed by a professional product designer and developer — NOT like an AI-generated website.
+OSRPros is a professional roofing and renovation business. The software must feel like real, production-grade business software for contractors, estimators, project managers and office staff, designed by a professional product designer, NOT like an AI-generated website or generic SaaS template. If a design looks like something an AI UI generator would produce, redesign it.
 
-OSRPros is a professional roofing and renovation business. The software should feel like real, production-grade business software built for contractors, estimators, project managers, and office staff.
-
-Do not default to generic SaaS aesthetics.
-
-If a design looks like something commonly produced by an AI UI generator, redesign it.
+The goal is not "fancy". Distinctive > generic. Intentional > decorative. Useful > trendy. Professional > flashy. Human-designed > AI-generated.
 
 ## Visual Direction
 
@@ -164,17 +167,6 @@ Icons must communicate something useful.
 
 Avoid generic AI-looking icon compositions.
 
-## Components
-
-Before creating a new component:
-
-1. Check whether an existing component already performs the same role.
-2. Reuse existing patterns whenever appropriate.
-3. Maintain visual consistency across the application.
-4. Do not create slightly different versions of the same UI pattern.
-
-Do not duplicate UI patterns unnecessarily.
-
 ## Responsive Design
 
 Desktop and mobile should feel intentionally designed.
@@ -198,39 +190,6 @@ For desktop:
 - Avoid excessively narrow content
 - Avoid filling the screen with unnecessary cards
 - Maintain clear visual hierarchy
-
-## Existing Application
-
-Before redesigning a page:
-
-1. Inspect the existing implementation.
-2. Understand existing components.
-3. Understand the existing data structure.
-4. Identify patterns already used elsewhere in the application.
-5. Reuse existing functionality.
-6. Do not change business logic merely to redesign UI.
-
-Do not rewrite working functionality just to change visual appearance.
-
-## Playwright Visual QA
-
-When Playwright is available, use it for meaningful frontend changes.
-
-After implementing a significant UI change:
-
-1. Run the application.
-2. Open the affected page with Playwright.
-3. Inspect the rendered interface.
-4. Check desktop dimensions.
-5. Check mobile dimensions.
-6. Look for visual inconsistencies.
-7. Look for overflow and spacing problems.
-8. Look for unnecessary repetition.
-9. Look for generic AI/SaaS patterns.
-10. Fix issues found during inspection.
-11. Re-check the page.
-
-Do not assume the UI is correct merely because the code compiles.
 
 ## Anti-AI Design Check
 
@@ -268,39 +227,3 @@ First determine:
 - Mobile behavior
 
 Then implement.
-
-## Preserve Existing Functionality
-
-Visual redesign must not break:
-
-- Database operations
-- Supabase queries
-- Authentication
-- Permissions
-- RLS
-- Estimate calculations
-- Invoice calculations
-- Financial calculations
-- PDF generation
-- Email functionality
-- Client portal functionality
-- Existing routes
-- Existing API behavior
-
-When modifying frontend code, preserve the application's existing business logic unless explicitly instructed otherwise.
-
-## Final Rule
-
-The goal is not to make the interface "fancy."
-
-The goal is to make OSRPros feel like a real, carefully designed professional product.
-
-Distinctive > generic.
-
-Intentional > decorative.
-
-Useful > trendy.
-
-Professional > flashy.
-
-Human-designed > AI-generated.
