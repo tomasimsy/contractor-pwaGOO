@@ -71,7 +71,12 @@ export async function proxy(request: NextRequest) {
   // direct anon read of `estimates` returns []. The secret token in the
   // query string is the credential; this middleware was never what
   // protected them.
-  const isPublicShareRoute = pathname.startsWith("/portal/") || pathname.startsWith("/invoice/");
+  const isPublicShareRoute =
+    pathname.startsWith("/portal/") ||
+    pathname.startsWith("/invoice/") ||
+    // Editable PDF copy of an estimate: authorized by its own signed,
+    // expiring link (lib/pdf/editableCopyLink.ts), read-only.
+    pathname.startsWith("/estimate-copy/");
   // The marketing/landing page. `/` (app/page.tsx) already redirects a
   // SIGNED-IN visitor straight to /dashboard itself — this exemption
   // only stops a SIGNED-OUT visitor from being 302'd to /login before

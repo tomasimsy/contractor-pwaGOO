@@ -73,6 +73,47 @@ export const PDF_STYLES = `
     box-shadow: 0 2px 8px rgba(0,0,0,0.15);
   }
   .print-btn:hover { background: #3a4149; }
+
+  /* Staff-only "Edit text" bar (pdfDocument editable: true). Edits live
+     only in this browser tab and in the PDF the browser saves from it;
+     nothing is sent back to the server. */
+  .edit-bar {
+    position: sticky; top: 0; z-index: 1000;
+    max-width: 860px; margin: -24px auto 16px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 0; background: #eef0f2;
+    border-bottom: 1px solid #d5d9dd;
+  }
+  .edit-bar-note { flex: 1; min-width: 0; font-size: 12px; color: #4b5563; line-height: 1.35; }
+  .edit-bar-note strong { color: #1f2429; }
+  .edit-bar button {
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 8px 14px; border-radius: 6px; white-space: nowrap; min-height: 36px;
+  }
+  .edit-btn { background: #fff; color: #1f2429; border: 1px solid #c4c9ce; }
+  .edit-btn:hover { border-color: #1f2429; }
+  .edit-btn[aria-pressed="true"] { background: #1f2429; color: #fff; border-color: #1f2429; }
+  .reset-btn { background: none; color: #4b5563; border: 1px solid transparent; text-decoration: underline; padding-left: 6px; padding-right: 6px; }
+  .reset-btn[hidden] { display: none; }
+  .save-btn { background: #1f2429; color: #fff; border: 1px solid #1f2429; }
+  .save-btn:hover { background: #3a4149; }
+  body.editing .document { outline: 2px dashed #9aa2ab; outline-offset: 4px; }
+  body.editing [data-editable] { cursor: text; border-radius: 2px; }
+  body.editing [data-editable]:hover { box-shadow: 0 0 0 2px #fde68a; }
+  body.editing [data-editable]:focus { outline: none; box-shadow: 0 0 0 2px #1f2429; background: #fffbea; }
+  /* Phones render this page at desktop width (no viewport tag, so the
+     document keeps its print layout); scale the bar up so it stays
+     readable and tappable there. */
+  @media (pointer: coarse) and (max-width: 1000px) {
+    .edit-bar { gap: 14px; padding: 18px 0; }
+    .edit-bar-note { font-size: 24px; }
+    .edit-bar button { font-size: 26px; min-height: 76px; padding: 0 26px; border-radius: 10px; }
+  }
+  @media print {
+    .edit-bar { display: none; }
+    body.editing .document { outline: none; }
+    body.editing [data-editable] { box-shadow: none !important; background: none !important; }
+  }
   .document {
     max-width: 860px; margin: 0 auto; background: #fff;
     padding: 56px; border: 1px solid #e2e5e8;
@@ -157,10 +198,87 @@ export const PDF_STYLES = `
   .final-page-break { page-break-before: always; break-before: page; }
 `;
 
+// Inline script for the staff "Edit text" bar. Plain DOM, no framework:
+// the page is a standalone HTML document. Edits are never sent anywhere.
+// Paste is forced to plain text so pasted formatting can't break the
+// document's layout.
+const EDIT_SCRIPT = `
+(function () {
+  var doc = document.querySelector('.document');
+  var btn = document.getElementById('edit-toggle');
+  var reset = document.getElementById('edit-reset');
+  var note = document.getElementById('edit-note');
+  var original = doc.innerHTML;
+  var IDLE = note.innerHTML;
+  var ON = '<strong>Editing.</strong> Click any text to change it. Changes go into the PDF you save only. Your records stay as they are.';
+  // Each text-bearing element is its own editing area, so a selection
+  // can't run across blocks and merge, say, the company name into the
+  // address line below it.
+  function editables() {
+    var out = [];
+    doc.querySelectorAll('*').forEach(function (el) {
+      for (var n = el.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue.trim()) { out.push(el); break; }
+      }
+    });
+    return out;
+  }
+  var editing = false;
+  function set(on) {
+    editing = on;
+    editables().forEach(function (el) {
+      if (on) { el.setAttribute('data-editable', ''); el.contentEditable = 'true'; }
+      else { el.removeAttribute('data-editable'); el.removeAttribute('contenteditable'); }
+    });
+    document.body.classList.toggle('editing', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.textContent = on ? 'Done editing' : 'Edit text';
+    note.innerHTML = on ? ON : IDLE;
+  }
+  btn.addEventListener('click', function () { set(!editing); });
+  doc.addEventListener('input', function () { reset.hidden = false; });
+  doc.addEventListener('paste', function (e) {
+    e.preventDefault();
+    var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && editing) set(false);
+  });
+  reset.addEventListener('click', function () {
+    var was = editing;
+    set(false);
+    doc.innerHTML = original;
+    reset.hidden = true;
+    if (was) set(true);
+  });
+  document.getElementById('edit-save').addEventListener('click', function () {
+    if (editing) set(false);
+    window.print();
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (!reset.hidden) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+`;
+
 export function pdfDocument(opts: {
   docTitle: string; // <title> tag
   bodyHtml: string;
+  // Staff view only: shows an "Edit text" bar that makes the document's
+  // text editable in the browser before "Save as PDF". Edits are local
+  // to the tab. Never set for customer-token downloads or server-side
+  // PDF rendering (htmlToPdfBuffer runs with JavaScript off anyway).
+  editable?: boolean;
 }) {
+  const toolbar = opts.editable
+    ? `<div class="edit-bar no-print">
+        <div class="edit-bar-note" id="edit-note">Need to change a name, phone or email on this copy? <strong>Edit text</strong> first, then save.</div>
+        <button type="button" class="reset-btn" id="edit-reset" hidden>Undo all edits</button>
+        <button type="button" class="edit-btn" id="edit-toggle" aria-pressed="false">Edit text</button>
+        <button type="button" class="save-btn" id="edit-save">Save as PDF</button>
+      </div>`
+    : `<button class="print-btn no-print" onclick="window.print()">Save as PDF</button>`;
   return `
     <!DOCTYPE html>
     <html>
@@ -170,10 +288,11 @@ export function pdfDocument(opts: {
       <style>${PDF_STYLES}</style>
     </head>
     <body>
-      <button class="print-btn no-print" onclick="window.print()">Save as PDF</button>
+      ${toolbar}
       <div class="document">
         ${opts.bodyHtml}
       </div>
+      ${opts.editable ? `<script>${EDIT_SCRIPT}</script>` : ""}
     </body>
     </html>
   `;
