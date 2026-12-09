@@ -328,7 +328,10 @@ export async function loadEstimateProposalData(
 /** Pure — no I/O. Same template every existing estimate PDF has
  * rendered; only moved here so it has a second caller (the emailed
  * PDF) without a second copy of ~1500 lines of markup. */
-export function renderEstimateProposalHtml(data: EstimateProposalData): { docTitle: string; bodyHtml: string } {
+export function renderEstimateProposalHtml(
+  data: EstimateProposalData,
+  options: { editableCopy?: boolean } = {}
+): { docTitle: string; bodyHtml: string } {
   const {
     estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, roofingAreaLineItems, estimatePhotosByType, photoUrl, origin,
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
@@ -479,7 +482,8 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
          total field — the same field the overall subtotal already
          sums, never a separately computed number. -->
     ${
-      estimateItems.length > 0
+      // The editable copy shows only the Summary total (no item breakdown).
+      estimateItems.length > 0 && !options.editableCopy
         ? `
           <div class="section">
             <div class="section-title">Additional Items</div>
@@ -582,14 +586,20 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       <div class="section-title">Payment</div>
       <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; font-size: 11px; line-height: 1.6; color: #374151;">
         ${
-          company.payment_instructions
-            ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
-            : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
-        }
+          // The editable copy never prints the company's payment details:
+          // a placeholder the sender fills in instead.
+          options.editableCopy
+            ? `<div style="color:#6b7280; font-style:italic;">[Payment details]</div>`
+            : `${
+                company.payment_instructions
+                  ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
+                  : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
+              }
         <div style="border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; font-size: 10px; color: #6b7280;">
           Make checks payable to: <strong style="color: #111827;">${escapeHtml(company.company_name)}</strong><br>
           Mailing address: <span style="color: #111827;">${escapeHtml(company.company_address)}</span>
-        </div>
+        </div>`
+        }
       </div>
     </div>
 

@@ -101,6 +101,9 @@ export const PDF_STYLES = `
   body.editing [data-editable] { cursor: text; border-radius: 2px; }
   body.editing [data-editable]:hover { box-shadow: 0 0 0 2px #fde68a; }
   body.editing [data-editable]:focus { outline: none; box-shadow: 0 0 0 2px #1f2429; background: #fffbea; }
+  /* The Summary Total bar is dark with white text: a focused field there
+     keeps the bar's colour instead of the pale focus fill, which hid it. */
+  body.editing .summary-row.balance [data-editable]:focus { background: none; box-shadow: 0 0 0 2px #fde68a; }
   /* Phones render this page at desktop width (no viewport tag, so the
      document keeps its print layout); scale the bar up so it stays
      readable and tappable there. */
