@@ -59,7 +59,8 @@ import type {
   InvoiceListRow,
   InvoiceListSummary,
 } from "../invoiceService";
-import type { UUID, QueryScope, ValidationResult } from "../types";
+import { CLOSABLE_INVOICE_STATUSES } from "../invoiceService";
+import type { UUID, QueryScope, ValidationResult, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { EstimateService } from "../estimateService";
@@ -106,6 +107,8 @@ interface InvoiceRow {
   deleted_by: string | null;
   deleted_at: string | null;
   delete_reason: string | null;
+  closed_out_at?: string | null;
+  closed_out_reason?: string | null;
 }
 
 /** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
@@ -243,6 +246,8 @@ export function createSupabaseInvoiceService(
       deletedBy: row.deleted_by,
       deletedAt: row.deleted_at,
       deleteReason: row.delete_reason,
+      closedOutAt: row.closed_out_at ?? null,
+      closedOutReason: (row.closed_out_reason as CloseOutReason | null | undefined) ?? null,
     };
   }
 
@@ -412,6 +417,7 @@ export function createSupabaseInvoiceService(
     project_name: string | null;
     client_name: string | null;
     estimate_title: string | null;
+    closed_out_at?: string | null;
     total_count?: number | string;
   }
 
@@ -434,6 +440,7 @@ export function createSupabaseInvoiceService(
       projectName: row.project_name,
       clientName: row.client_name,
       estimateTitle: row.estimate_title,
+      closedOutAt: row.closed_out_at ?? null,
     };
   }
 
@@ -468,6 +475,7 @@ export function createSupabaseInvoiceService(
         paid: n("paid_count"),
         cancelled: n("cancelled_count"),
         void: n("void_count"),
+        closed_out: n("closed_out_count"),
       },
       outstanding: { amount: n("outstanding_amount"), count: n("outstanding_count") },
       overdue: { amount: n("overdue_amount"), count: n("overdue_count") },
@@ -936,6 +944,30 @@ export function createSupabaseInvoiceService(
     if (error) throw new Error(`Failed to restore invoice: ${error.message}`);
   }
 
+  async function closeOut(invoiceId: UUID, reason: CloseOutReason): Promise<Invoice> {
+    const invoice = await getById(invoiceId);
+    if (!invoice) throw new Error("Invoice not found.");
+    if (invoice.closedOutAt) return invoice;
+    if (!CLOSABLE_INVOICE_STATUSES.includes(invoice.status)) {
+      throw new Error("Only a paid, cancelled or void invoice can be closed out.");
+    }
+    const { error } = await supabase
+      .from("invoices")
+      .update({ closed_out_at: new Date().toISOString(), closed_out_reason: reason })
+      .eq("id", invoiceId)
+      .is("closed_out_at", null);
+    if (error) throw new Error(`Failed to close out invoice: ${error.message}`);
+    return (await getById(invoiceId)) ?? invoice;
+  }
+
+  async function reopen(invoiceId: UUID): Promise<Invoice> {
+    const { error } = await supabase.from("invoices").update({ closed_out_at: null, closed_out_reason: null }).eq("id", invoiceId);
+    if (error) throw new Error(`Failed to reopen invoice: ${error.message}`);
+    const invoice = await getById(invoiceId);
+    if (!invoice) throw new Error("Invoice not found.");
+    return invoice;
+  }
+
   return {
     getById,
     listForProject,
@@ -954,5 +986,7 @@ export function createSupabaseInvoiceService(
     refreshStatus,
     softDelete,
     restore,
+    closeOut,
+    reopen,
   };
 }

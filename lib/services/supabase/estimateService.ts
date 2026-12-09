@@ -62,8 +62,8 @@
  * delete/restore) already does.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Estimate, EstimateLineItem, EstimateService, EstimateSummaryQuery, EstimateSummaryPage, ScopeLine } from "../estimateService";
-import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope } from "../types";
+import { CLOSABLE_ESTIMATE_STATUSES, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ProjectService } from "../projectService";
@@ -98,6 +98,8 @@ interface EstimateRow {
   estimate_type: "standard" | "roofing";
   terms_template: string | null;
   profile_id: string | null;
+  closed_out_at?: string | null;
+  closed_out_reason?: string | null;
 }
 
 /** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
@@ -151,6 +153,8 @@ function rowToEstimate(row: EstimateRow): Estimate {
     deletedBy: row.deleted_by,
     deletedAt: row.deleted_at,
     deleteReason: row.delete_reason,
+    closedOutAt: row.closed_out_at ?? null,
+    closedOutReason: (row.closed_out_reason as CloseOutReason | null | undefined) ?? null,
   };
 }
 
@@ -995,6 +999,36 @@ export function createSupabaseEstimateService(
     if (error) throw new Error(`Failed to restore estimate: ${error.message}`);
   }
 
+  async function closeOut(estimateId: UUID, reason: CloseOutReason): Promise<Estimate> {
+    const current = await getById(estimateId);
+    if (!current) throw new Error("Estimate not found.");
+    if (current.closedOutAt) return current;
+    if (!CLOSABLE_ESTIMATE_STATUSES.includes(current.status)) {
+      throw new Error("This estimate has been turned into an invoice; it leaves the active list on its own.");
+    }
+    const { data, error } = await supabase
+      .from("estimates")
+      .update({ closed_out_at: new Date().toISOString(), closed_out_reason: reason })
+      .eq("id", estimateId)
+      .is("closed_out_at", null)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to close out estimate: ${error.message}`);
+    return data ? rowToEstimate(data as EstimateRow) : ((await getById(estimateId)) ?? current);
+  }
+
+  async function reopen(estimateId: UUID): Promise<Estimate> {
+    const { data, error } = await supabase
+      .from("estimates")
+      .update({ closed_out_at: null, closed_out_reason: null })
+      .eq("id", estimateId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to reopen estimate: ${error.message}`);
+    if (!data) throw new Error("Estimate not found.");
+    return rowToEstimate(data as EstimateRow);
+  }
+
   const LIST_PAGE_SORT_COLUMN: Record<string, string> = {
     createdAt: "created_at",
     updatedAt: "updated_at",
@@ -1004,7 +1038,7 @@ export function createSupabaseEstimateService(
 
   async function listPage(params: {
     companyId: UUID;
-    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+    lifecycle: EstimateListLifecycle;
     estimateType?: "all" | "standard" | "roofing";
     search?: string;
     sortKey?: "createdAt" | "updatedAt" | "total" | "estimateNumber";
@@ -1026,7 +1060,7 @@ export function createSupabaseEstimateService(
     // the backfill migration), so PostgREST can't infer a direction on
     // its own and returns "more than one relationship was found"
     // without an explicit constraint hint.
-    const needsProjectJoin = lifecycle !== "all";
+    const needsProjectJoin = lifecycle !== "all" && lifecycle !== "closed_out";
     const projectEmbed = needsProjectJoin
       ? "project:projects!estimates_project_id_fkey!inner(id, name, status)"
       : "project:projects!estimates_project_id_fkey(id, name, status)";
@@ -1039,7 +1073,13 @@ export function createSupabaseEstimateService(
 
     if (estimateType !== "all") query = query.eq("estimate_type", estimateType);
 
+    // Closed-out estimates show only in their own tab.
+    query = lifecycle === "closed_out" ? query.not("closed_out_at", "is", null) : query.is("closed_out_at", null);
+
     switch (lifecycle) {
+      case "active":
+        query = query.in("status", ["draft", "sent", "viewed", "approved"]).not("project.status", "in", "(completed,archived)");
+        break;
       case "draft":
         query = query.eq("status", "draft").not("project.status", "in", "(completed,archived)");
         break;
@@ -1095,5 +1135,5 @@ export function createSupabaseEstimateService(
     return { rows, total: count ?? 0 };
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }

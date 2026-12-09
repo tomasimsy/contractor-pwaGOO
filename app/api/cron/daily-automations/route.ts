@@ -15,10 +15,12 @@ import {
   AUTOMATION_META,
   AUTOMATION_RUNTIME,
   computeDueDate,
+  findSentEstimates,
   isDue,
   type AutomationKey,
 } from "@/lib/services/emailAutomationRegistry";
 import { getEffectiveAutomationSettings } from "@/lib/emailAutomationSettings";
+import { runCloseOuts } from "@/lib/services/closeOut";
 
 /**
  * Single daily cron entry point — this app's first scheduled job.
@@ -38,6 +40,10 @@ import { getEffectiveAutomationSettings } from "@/lib/emailAutomationSettings";
  *   2. Weekly owner digest push — Mondays only.
  *   3. "Unstaffed job starting soon" push — 3 days before a project's
  *      startDate if it still has no assignedUserId.
+ *   4. Close-out (lib/services/closeOut.ts) — after the emails, so a
+ *      day's close-out notice always goes out before anything closes.
+ *      Paid invoices and unanswered estimates are hidden from the
+ *      working lists. Nothing is deleted.
  *
  * Each company, and each check within a company, is wrapped so one
  * failure never blocks another — same discipline as the payment
@@ -91,7 +97,7 @@ export async function GET(request: NextRequest) {
   }
 
   const isMonday = new Date().getUTCDay() === 1;
-  const results = { automations: 0, digests: 0, unstaffedAlerts: 0, errors: 0 };
+  const results = { automations: 0, digests: 0, unstaffedAlerts: 0, closedOutInvoices: 0, closedOutEstimates: 0, errors: 0 };
 
   const services = createServerAppServices(supabase);
 
@@ -122,6 +128,24 @@ export async function GET(request: NextRequest) {
     } catch (err) {
       results.errors++;
       console.error(`Daily automations: unstaffed alert failed for company ${companyId}:`, err);
+    }
+
+    try {
+      // Close-out timing follows the notice's own delay setting, so moving
+      // the notice moves the close-out with it.
+      const notice = await getEffectiveAutomationSettings(supabase, companyId, "estimate_closeout_notice");
+      const closed = await runCloseOuts(
+        services,
+        companyId,
+        await findSentEstimates(supabase, companyId),
+        { value: notice.delayValue, unit: notice.delayUnit }
+      );
+      results.closedOutInvoices += closed.invoices;
+      results.closedOutEstimates += closed.estimates;
+      results.errors += closed.errors;
+    } catch (err) {
+      results.errors++;
+      console.error(`Daily automations: close-out failed for company ${companyId}:`, err);
     }
   }
 

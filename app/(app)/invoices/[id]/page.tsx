@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Pencil, Trash2, Ban, Send, Download, Copy, Check, Wallet } from "lucide-react";
+import { Pencil, Trash2, Ban, Send, Download, Copy, Check, Wallet, Archive, ArchiveRestore } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
@@ -17,6 +17,7 @@ import { sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculate
 import { isRevenueInvoice } from "@/lib/services/financialEngine";
 import { supabase } from "@/lib/supabase/client";
 import type { Invoice, InvoiceLineItem, InvoiceLifecycleStatus, InvoiceStatus } from "@/lib/services/invoiceService";
+import { CLOSABLE_INVOICE_STATUSES } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
@@ -185,6 +186,20 @@ function InvoiceDetailContent() {
     }
   }
 
+  /** Close out hides a finished invoice from the lists; Reopen brings it back.
+   * Neither touches totals, payments or reports. */
+  async function handleCloseOut(reopen: boolean) {
+    if (!invoice) return;
+    setActionError(null);
+    try {
+      if (reopen) await invoiceService.reopen(invoice.id);
+      else await invoiceService.closeOut(invoice.id, "manual");
+      await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to update the invoice.");
+    }
+  }
+
   async function handleConfirmVoid() {
     if (!invoice) return;
     setVoiding(true);
@@ -264,6 +279,13 @@ function InvoiceDetailContent() {
 
   const isDraft = invoice.lifecycleStatus === "draft";
   const isTerminal = invoice.lifecycleStatus === "cancelled" || invoice.lifecycleStatus === "void";
+  const isClosedOut = !!invoice.closedOutAt;
+  /** Close out is offered only once nothing is left to do on the invoice. */
+  const canCloseOut = canUpdate && (isClosedOut || CLOSABLE_INVOICE_STATUSES.includes(invoice.status));
+  const closeOutLabel = isClosedOut ? "Reopen" : "Close out";
+  const closeOutTitle = isClosedOut
+    ? "Reopen — put this invoice back in the invoice lists"
+    : "Close out — hide this finished invoice from the invoice lists. It still counts in every report.";
   const balance = summary?.remainingBalance ?? 0;
   const pastDue = balance > 0 ? daysPastDue(invoice.dueDate) : null;
   // Same rule as the invoices list: any invoice still owed money can take a payment.
@@ -297,6 +319,11 @@ function InvoiceDetailContent() {
           {canUpdate && !isDraft && !isTerminal && (
             <button type="button" onClick={() => setVoidConfirmOpen(true)} aria-label="Void invoice" className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-danger">
               <Ban className="size-4" />
+            </button>
+          )}
+          {canCloseOut && (
+            <button type="button" onClick={() => handleCloseOut(isClosedOut)} aria-label={closeOutLabel} title={closeOutTitle} className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-foreground">
+              {isClosedOut ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
             </button>
           )}
           <button
@@ -386,6 +413,11 @@ function InvoiceDetailContent() {
                 <Ban className="size-3.5" /> Void
               </button>
             )}
+            {canCloseOut && (
+              <button type="button" onClick={() => handleCloseOut(isClosedOut)} title={closeOutTitle} className={BUTTON_GHOST}>
+                {isClosedOut ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />} {closeOutLabel}
+              </button>
+            )}
             <button
               type="button"
               onClick={openDeleteConfirm}
@@ -400,6 +432,12 @@ function InvoiceDetailContent() {
       </div>
 
       {actionError && <div className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{actionError}</div>}
+      {isClosedOut && (
+        <div className="mt-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+          Closed out {new Date(invoice.closedOutAt!).toLocaleDateString()}
+          {invoice.closedOutReason === "paid" ? ", paid in full" : ""}. Hidden from the lists (see More › Closed out). Still counts in every report.
+        </div>
+      )}
       {invoice.hasTotalDrift && (
         <div className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
           This issued invoice&apos;s total ({formatMoney(invoice.total)}) does not match the sum of its line items

@@ -27,7 +27,7 @@ import { createFilteringService, type FilteringService } from "../filteringServi
 import { createValidationService, type ValidationService } from "../validationService";
 import { createReconciliationService, type ReconciliationLogSink, type MutationTrigger } from "../reconciliationService";
 import { withAutoReconciliation, resolveProjectIdViaInvoice } from "../autoReconciliation";
-import type { ReconciliationReport } from "../types";
+import type { ReconciliationReport, CloseOutReason } from "../types";
 import { createGeneralLedgerService } from "../generalLedgerService";
 import { createFinancialStatementsService } from "../financialStatementsService";
 import { createAccountsReceivableService } from "../accountsReceivableService";
@@ -37,7 +37,7 @@ import { createReportingService } from "../reportingService";
 import { createInMemoryPayrollService, type Payee, type PayRun } from "../payrollService";
 import { createInMemoryLocationService, type Location } from "../locationService";
 import type { ProjectService, Project, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
-import type { EstimateService, Estimate, EstimateLineItem, EstimateSummaryQuery, EstimateSummaryPage, ScopeLine } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, type EstimateService, type Estimate, type EstimateLineItem, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem, ChangeOrderListQuery, ChangeOrderListPage } from "../changeOrderService";
 import type {
   InvoiceService,
@@ -49,6 +49,7 @@ import type {
   InvoiceListRow,
   InvoiceListSummary,
 } from "../invoiceService";
+import { CLOSABLE_INVOICE_STATUSES } from "../invoiceService";
 import type { PaymentService, CustomerPayment } from "../paymentService";
 import type {
   ExpenseService,
@@ -792,6 +793,26 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     store.estimates.set(estimateId, { ...estimate, deletedAt: null, deleteReason: null });
   }
 
+  async function closeOut(estimateId: UUID, reason: CloseOutReason): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    if (estimate.closedOutAt) return estimate;
+    if (!CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)) {
+      throw new Error("This estimate has been turned into an invoice; it leaves the active list on its own.");
+    }
+    const updated = { ...estimate, closedOutAt: now(), closedOutReason: reason };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
+  async function reopen(estimateId: UUID): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    const updated = { ...estimate, closedOutAt: null, closedOutReason: null };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
   /** Mirrors the Supabase implementation's rules exactly — roofing =
    * area line items PLUS each area's estimatedRepairCost; standard =
    * estimate_items. If these two drift, the tests stop proving
@@ -840,7 +861,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
 
   async function listPage(params: {
     companyId: UUID;
-    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+    lifecycle: EstimateListLifecycle;
     estimateType?: "all" | "standard" | "roofing";
     search?: string;
     sortKey?: "createdAt" | "updatedAt" | "total" | "estimateNumber";
@@ -859,7 +880,10 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       return p?.status !== "completed" && p?.status !== "archived";
     };
 
+    rows = rows.filter((e) => (lifecycle === "closed_out" ? !!e.closedOutAt : !e.closedOutAt));
+
     switch (lifecycle) {
+      case "active": rows = rows.filter((e) => ["draft", "sent", "viewed", "approved"].includes(e.status) && activeExcluded(e)); break;
       case "draft": rows = rows.filter((e) => e.status === "draft" && activeExcluded(e)); break;
       case "sent": rows = rows.filter((e) => (e.status === "sent" || e.status === "viewed") && activeExcluded(e)); break;
       case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
@@ -902,7 +926,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return byEstimate;
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion
@@ -1166,13 +1190,16 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
           projectName: project && !project.deletedAt ? project.name : null,
           clientName: client && !client.deletedAt ? client.name : null,
           estimateTitle: estimate && !estimate.deletedAt ? estimate.title ?? null : null,
+          closedOutAt: invoice.closedOutAt ?? null,
         };
       });
   }
 
   async function listPage(scope: QueryScope, query: InvoiceListQuery): Promise<InvoiceListPage> {
     const q = query.search.trim().toLowerCase();
-    const inTab = (status: string) => {
+    const inTab = (status: string, closedOutAt: string | null) => {
+      if (query.tab === "closed_out") return !!closedOutAt;
+      if (closedOutAt) return false;
       switch (query.tab) {
         case "all":
           return true;
@@ -1187,7 +1214,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
       }
     };
     const matches = listRows(scope.companyId, query.today).filter((r) => {
-      if (!inTab(r.status)) return false;
+      if (!inTab(r.status, r.closedOutAt)) return false;
       if (!q) return true;
       return [r.invoiceNumber, r.projectName, r.clientName, r.estimateTitle].some((v) => (v ?? "").toLowerCase().includes(q));
     });
@@ -1208,7 +1235,9 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
   }
 
   async function listSummary(companyId: UUID, today: string): Promise<InvoiceListSummary> {
-    const rows = listRows(companyId, today);
+    const everyRow = listRows(companyId, today);
+    // Tab counts leave closed-out invoices out; the money strip covers all.
+    const rows = everyRow.filter((r) => !r.closedOutAt);
     const owed = (r: InvoiceListRow) =>
       r.lifecycleStatus !== "void" && r.lifecycleStatus !== "cancelled" && r.status !== "draft" && !["paid", "cancelled", "void"].includes(r.status) && r.total > 0;
     const sumOf = (list: InvoiceListRow[], pick: (r: InvoiceListRow) => number) => ({
@@ -1224,11 +1253,12 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
         paid: byStatus("paid").length,
         cancelled: byStatus("cancelled").length,
         void: byStatus("void").length,
+        closed_out: everyRow.length - rows.length,
       },
-      outstanding: sumOf(rows.filter(owed), (r) => r.remainingBalance),
-      overdue: sumOf(byStatus("overdue"), (r) => r.remainingBalance),
-      drafts: sumOf(byStatus("draft"), (r) => r.total),
-      paidInFull: sumOf(byStatus("paid"), (r) => r.total),
+      outstanding: sumOf(everyRow.filter(owed), (r) => r.remainingBalance),
+      overdue: sumOf(everyRow.filter((r) => r.status === "overdue"), (r) => r.remainingBalance),
+      drafts: sumOf(everyRow.filter((r) => r.status === "draft"), (r) => r.total),
+      paidInFull: sumOf(everyRow.filter((r) => r.status === "paid"), (r) => r.total),
     };
   }
   async function issueInvoice(
@@ -1403,6 +1433,25 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     store.invoices.set(invoiceId, { ...invoice, deletedAt: null, deleteReason: null });
   }
 
+  async function closeOut(invoiceId: UUID, reason: CloseOutReason): Promise<Invoice> {
+    const invoice = await getById(invoiceId);
+    if (!invoice) throw new Error("Invoice not found.");
+    if (invoice.closedOutAt) return invoice;
+    if (!CLOSABLE_INVOICE_STATUSES.includes(invoice.status)) {
+      throw new Error("Only a paid, cancelled or void invoice can be closed out.");
+    }
+    const stored = store.invoices.get(invoiceId)!;
+    store.invoices.set(invoiceId, { ...stored, closedOutAt: now(), closedOutReason: reason });
+    return (await getById(invoiceId))!;
+  }
+
+  async function reopen(invoiceId: UUID): Promise<Invoice> {
+    const stored = store.invoices.get(invoiceId);
+    if (!stored) throw new Error("Invoice not found.");
+    store.invoices.set(invoiceId, { ...stored, closedOutAt: null, closedOutReason: null });
+    return (await getById(invoiceId))!;
+  }
+
   async function listLineItemsForInvoices(invoiceIds: UUID[]) {
     const byInvoice = new Map<UUID, InvoiceLineItem[]>();
     for (const id of invoiceIds) {
@@ -1412,7 +1461,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     return byInvoice;
   }
 
-  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
+  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore, closeOut, reopen };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {

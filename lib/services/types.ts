@@ -84,6 +84,10 @@ export type EstimateStatus =
 
 export type ChangeOrderStatus = "draft" | "pending" | "approved" | "rejected" | "invoiced";
 
+/** Why an estimate or invoice was closed out (hidden from the working
+ * lists). Close-out is never a delete: see the close_out migration. */
+export type CloseOutReason = "paid" | "no_response" | "manual";
+
 /** Every reduce()-shaped question ("total X for this project/company")
  * gets asked through this one filter shape, so FilteringService has a
  * single signature to validate rather than each service inventing its

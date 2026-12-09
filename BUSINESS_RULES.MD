@@ -318,6 +318,28 @@ like any other status. Nothing about "archived" gates a project's
 financials — the row and its history are simply presented as inactive by
 the UI.
 
+## Close-out behavior
+
+Close-out exists for **estimates and invoices** — a marker
+(`closed_out_at` + `closed_out_reason`: `paid` / `no_response` / `manual`),
+not a status and not a delete. A closed-out row:
+- is left out of every list tab except **Closed out** (Estimates tab,
+  Invoices › More), and out of the invoice tab counts,
+- is **still counted everywhere money is counted** — FinancialEngine,
+  reports, tax center and the invoice money strip ignore the marker,
+- keeps its status, payments and history; Reopen clears the marker.
+
+Who closes what:
+- **Invoices**: only paid / cancelled / void ones (`CLOSABLE_INVOICE_STATUSES`).
+  The nightly job closes every invoice paid in full.
+- **Estimates**: anything not yet converted to an invoice
+  (`CLOSABLE_ESTIMATE_STATUSES`). The nightly job closes a sent estimate
+  with no signature 7 days after its `estimate_closeout_notice` email
+  was due (day 30 by default), only for estimates sent after
+  `AUTOMATION_BACKFILL_CUTOFF`. A customer signature reopens it.
+
+Nothing is ever deleted by close-out (lib/services/closeOut.ts).
+
 ## Void behavior
 
 Void exists for **invoices only** — a status transition

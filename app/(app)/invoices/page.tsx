@@ -26,14 +26,17 @@ import type {
 type SortKey = InvoiceListSort;
 type TabFilter = InvoiceListTab;
 
-/** "open" groups the statuses that still need collecting; "cancelled" and "void" sit behind More. */
+/** "open" groups the statuses that still need collecting. Paid invoices are
+ * closed out by the nightly job, so they live behind More with cancelled
+ * and void. */
 const TABS: { key: TabFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "open", label: "Open" },
   { key: "draft", label: "Drafts" },
-  { key: "paid", label: "Paid" },
 ];
 const MORE_TABS: { key: TabFilter; label: string }[] = [
+  { key: "closed_out", label: "Closed out" },
+  { key: "paid", label: "Paid" },
   { key: "cancelled", label: "Cancelled" },
   { key: "void", label: "Void" },
 ];
@@ -201,7 +204,9 @@ function InvoicesListContent() {
   /** Receive Payment is only offered where a balance is still owed, and only to users allowed to record payments. */
   const showReceivePayment = (invoice: InvoiceListRow) => canRecordPayment && isOutstandingInvoiceStatus(invoice.status);
 
-  const counts = summary?.counts ?? { all: 0, open: 0, draft: 0, paid: 0, cancelled: 0, void: 0 };
+  const counts = summary?.counts ?? { all: 0, open: 0, draft: 0, paid: 0, cancelled: 0, void: 0, closed_out: 0 };
+  /** Every invoice the company has, closed out or not. */
+  const everyCount = counts.all + counts.closed_out;
   const moreSelected = MORE_TABS.some((m) => m.key === tab);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -233,7 +238,7 @@ function InvoicesListContent() {
 
       {error && <div className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-      {summary && summary.counts.all > 0 && (
+      {summary && everyCount > 0 && (
         <div className="mb-5 grid grid-cols-4 border-y border-border">
           <Figure label="Outstanding" amount={summary.outstanding.amount} count={summary.outstanding.count} />
           <Figure
@@ -308,9 +313,9 @@ function InvoicesListContent() {
         <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <EmptyState
             icon={Receipt}
-            title={counts.all === 0 ? "No invoices yet" : "No invoices match your filters"}
+            title={everyCount === 0 ? "No invoices yet" : "No invoices match your filters"}
             description={
-              counts.all === 0
+              everyCount === 0
                 ? "Create an invoice from an approved estimate."
                 : tab === "open"
                   ? `Nothing is open right now. ${counts.all} invoice${counts.all === 1 ? "" : "s"} in total; choose All to see them.`
