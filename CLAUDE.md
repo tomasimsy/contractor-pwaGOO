@@ -20,8 +20,8 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
    UI or new features: it covers any request, instruction, bug report,
    wording, or message from the owner. If you don't clearly understand what
    they mean, if it can be read more than one way, or if you would have to
-   guess, stop and ask a clarifying question first (offer options or
-   screenshots where they help). Don't guess and build.
+   guess, ask ONE clarifying question before doing anything (offer options
+   or screenshots where they help). Don't guess and build.
 4. **Report to the owner extremely concisely.** Short fragments are fine;
    drop grammar and filler. Lead with the result. Never apologize: fix it
    and say what changed.
