@@ -17,6 +17,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, Eye, FolderLock, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -221,7 +222,7 @@ function CompanyDocumentsContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.companyDocuments}
         title="Company Documents"
         description="LLC/EIN paperwork, licenses, insurance, tax documents, and other business files."
         actions={

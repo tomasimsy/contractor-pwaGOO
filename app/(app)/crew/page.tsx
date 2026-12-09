@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { UsersRound } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -176,7 +177,7 @@ function CrewContent() {
 
   return (
     <PageContainer>
-      <PageHeader title="Crew" description="Who is working where, and what it costs." />
+      <PageHeader howItWorks={HOW_IT_WORKS.crew} title="Crew" description="Who is working where, and what it costs." />
 
       {error && <div className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 

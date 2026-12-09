@@ -19,6 +19,8 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import type { Subcontractor } from "@/lib/services/subcontractorService";
 import { subcontractorCompliance, type SubcontractorDocument } from "@/lib/services/subcontractorDocumentService";
 import { ComplianceMarks, complianceIssueLine } from "@/components/subcontractors/ComplianceMarks";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -152,6 +154,8 @@ function SubcontractorsContent() {
               <Link href="/payroll" className="text-primary hover:underline">Payroll</Link>.
             </p>
           </div>
+          <div className="flex items-center gap-3">
+          <HowItWorks guide={HOW_IT_WORKS.subcontractors} variant="link" />
           <button
             type="button"
             onClick={() => setAdding((v) => !v)}
@@ -159,6 +163,7 @@ function SubcontractorsContent() {
           >
             {adding ? "Cancel" : "Add subcontractor"}
           </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 rounded-lg border border-border bg-card sm:grid-cols-4">

@@ -12,6 +12,8 @@ import { createSupabasePayeePaymentService } from "@/lib/services/supabase/payee
 import type { PayeeRow } from "@/lib/services/payeeOwed";
 import { periodContaining, shiftPeriodDays, shortDate, type PeriodLength } from "@/lib/payPeriods";
 import { Banknote } from "lucide-react";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 function money(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -81,7 +83,10 @@ function MyPayContent() {
         {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-lg font-medium text-foreground">My pay</div>
+          <div className="flex items-baseline gap-3">
+            <div className="text-lg font-medium text-foreground">My pay</div>
+            <HowItWorks guide={HOW_IT_WORKS.myPay} variant="link" />
+          </div>
           <div className="flex items-center gap-1.5 text-sm">
             <button type="button" aria-label="Previous period" onClick={() => setRefDate(shiftPeriodDays(refDate, -periodDays))} className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">←</button>
             <span className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1 font-semibold text-primary">

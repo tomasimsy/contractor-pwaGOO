@@ -51,6 +51,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { UsersRound, HandCoins, UserPlus, X } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { StatCard, StatCardSkeleton } from "@/components/dashboard/StatCard";
@@ -257,7 +258,7 @@ function TeamContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.team}
         title="Team"
         description="Who belongs to this company, and what they're owed back."
         actions={

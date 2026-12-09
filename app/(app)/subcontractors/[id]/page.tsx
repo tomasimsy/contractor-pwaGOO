@@ -36,6 +36,8 @@ import {
   type SubcontractorDocument,
 } from "@/lib/services/subcontractorDocumentService";
 import { loadContractRows, type SubRow } from "@/lib/services/subcontractorPayroll";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const shortDate = (iso: string | null) =>
@@ -343,7 +345,8 @@ function SubcontractorDetail() {
               {[sub.trade, sub.contactPerson, sub.phone, sub.email].filter(Boolean).join(" · ") || "No contact details yet"}
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[13px]">
+          <div className="flex flex-wrap items-center gap-3 text-[13px]">
+            <HowItWorks guide={HOW_IT_WORKS.subcontractors} variant="link" />
             <button type="button" onClick={toggleActive} className="text-muted-foreground hover:text-foreground">
               {sub.isActive ? "Deactivate" : "Reactivate"}
             </button>

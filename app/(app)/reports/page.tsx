@@ -19,6 +19,8 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { CpaYearEndPackage, PayeeReportRow } from "@/lib/services/cpaPackageService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount || 0);
@@ -90,6 +92,7 @@ function CpaPackageContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <HowItWorks guide={HOW_IT_WORKS.reports} variant="link" className="mr-3" />
           <label htmlFor="tax-year" className="text-xs font-medium text-muted-foreground">
             Tax Year
           </label>

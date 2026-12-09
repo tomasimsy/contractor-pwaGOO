@@ -1,11 +1,17 @@
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import type { HowGuide } from "@/lib/howItWorks";
+
 export function PageHeader({
   title,
   description,
   actions,
+  howItWorks,
 }: {
   title: string;
   description?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Adds the page's "How … works" link (lib/howItWorks.ts) before the actions. */
+  howItWorks?: HowGuide;
 }) {
   return (
     // `mb-4` on phones, the original `mb-6` from `sm` up — 8px of the
@@ -21,8 +27,9 @@ export function PageHeader({
           </p>
         )}
       </div>
-      {actions && (
-        <div className="flex shrink-0 items-center gap-2">
+      {(actions || howItWorks) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {howItWorks && <HowItWorks guide={howItWorks} />}
           {actions}
         </div>
       )}

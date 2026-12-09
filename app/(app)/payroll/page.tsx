@@ -24,6 +24,8 @@ import { complianceWarning, subcontractorCompliance } from "@/lib/services/subco
 import type { PayeeRow, PaymentAllocation } from "@/lib/services/payeeOwed";
 import type { UUID } from "@/lib/services/types";
 import { periodContaining, shiftPeriodDays, shortDate, type PeriodLength } from "@/lib/payPeriods";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const INPUT =
   "h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -595,9 +597,12 @@ function PayrollContent() {
             <h1 className="text-xl font-semibold tracking-tight text-foreground">Payroll</h1>
             <p className="hidden text-[12px] text-muted-foreground sm:block">Employees, team members, subcontractors and agents</p>
           </div>
-          <Link href="/payroll/history" className="whitespace-nowrap text-[13px] text-primary hover:underline">
-            Payment history →
-          </Link>
+          <div className="flex items-center gap-4">
+            <HowItWorks guide={HOW_IT_WORKS.payroll} variant="link" />
+            <Link href="/payroll/history" className="whitespace-nowrap text-[13px] text-primary hover:underline">
+              Payment history →
+            </Link>
+          </div>
         </div>
 
         {/* Period and totals: one ruled strip, labelled cells. */}

@@ -75,6 +75,8 @@ import type { RoofingArea } from "@/lib/services";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
 import type { CompanyProfile } from "@/lib/services/companyProfileService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 
 /* ------------------------------------------------------------------
@@ -1930,6 +1932,7 @@ export function EstimateForm({
           <span className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-hint)] lg:text-lg">
             {title.trim() || "Untitled estimate"}
           </span>
+          <HowItWorks guide={HOW_IT_WORKS.estimateForm} variant="link" className="ml-auto" />
         </div>
       )}
 

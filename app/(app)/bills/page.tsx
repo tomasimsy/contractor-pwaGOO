@@ -38,6 +38,8 @@ import { EXPENSE_TYPES, EXPENSE_TYPE_LABEL, isVendorBill, type Expense, type Exp
 import { BILL_FREQUENCIES, BILL_FREQUENCY_LABEL, type BillFrequency, type BillSchedule } from "@/lib/services/billScheduleService";
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const today = () => businessDateString();
@@ -582,6 +584,8 @@ function BillsContent() {
               <Link href="/payroll" className="text-primary hover:underline">Payroll</Link>.
             </p>
           </div>
+          <div className="flex items-center gap-3">
+          <HowItWorks guide={HOW_IT_WORKS.bills} variant="link" />
           <button
             type="button"
             onClick={() => {
@@ -592,6 +596,7 @@ function BillsContent() {
           >
             {form ? "Cancel" : "Add bill"}
           </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-4">

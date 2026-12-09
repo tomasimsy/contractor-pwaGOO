@@ -1,0 +1,93 @@
+"use client";
+
+/** The "How [page] works" link and the short scenario it opens.
+ *
+ * One pattern for every page (it started on Timesheets): a link in the
+ * page header opens a modal that walks one example, step by step. A page
+ * with several features groups its steps by feature, one tab each, so the
+ * modal stays short. The text itself lives in lib/howItWorks.ts. */
+import { useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import type { HowGuide } from "@/lib/howItWorks";
+
+const STYLE = {
+  /** Outlined, for a page header's action row next to other buttons. */
+  button: "rounded-lg border border-input px-3 py-2 text-sm font-medium text-foreground hover:bg-muted",
+  /** Plain text link, for phones and pages without an action row. */
+  link: "text-sm font-medium text-primary hover:underline",
+  /** Text link on the dark dashboard header. */
+  dark: "text-sm font-medium text-emerald-300 hover:text-emerald-200 hover:underline",
+  /** Underlined white text on a coloured band (the invoice header). */
+  onColor: "text-[13px] font-medium text-white underline underline-offset-2 hover:text-white/80",
+} as const;
+
+export function HowItWorks({
+  guide,
+  variant = "button",
+  className = "",
+}: {
+  guide: HowGuide;
+  variant?: keyof typeof STYLE;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(0);
+  const sections = guide.sections;
+  const section = sections[Math.min(tab, sections.length - 1)];
+  const title = `How ${guide.title} works`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setTab(0);
+          setOpen(true);
+        }}
+        className={`shrink-0 whitespace-nowrap ${STYLE[variant]} ${className}`}
+      >
+        {title}
+      </button>
+
+      <Modal open={open} onClose={() => setOpen(false)} title={title} size="lg">
+        {guide.example && <p className="mb-4 text-sm text-muted-foreground">{guide.example}</p>}
+
+        {sections.length > 1 && (
+          <div role="tablist" aria-label="Features" className="-mx-1 mb-4 flex gap-5 overflow-x-auto border-b border-border px-1">
+            {sections.map((s, i) => (
+              <button
+                key={s.label}
+                type="button"
+                role="tab"
+                aria-selected={i === tab}
+                onClick={() => setTab(i)}
+                className={`-mb-px shrink-0 border-b-2 pb-2 text-sm font-medium transition-colors ${
+                  i === tab ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <ol className="space-y-3" role={sections.length > 1 ? "tabpanel" : undefined}>
+          {section.steps.map((step, i) => (
+            <li key={step.title} className="flex gap-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                {i + 1}
+              </span>
+              <div>
+                <div className="text-sm font-medium text-foreground">{step.title}</div>
+                <div className="text-sm text-muted-foreground">{step.detail}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {section.note && <p className="mt-5 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">{section.note}</p>}
+        {guide.note && <p className="mt-5 rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{guide.note}</p>}
+      </Modal>
+    </>
+  );
+}

@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Home, Plus, Search } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { RequirePermission } from "@/components/layout/RequirePermission";
@@ -238,7 +239,7 @@ function EstimateRoofListContent() {
 
   return (
     <PageContainer className="sm:px-0 sm:py-0 lg:px-0">
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.estimatesRoof}
         title="Estimate Roof"
         description={`${allCount} estimates${waitingOnSignature > 0 ? ` · ${waitingOnSignature} waiting on a signature` : ""}`}
         actions={

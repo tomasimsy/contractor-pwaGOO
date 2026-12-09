@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { ProjectForm } from "@/components/projects/ProjectForm";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -26,7 +27,7 @@ export default function EditProjectPage() {
   return (
     <RequirePermission resource="project" action="update">
       <PageContainer>
-        <PageHeader title="Edit Project" />
+        <PageHeader howItWorks={HOW_IT_WORKS.projects} title="Edit Project" />
         {loading ? (
           <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
         ) : !project ? (

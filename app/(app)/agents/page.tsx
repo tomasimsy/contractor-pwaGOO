@@ -11,6 +11,7 @@ import Link from "next/link";
 import { Briefcase, Plus, Search, Trash2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { usePermission } from "@/lib/hooks/usePermission";
@@ -93,7 +94,7 @@ function AgentsContent() {
 
   return (
     <PageContainer>
-      <PageHeader
+      <PageHeader howItWorks={HOW_IT_WORKS.agents}
         title="Agents"
         description="Roster, project assignments, and outstanding commissions — across every project."
         actions={

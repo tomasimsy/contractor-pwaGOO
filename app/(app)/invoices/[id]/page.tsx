@@ -23,6 +23,8 @@ import type { Client } from "@/lib/services/clientService";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import type { AuditLogEntry, PaymentStatus } from "@/lib/services";
+import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 /** Invoices get their own blue so they never read as an estimate (which uses the slate ink). */
 const BAND = "bg-[#b4530e] text-white";
@@ -347,6 +349,7 @@ function InvoiceDetailContent() {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.invoiceDetail} variant="onColor" className="mt-1" />
           </div>
 
           <div className="hidden flex-wrap items-center gap-2 sm:flex">
