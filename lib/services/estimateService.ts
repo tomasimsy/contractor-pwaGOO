@@ -20,7 +20,7 @@ export type EstimateLineItemUnit = "EA" | "SF" | "SQFT" | "SQ" | "LF" | "FT" | "
 
 export interface EstimateLineItem {
   id: UUID;
-  category: "material" | "labor" | "other";
+  category: "material" | "labor" | "travel" | "other";
   name: string;
   description: string | null;
   quantity: number;
@@ -173,7 +173,7 @@ export interface ScopeLine {
    * is the AREA's id — that figure is a property of the area itself,
    * not of a separate record. */
   id: UUID;
-  category: "material" | "labor" | "other";
+  category: "material" | "labor" | "travel" | "other";
   name: string;
   description: string | null;
   quantity: number;

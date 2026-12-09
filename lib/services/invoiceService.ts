@@ -38,7 +38,7 @@ export interface InvoiceLineItem {
    * modeled here — the PDF's Category column always rendered "-" as a
    * result. Null/undefined for legacy rows and for lines that never
    * had a meaningful category (e.g. a Change Order carry-over line). */
-  category?: "material" | "labor" | "other" | null;
+  category?: "material" | "labor" | "travel" | "other" | null;
   name: string;
   description: string | null;
   quantity: number;

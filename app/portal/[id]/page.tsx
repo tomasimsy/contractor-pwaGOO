@@ -198,6 +198,7 @@ export default async function CustomerPortalPage({
   const CATEGORY_LABELS: { key: string; label: string }[] = [
     { key: "material", label: "Materials" },
     { key: "labor", label: "Labor" },
+    { key: "travel", label: "Travel" },
     { key: "other", label: "Other" },
   ];
 

@@ -68,6 +68,7 @@ import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ProjectService } from "../projectService";
 import { calculateLineItemTotal, calculateSubtotal, calculateDocumentTotal, validateDepositAmount, validateDiscount, needsTotalRecalculation } from "../financialCalculations";
+import { withDefaultLineItemName } from "../lineItemDefaults";
 import { DEFAULT_ESTIMATE_TERMS_TEMPLATE, type EstimateTermsTemplateKey } from "../../estimateTerms";
 
 interface EstimateRow {
@@ -619,12 +620,14 @@ export function createSupabaseEstimateService(
     const ownership = validationService.validateCompanyOwnership({ payloadCompanyId: project.companyId, sessionCompanyId: input.companyId });
     if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
 
-    for (const li of input.lineItems) {
+    // A row with no description is saved under its category's default name.
+    const namedItems = input.lineItems.map(withDefaultLineItemName);
+    for (const li of namedItems) {
       const check = validationService.validateLineItem(li);
       if (!check.valid) throw new Error(check.issues.map((i) => i.message).join("; "));
     }
 
-    const lineItemsWithTotal = input.lineItems.map((li) => ({ ...li, total: calculateLineItemTotal(li) }));
+    const lineItemsWithTotal = namedItems.map((li) => ({ ...li, total: calculateLineItemTotal(li) }));
     const subtotal = calculateSubtotal(lineItemsWithTotal);
     const { total } = calculateDocumentTotal(subtotal, input.markup, input.discount, input.taxRate);
 
@@ -709,7 +712,9 @@ export function createSupabaseEstimateService(
     throw new Error(`Failed to create estimate after retrying a numbering conflict: ${(lastError as { message?: string })?.message ?? "unknown error"}`);
   }
 
-  async function updateLineItems(estimateId: UUID, lineItems: Omit<EstimateLineItem, "id" | "total">[]): Promise<Estimate> {
+  async function updateLineItems(estimateId: UUID, rawLineItems: Omit<EstimateLineItem, "id" | "total">[]): Promise<Estimate> {
+    // A row with no description is saved under its category's default name.
+    const lineItems = rawLineItems.map(withDefaultLineItemName);
     for (const li of lineItems) {
       const check = validationService.validateLineItem(li);
       if (!check.valid) throw new Error(check.issues.map((i) => i.message).join("; "));

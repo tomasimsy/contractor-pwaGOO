@@ -6,12 +6,13 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { Plus, Trash2, ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import type { EstimateLineItem } from "@/lib/services/estimateService";
 import { calculateLineItemTotal, calculateSubtotal } from "@/lib/services/financialCalculations";
+import { DEFAULT_LINE_ITEM_NAME } from "@/lib/services/lineItemDefaults";
 
 export type DraftLineItem = Omit<EstimateLineItem, "id" | "total">;
 
-const CATEGORIES: DraftLineItem["category"][] = ["material", "labor", "other"];
+const CATEGORIES: DraftLineItem["category"][] = ["material", "labor", "travel", "other"];
 /** Categories offered for new and edited lines. "other" is kept only for legacy lines that already use it. */
-const CHOICE_CATEGORIES: DraftLineItem["category"][] = ["material", "labor"];
+const CHOICE_CATEGORIES: DraftLineItem["category"][] = ["material", "labor", "travel"];
 const categoryChoices = (current: DraftLineItem["category"]) => (current === "other" ? CATEGORIES : CHOICE_CATEGORIES);
 const UNITS: NonNullable<DraftLineItem["unit"]>[] = ["EA", "SF", "SQFT", "SQ", "LF", "FT", "HR", "DAY", "LS"];
 
@@ -52,8 +53,8 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
     onChange(items.filter((_, i) => i !== index));
   }
 
-  function addItem() {
-    onChange([...items, blankItem()]);
+  function addItem(category: DraftLineItem["category"] = "material") {
+    onChange([...items, { ...blankItem(), category }]);
   }
 
   function addProject() {
@@ -182,9 +183,19 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
       {/* Footer Controls & Subtotal Breakdown */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-border/60">
         <div className="flex items-center gap-2">
-          <button type="button" onClick={addItem} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 shadow-2xs transition-all">
+          <button type="button" onClick={() => addItem("material")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 shadow-2xs transition-all">
             <Plus className="size-3.5 text-white" /> Add Item
           </button>
+          {(["labor", "material", "travel"] as const).map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => addItem(category)}
+              className="inline-flex items-center gap-1 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              <Plus className="size-3" /> {DEFAULT_LINE_ITEM_NAME[category]}
+            </button>
+          ))}
           <button type="button" onClick={addProject} className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-background px-3.5 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors">
             <FolderPlus className="size-3.5" /> Add Project
           </button>
@@ -241,7 +252,7 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
             <input
               value={item.name}
               onChange={(e) => onUpdate(index, { name: e.target.value })}
-              placeholder="Description"
+              placeholder={DEFAULT_LINE_ITEM_NAME[item.category]}
               aria-label="Description"
               className="col-span-3 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:col-span-1"
             />
@@ -319,7 +330,7 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
                   <input
                     value={item.name}
                     onChange={(e) => onUpdate(index, { name: e.target.value })}
-                    placeholder="Description"
+                    placeholder={DEFAULT_LINE_ITEM_NAME[item.category]}
                     className="w-full min-w-[140px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   />
                 </td>
