@@ -7,15 +7,20 @@ import { createHmac, timingSafeEqual } from "crypto";
  * in their own browser, but cannot open the portal, sign, or approve.
  *
  * Stateless (no DB column): the token is `<estimateId>.<expiry>.<sig>`,
- * signed with a key derived from SUPABASE_SERVICE_ROLE_KEY, which is
- * already set wherever the app runs. A link can't be revoked early; it
- * simply stops working at expiry.
+ * signed with a key derived from EDITABLE_LINK_SECRET. That secret is its
+ * own env var on purpose: it must never be the Supabase service role key
+ * (or the anon key, which is public and would let anyone forge links). A
+ * link can't be revoked early; it simply stops working at expiry.
  */
 export const EDITABLE_COPY_TTL_DAYS = 30;
 
+const MIN_SECRET_LENGTH = 32;
+
 function key(purpose: string): Buffer {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set.");
+  const secret = process.env.EDITABLE_LINK_SECRET;
+  if (!secret || secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(`EDITABLE_LINK_SECRET is not set or is shorter than ${MIN_SECRET_LENGTH} characters.`);
+  }
   return createHmac("sha256", secret).update(`editable-estimate-copy:v1:${purpose}`).digest();
 }
 
