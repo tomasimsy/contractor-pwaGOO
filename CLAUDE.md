@@ -23,7 +23,8 @@ Rules 1 and 2 apply to every UI change. Rules 3 and 4 apply to EVERYTHING.
    guess, stop and ask a clarifying question first (offer options or
    screenshots where they help). Don't guess and build.
 4. **Report to the owner extremely concisely.** Short fragments are fine;
-   drop grammar and filler. Lead with the result.
+   drop grammar and filler. Lead with the result. Never apologize: fix it
+   and say what changed.
 
 # OSRPros Frontend Design System
 
