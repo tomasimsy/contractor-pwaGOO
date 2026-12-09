@@ -16,12 +16,11 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
    they belong: reuse the existing components, type scale, colours and
    placement patterns. Never just shove something in because it was asked
    for; find the place in the existing layout where it fits.
-3. **If anything is unclear, ask before acting.** This is not limited to
-   UI or new features: it covers any request, instruction, bug report,
-   wording, or message from the owner. If you don't clearly understand what
-   they mean, if it can be read more than one way, or if you would have to
-   guess, ask ONE clarifying question before doing anything (offer options
-   or screenshots where they help). Don't guess and build.
+3. **Unclear request: ask only when it matters.** Covers any request, not
+   just UI. If it can be read more than one way AND the answer would change
+   something expensive to undo, ask ONE clarifying question before doing
+   anything. Otherwise go with the most likely reading and say which one
+   you picked.
 4. **Report to the owner extremely concisely.** Short fragments are fine;
    drop grammar and filler. Lead with the result. Never apologize: fix it
    and say what changed.
