@@ -3,7 +3,7 @@
 # Owner's standing rules (read first)
 
 These come straight from the owner. Do not make them repeat themselves.
-Rules 1 and 2 apply to every UI change. Rules 3 and 4 apply to EVERYTHING.
+Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
 
 1. **Fit on mobile AND desktop before you ship.** Every UI change must look
    right at phone width (~375px) and desktop width (~1280px+). Nothing may
@@ -25,6 +25,11 @@ Rules 1 and 2 apply to every UI change. Rules 3 and 4 apply to EVERYTHING.
 4. **Report to the owner extremely concisely.** Short fragments are fine;
    drop grammar and filler. Lead with the result. Never apologize: fix it
    and say what changed.
+5. **Only change what was asked.** Don't touch code, UI or behaviour the
+   owner didn't ask about. If you spot something else worth fixing, mention
+   it and ask; don't fix it on your own.
+6. **Plan tool calls and batch them.** Work out the calls up front and run
+   independent ones together instead of one at a time.
 
 # OSRPros Frontend Design System
 
