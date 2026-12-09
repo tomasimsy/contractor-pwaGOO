@@ -8,6 +8,25 @@
  */
 import type { UUID, AuditedEntity, QueryScope, ProjectStatus, ValidationResult } from "./types";
 
+export type ProjectListSort = "createdAt" | "name" | "status";
+
+export interface ProjectListQuery {
+  search: string;
+  status: ProjectStatus | "all";
+  /** Restrict to one client (the ?clientId= link from a client page). */
+  clientId: UUID | null;
+  sort: ProjectListSort;
+  /** 1-based. */
+  page: number;
+  pageSize: number;
+}
+
+export interface ProjectListPage {
+  rows: Project[];
+  /** Matching projects across every page. */
+  total: number;
+}
+
 export interface Project extends AuditedEntity {
   clientId: UUID | null;
   projectNumber: string | null;
@@ -65,6 +84,10 @@ export interface ProjectService {
   /** Id and name of every live project. For pickers and name lookups that
    * must not depend on which dates are currently on screen. */
   listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>>;
+
+  /** One page of the projects list, filtered, sorted and counted on the
+   * server. Search matches the project name or its client's name. */
+  listPage(scope: QueryScope, query: ProjectListQuery): Promise<ProjectListPage>;
 
   create(input: CreateProjectInput): Promise<Project>;
   update(projectId: UUID, changes: Partial<Omit<Project, keyof AuditedEntity>>): Promise<Project>;

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { JobChip } from "./JobChip";
 import { AppointmentChip, APPT_DND_TYPE } from "./AppointmentChip";
+import type { TouchDragControls } from "./useTouchDrag";
 import type { CalendarJob, CalendarAppointment } from "./types";
 import {
   dayOfMonth,
@@ -26,6 +27,7 @@ export function CalendarGrid({
   onReschedule,
   onRescheduleAppointment,
   onEditAppointment,
+  touchDrag,
 }: {
   view: "month" | "week";
   /** Any YYYY-MM-DD inside the month (month view) or week (week view). */
@@ -40,6 +42,8 @@ export function CalendarGrid({
   onRescheduleAppointment?: (appointmentId: string, day: string) => void;
   /** Called when an appointment chip is clicked. */
   onEditAppointment?: (appointmentId: string) => void;
+  /** Touch rescheduling, shared with the unscheduled tray on the page. */
+  touchDrag?: TouchDragControls;
 }) {
   const today = localDate();
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
@@ -102,7 +106,7 @@ export function CalendarGrid({
   });
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
+    <div className="overflow-hidden rounded-xl border border-border bg-card" {...touchDrag?.containerProps}>
       {/* Weekday header */}
       <div className="grid grid-cols-7 border-b border-border bg-muted/50">
         {WEEKDAYS.map((label) => (
@@ -136,12 +140,13 @@ export function CalendarGrid({
               return (
                 <div
                   key={day}
+                  data-day={day}
                   {...dayCellProps(day)}
                   className={cn(
                     "flex flex-col gap-1 p-1.5",
                     view === "month" ? "min-h-[84px] sm:min-h-[112px]" : "min-h-[220px]",
                     outside && "bg-muted/30",
-                    dragOverDay === day && "ring-2 ring-inset ring-primary/60 bg-primary/5",
+                    (dragOverDay === day || touchDrag?.overDay === day) && "ring-2 ring-inset ring-primary/60 bg-primary/5",
                   )}
                 >
                   <div className="flex items-center justify-between">
@@ -164,6 +169,7 @@ export function CalendarGrid({
                         compact={view === "month"}
                         showCrew={view === "week"}
                         draggable
+                        pointerHandlers={touchDrag?.bind("job", job.id)}
                       />
                     ))}
                     {visibleAppts.map((appt) => (
@@ -174,6 +180,7 @@ export function CalendarGrid({
                         showMeta={view === "week"}
                         draggable
                         onEdit={onEditAppointment}
+                        pointerHandlers={touchDrag?.bind("appointment", appt.id)}
                       />
                     ))}
                     {overflow > 0 && (

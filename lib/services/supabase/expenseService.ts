@@ -40,6 +40,8 @@ import type {
   Expense,
   ExpenseCategory,
   ExpenseCreateInput,
+  ExpenseListPage,
+  ExpenseListQuery,
   ExpenseService,
   ExpenseTotals,
   ExpenseType,
@@ -53,7 +55,8 @@ import { EXPENSE_TYPES } from "../expenseService";
 import type { UUID } from "../types";
 import type { ValidationService } from "../validationService";
 import type { EstimateService } from "../estimateService";
-import { calculateExpenseTotals } from "../financialCalculations";
+import { calculateExpenseTotals, type ExpenseTotalsBreakdown } from "../financialCalculations";
+import { searchTerm } from "./searchText";
 
 interface ExpenseRow {
   id: string;
@@ -246,6 +249,63 @@ export function createSupabaseExpenseService(
       .order("expense_date", { ascending: false });
     if (error) throw new Error(`Failed to load expenses: ${error.message}`);
     return ((data ?? []) as ExpenseRow[]).map(rowToExpense);
+  }
+
+  /** The company's live expenses matching the search and type, as one
+   * base query. Both listPage and totalsFor start from it. */
+  function filteredExpenses(companyId: UUID, query: Pick<ExpenseListQuery, "search" | "type">, select: string, options?: { count?: "exact" }) {
+    let q = supabase.from("estimate_expenses").select(select, options).eq("company_id", companyId).is("deleted_at", null);
+    if (query.type !== "all") q = q.eq("expense_type", query.type);
+    const term = searchTerm(query.search);
+    if (term) q = q.or(`vendor.ilike.*${term}*,description.ilike.*${term}*,notes.ilike.*${term}*`);
+    return q;
+  }
+
+  async function listPage(companyId: UUID, query: ExpenseListQuery): Promise<ExpenseListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const from = (page - 1) * size;
+    const { data, error, count } = await filteredExpenses(companyId, query, SELECT, { count: "exact" })
+      .order("created_at", { ascending: query.sort === "oldest" })
+      .order("id", { ascending: true })
+      .range(from, from + size - 1);
+    if (error) throw new Error(`Failed to load expenses: ${error.message}`);
+    return { rows: ((data ?? []) as unknown as ExpenseRow[]).map(rowToExpense), total: count ?? 0 };
+  }
+
+  async function totalsFor(companyId: UUID, query: Pick<ExpenseListQuery, "search" | "type">): Promise<ExpenseTotalsBreakdown> {
+    // Read in chunks: PostgREST returns at most one server-set page of rows
+    // per request, so one unbounded read could silently drop the oldest rows.
+    const CHUNK = 1000;
+    const costs: Array<{
+      amount: number; expenseType: ExpenseType; paidByType: PaidByType; isPaid: boolean; reimbursable: boolean; reimbursementStatus: string;
+    }> = [];
+    for (let from = 0; ; from += CHUNK) {
+      const { data, error } = await filteredExpenses(
+        companyId,
+        query,
+        "id, amount, expense_type, paid_by, is_paid, reimbursable, reimbursement_status",
+      )
+        .order("id", { ascending: true })
+        .range(from, from + CHUNK - 1);
+      if (error) throw new Error(`Failed to total expenses: ${error.message}`);
+      const rows = (data ?? []) as unknown as Array<{
+        amount: number | null; expense_type: string | null; paid_by: string | null; is_paid: boolean | null;
+        reimbursable: boolean | null; reimbursement_status: string | null;
+      }>;
+      for (const r of rows) {
+        costs.push({
+          amount: r.amount ?? 0,
+          expenseType: toExpenseType(r.expense_type),
+          paidByType: toPaidByType(r.paid_by),
+          isPaid: r.is_paid ?? true,
+          reimbursable: r.reimbursable ?? false,
+          reimbursementStatus: r.reimbursement_status === "pending" ? "pending" : "not_applicable",
+        });
+      }
+      if (rows.length < CHUNK) break;
+    }
+    return calculateExpenseTotals(costs);
   }
 
   async function getById(expenseId: UUID): Promise<Expense | null> {
@@ -560,6 +620,8 @@ export function createSupabaseExpenseService(
     listForProject,
     listForEstimate,
     listForCompany,
+    listPage,
+    totalsFor,
     getById,
     getTotalsForProject,
     create,

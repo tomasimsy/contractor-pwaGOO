@@ -10,18 +10,16 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
+import { ListPager, usePageSize, useDebouncedValue } from "@/components/ui/ListPager";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { Project } from "@/lib/services/projectService";
-import type { Client } from "@/lib/services/clientService";
+import type { Project, ProjectListSort } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { ProjectStatus } from "@/lib/services";
+import type { UUID } from "@/lib/services/types";
 import { isNeverInvoiced } from "@/components/projects/projectStatus";
-
-
-type SortKey = "name" | "createdAt" | "status" | "profit";
 
 const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -33,53 +31,84 @@ const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "da
   archived: "neutral",
 };
 
+const STATUSES: ProjectStatus[] = ["draft", "active", "in_progress", "on_hold", "completed", "cancelled", "archived"];
+
 function ProjectsListContent() {
   const { projectService, clientService, estimateService, invoiceService, financialEngine } = useServices();
   const { profile } = useAuth();
   const searchParams = useSearchParams();
   const clientIdFilter = searchParams.get("clientId");
 
+  // One page of projects, as the database filtered, sorted and counted it.
   const [projects, setProjects] = useState<Project[]>([]);
-  const [clientsById, setClientsById] = useState<Record<string, Client>>({});
-  // Company-wide, fetched once and grouped by projectId below — one
-  // round trip each instead of one per row, and the actual counts/
-  // totals this table always claimed to show but never fetched (see
-  // estimatesByProject/invoicesByProject).
+  const [total, setTotal] = useState(0);
+  const [clientNameById, setClientNameById] = useState<Record<string, string>>({});
+  // Estimates and invoices of the projects on this page only.
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  // Net profit per project, from the same FinancialEngine call the project detail page uses. null = failed to load.
+  // Net profit for this page's projects. null = failed to load.
   const [profitByProject, setProfitByProject] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const search = useDebouncedValue(searchInput.trim());
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all");
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
+  const [sortKey, setSortKey] = useState<ProjectListSort>("createdAt");
+  const [page, setPage] = useState(1);
+  const pageSize = usePageSize();
+
+  // A filter, sort or page-size change goes back to page 1.
+  const filtersKey = `${search}|${statusFilter}|${sortKey}|${clientIdFilter ?? ""}|${pageSize}`;
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (prevFiltersKey !== filtersKey) {
+    setPrevFiltersKey(filtersKey);
+    if (page !== 1) setPage(1);
+  }
 
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
     setLoading(true);
     setError(null);
     try {
-      const [projectList, clientList, estimateList, invoiceList] = await Promise.all([
-        projectService.list({ companyId: profile.companyId }),
-        clientService.list({ companyId: profile.companyId }),
-        estimateService.list({ companyId: profile.companyId }),
-        invoiceService.listForCompany({ companyId: profile.companyId }),
+      const scope = { companyId: profile.companyId };
+      const [result, clientNames] = await Promise.all([
+        projectService.listPage(scope, {
+          search,
+          status: statusFilter,
+          clientId: clientIdFilter as UUID | null,
+          sort: sortKey,
+          page,
+          pageSize,
+        }),
+        clientService.listNames(scope),
       ]);
-      setProjects(projectList);
-      setClientsById(Object.fromEntries(clientList.map((c) => [c.id, c])));
-      setEstimates(estimateList);
-      setInvoices(invoiceList);
-      const profits = await Promise.all(
-        projectList.map((p) =>
-          financialEngine
-            .getProjectFinancials(p.id)
-            .then((f) => [p.id, f.netProfit] as const)
-            .catch(() => [p.id, null] as const),
-        ),
-      );
-      setProfitByProject(Object.fromEntries(profits));
+      // A page past the end (the list shrank under us) comes back empty:
+      // show the first page rather than an empty table.
+      if (result.rows.length === 0 && page > 1) {
+        setPage(1);
+        return;
+      }
+      setTotal(result.total);
+      setProjects(result.rows);
+      setClientNameById(Object.fromEntries(clientNames.map((c) => [c.id, c.name])));
+
+      const ids = result.rows.map((p) => p.id);
+      if (ids.length === 0) {
+        setEstimates([]);
+        setInvoices([]);
+        setProfitByProject({});
+        return;
+      }
+      const [estimateRows, invoiceRows, financials] = await Promise.all([
+        estimateService.listForProjects(ids),
+        invoiceService.listForProjects(ids),
+        // Best-effort: a failed profit lookup shows "—", it does not block the table.
+        financialEngine.getFinancialsForProjects(ids).catch(() => null),
+      ]);
+      setEstimates(estimateRows);
+      setInvoices(invoiceRows);
+      setProfitByProject(Object.fromEntries(ids.map((id) => [id, financials?.get(id)?.netProfit ?? null])));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load projects.");
     } finally {
@@ -88,7 +117,7 @@ function ProjectsListContent() {
     // Depends on the whole `profile` object — the React Compiler infers
     // that as the dependency regardless of the narrower `profile?.companyId`
     // written here, so matching it keeps this memoized correctly.
-  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile]);
+  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile, search, statusFilter, sortKey, clientIdFilter, page, pageSize]);
 
   const estimatesByProject = useMemo(() => {
     const map: Record<string, Estimate[]> = {};
@@ -109,21 +138,7 @@ function ProjectsListContent() {
     load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    let rows = projects;
-    if (clientIdFilter) rows = rows.filter((p) => p.clientId === clientIdFilter);
-    if (statusFilter !== "all") rows = rows.filter((p) => p.status === statusFilter);
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      rows = rows.filter((p) => p.name.toLowerCase().includes(q) || (clientsById[p.clientId ?? ""]?.name.toLowerCase().includes(q) ?? false));
-    }
-    return [...rows].sort((a, b) => {
-      if (sortKey === "name") return a.name.localeCompare(b.name);
-      if (sortKey === "status") return a.status.localeCompare(b.status);
-      if (sortKey === "profit") return (profitByProject[b.id] ?? -Infinity) - (profitByProject[a.id] ?? -Infinity);
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-  }, [projects, clientIdFilter, statusFilter, search, sortKey, clientsById, profitByProject]);
+  const hasFilters = search !== "" || statusFilter !== "all" || clientIdFilter !== null;
 
   return (
     <PageContainer>
@@ -138,7 +153,6 @@ function ProjectsListContent() {
             <Link href="/projects/new" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
               <Plus className="size-4" /> New Project
             </Link>
-            
           </div>
         }
       />
@@ -150,8 +164,8 @@ function ProjectsListContent() {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search projects or clients…"
             className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
           />
@@ -162,29 +176,28 @@ function ProjectsListContent() {
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
           <option value="all">All statuses</option>
-          {(["draft", "active", "in_progress", "on_hold", "completed", "cancelled", "archived"] as ProjectStatus[]).map((s) => (
+          {STATUSES.map((s) => (
             <option key={s} value={s}>{s.replace("_", " ")}</option>
           ))}
         </select>
         <select
           value={sortKey}
-          onChange={(e) => setSortKey(e.target.value as SortKey)}
+          onChange={(e) => setSortKey(e.target.value as ProjectListSort)}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
           <option value="createdAt">Newest first</option>
           <option value="name">Name (A–Z)</option>
           <option value="status">Status</option>
-          <option value="profit">Profit (high–low)</option>
         </select>
       </div>
 
-      {loading ? (
+      {loading && projects.length === 0 ? (
         <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
-      ) : filtered.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState
           icon={FolderKanban}
-          title={projects.length === 0 ? "No projects yet" : "No projects match your filters"}
-          description={projects.length === 0 ? "Create your first project to start tracking estimates, invoices, and expenses." : "Try a different search or status filter."}
+          title={hasFilters ? "No projects match your filters" : "No projects yet"}
+          description={hasFilters ? "Try a different search or status filter." : "Create your first project to start tracking estimates, invoices, and expenses."}
         />
       ) : (
         <>
@@ -205,7 +218,7 @@ function ProjectsListContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filtered.map((project) => {
+                {projects.map((project) => {
                   const projectEstimates = estimatesByProject[project.id] ?? [];
                   const projectInvoices = invoicesByProject[project.id] ?? [];
                   const invoicedTotal = projectInvoices.filter(isRevenueInvoice).reduce((sum, i) => sum + i.total, 0);
@@ -218,7 +231,7 @@ function ProjectsListContent() {
                       </Link>
                       {project.address && <div className="text-xs text-muted-foreground">{project.address}</div>}
                     </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{project.clientId ? clientsById[project.clientId]?.name ?? "—" : "—"}</td>
+                    <td className="px-3 py-2.5 text-muted-foreground">{project.clientId ? clientNameById[project.clientId] ?? "—" : "—"}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone={STATUS_TONE[project.status]}>{project.status.replace("_", " ")}</Badge>
@@ -260,7 +273,7 @@ function ProjectsListContent() {
 
           {/* Mobile cards */}
           <div className="space-y-2 sm:hidden">
-            {filtered.map((project) => (
+            {projects.map((project) => (
               <Link key={project.id} href={`/projects/${project.id}`} className="block rounded-xl border border-border bg-card p-3 hover:border-primary/40">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-foreground">{project.name}</span>
@@ -273,11 +286,13 @@ function ProjectsListContent() {
                     )}
                   </div>
                 </div>
-                <div className="mt-1 text-xs text-muted-foreground">{project.clientId ? clientsById[project.clientId]?.name ?? "—" : "No client"}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{project.clientId ? clientNameById[project.clientId] ?? "—" : "No client"}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">Updated {new Date(project.updatedAt).toLocaleDateString()}</div>
               </Link>
             ))}
           </div>
+
+          <ListPager page={page} pageSize={pageSize} total={total} onPage={setPage} />
         </>
       )}
     </PageContainer>

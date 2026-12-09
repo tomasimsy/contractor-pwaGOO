@@ -36,9 +36,9 @@ import { createBankReconciliationService } from "../bankReconciliationService";
 import { createReportingService } from "../reportingService";
 import { createInMemoryPayrollService, type Payee, type PayRun } from "../payrollService";
 import { createInMemoryLocationService, type Location } from "../locationService";
-import type { ProjectService, Project, CreateProjectInput } from "../projectService";
+import type { ProjectService, Project, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
 import type { EstimateService, Estimate, EstimateLineItem, EstimateSummaryQuery, EstimateSummaryPage, ScopeLine } from "../estimateService";
-import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem } from "../changeOrderService";
+import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem, ChangeOrderListQuery, ChangeOrderListPage } from "../changeOrderService";
 import type {
   InvoiceService,
   Invoice,
@@ -64,7 +64,7 @@ import { EXPENSE_TYPES } from "../expenseService";
 import type { SubcontractorService, Subcontractor, SubcontractorAssignment, SubcontractorPayment, SubcontractorProfile } from "../subcontractorService";
 import type { AgentCommissionService, Agent, AgentAssignment, AgentPayment } from "../agentCommissionService";
 import type { TeamAssignmentService, TeamAssignment, TeamAssignmentWithName } from "../teamAssignmentService";
-import type { ClientService, Client, CreateClientInput } from "../clientService";
+import type { ClientService, Client, CreateClientInput, ClientListQuery, ClientListPage } from "../clientService";
 import type { AppointmentService, Appointment, AppointmentChanges, CreateAppointmentInput } from "../appointmentService";
 import type { PropertyService, Property, CreatePropertyInput, UpdatePropertyInput } from "../propertyService";
 import type { CompanyService, CompanySettings } from "../companyService";
@@ -436,6 +436,27 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
     const live = await list(scope);
     return live.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name));
   }
+
+  // Mirrors the Supabase listPage: same search-text cleaning, same tie-breaks.
+  async function listPage(scope: QueryScope, query: ProjectListQuery): Promise<ProjectListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = query.search.replace(/[,()"\\*%_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    const clientName = (clientId: UUID | null) => (clientId ? store.clients.get(clientId)?.name ?? "" : "");
+    const matching = (await list(scope)).filter((p) => {
+      if (query.clientId && p.clientId !== query.clientId) return false;
+      if (query.status !== "all" && p.status !== query.status) return false;
+      if (term && !p.name.toLowerCase().includes(term) && !clientName(p.clientId).toLowerCase().includes(term)) return false;
+      return true;
+    });
+    const sorted = [...matching].sort((a, b) => {
+      if (query.sort === "name") return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+      if (query.sort === "status") return a.status.localeCompare(b.status) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+      return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+    });
+    const from = (page - 1) * size;
+    return { rows: sorted.slice(from, from + size), total: sorted.length };
+  }
   async function create(input: CreateProjectInput): Promise<Project> {
     const project: Project = {
       id: id(),
@@ -508,7 +529,7 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       changeOrderIds: Array.from(store.changeOrders.values()).filter((c) => c.projectId === projectId).map((c) => c.id),
     };
   }
-  return { getById, list, listForCalendar, listNames, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }
 
 function createEstimateService(store: InMemoryStore, validation: ValidationService): EstimateService {
@@ -528,6 +549,16 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   }
   async function listForProject(projectId: UUID, includeDeleted = false) {
     return Array.from(store.estimates.values()).filter((e) => e.projectId === projectId && (includeDeleted || !e.deletedAt));
+  }
+  async function listForProjects(projectIds: UUID[]) {
+    if (projectIds.length === 0) return [];
+    const wanted = new Set(projectIds);
+    return Array.from(store.estimates.values())
+      .filter((e) => wanted.has(e.projectId) && !e.deletedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async function listByIds(estimateIds: UUID[]) {
+    return estimateIds.map((id) => store.estimates.get(id)).filter((e): e is NonNullable<typeof e> => !!e && !e.deletedAt);
   }
   async function list(scope: QueryScope) {
     return Array.from(store.estimates.values()).filter((e) => e.companyId === scope.companyId && (scope.includeDeleted || !e.deletedAt));
@@ -871,7 +902,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return byEstimate;
   }
 
-  return { getById, listForProject, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion
@@ -1004,6 +1035,27 @@ function createChangeOrderService(store: InMemoryStore, validation: ValidationSe
     });
     return updated;
   }
+  // Mirrors the Supabase listPage: same search-text cleaning and tie-breaks.
+  async function listPage(scope: QueryScope, query: ChangeOrderListQuery): Promise<ChangeOrderListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = query.search.replace(/[,()"\\*%_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    const matching = Array.from(store.changeOrders.values()).filter((c) => {
+      if (c.companyId !== scope.companyId || c.deletedAt) return false;
+      if (query.status !== "all" && c.status !== query.status) return false;
+      if (!term) return true;
+      const projectName = store.projects.get(c.projectId)?.name ?? "";
+      const estimateTitle = store.estimates.get(c.estimateId)?.title ?? "";
+      return [c.changeOrderNumber, c.title, projectName, estimateTitle].some((v) => v.toLowerCase().includes(term));
+    });
+    const sorted = [...matching].sort((a, b) => {
+      if (query.sort === "totalAmount") return b.totalAmount - a.totalAmount || a.id.localeCompare(b.id);
+      if (query.sort === "updatedAt") return b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
+      return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+    });
+    const from = (page - 1) * size;
+    return { rows: sorted.slice(from, from + size), total: sorted.length };
+  }
   async function listApprovedChangeOrders(projectId: UUID) {
     return Array.from(store.changeOrders.values()).filter((c) => c.projectId === projectId && c.status === "approved" && !c.deletedAt);
   }
@@ -1033,7 +1085,7 @@ function createChangeOrderService(store: InMemoryStore, validation: ValidationSe
     return (await Promise.all(projectIds.map((id) => listForProject(id)))).flat();
   }
 
-  return { getById, listForProject, listForProjects, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
+  return { getById, listForProject, listForProjects, listPage, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
 }
 
 function createInvoiceService(store: InMemoryStore, transactionService: TransactionService, validation: ValidationService): InvoiceService {
@@ -1062,6 +1114,14 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
   }
   async function listForProject(projectId: UUID) {
     return Array.from(store.invoices.values()).filter((i) => i.projectId === projectId && !i.deletedAt).map(withDerivedStatus);
+  }
+  async function listForProjects(projectIds: UUID[]) {
+    if (projectIds.length === 0) return [];
+    const wanted = new Set(projectIds);
+    return Array.from(store.invoices.values())
+      .filter((i) => wanted.has(i.projectId ?? "") && !i.deletedAt)
+      .map(withDerivedStatus)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async function listForCompany(scope: QueryScope) {
     return Array.from(store.invoices.values()).filter((i) => i.companyId === scope.companyId && !i.deletedAt).map(withDerivedStatus);
@@ -1352,7 +1412,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     return byInvoice;
   }
 
-  return { getById, listForProject, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
+  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {
@@ -1529,6 +1589,28 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
   }
   async function listForCompany(companyId: UUID) {
     return active().filter((e) => e.companyId === companyId);
+  }
+  // Mirrors the Supabase listPage: same search fields, same newest/oldest order.
+  function matchingExpenses(companyId: UUID, query: { search: string; type: string }) {
+    const term = query.search.replace(/[,()"\\*%_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    return active().filter((e) => {
+      if (e.companyId !== companyId) return false;
+      if (query.type !== "all" && e.expenseType !== query.type) return false;
+      if (!term) return true;
+      return [e.vendor ?? "", e.description ?? "", e.notes ?? ""].some((v) => v.toLowerCase().includes(term));
+    });
+  }
+  async function listPage(companyId: UUID, query: { search: string; type: ExpenseType | "all"; sort: "newest" | "oldest"; page: number; pageSize: number }) {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const sorted = matchingExpenses(companyId, query).sort((a, b) =>
+      query.sort === "oldest" ? a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id) : b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+    );
+    const from = (page - 1) * size;
+    return { rows: sorted.slice(from, from + size), total: sorted.length };
+  }
+  async function totalsFor(companyId: UUID, query: { search: string; type: ExpenseType | "all" }) {
+    return calculateExpenseTotals(matchingExpenses(companyId, query));
   }
   async function getById(expenseId: UUID) {
     return store.expenses.get(expenseId) ?? null;
@@ -1751,6 +1833,8 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
     listForProject,
     listForEstimate,
     listForCompany,
+    listPage,
+    totalsFor,
     getById,
     getTotalsForProject,
     create,
@@ -2377,6 +2461,21 @@ function createClientService(store: InMemoryStore, validation: ValidationService
   async function list(scope: QueryScope): Promise<Client[]> {
     return Array.from(store.clients.values()).filter((c) => c.companyId === scope.companyId && !c.deletedAt);
   }
+  // Mirrors the Supabase listPage: same search-text cleaning and tie-breaks.
+  async function listPage(scope: QueryScope, query: ClientListQuery): Promise<ClientListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = query.search.replace(/[,()"\\*%_]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    const matching = (await list(scope)).filter(
+      (c) => !term || [c.name, c.email ?? "", c.phone ?? ""].some((v) => v.toLowerCase().includes(term)),
+    );
+    const sorted = [...matching].sort((a, b) =>
+      query.sort === "name" ? a.name.localeCompare(b.name) || a.id.localeCompare(b.id) : b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+    );
+    const from = (page - 1) * size;
+    return { rows: sorted.slice(from, from + size), total: sorted.length };
+  }
+
   async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
     const live = await list(scope);
     return live.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
@@ -2424,7 +2523,7 @@ function createClientService(store: InMemoryStore, validation: ValidationService
     store.clients.set(clientId, { ...client, deletedAt: null, deleteReason: null });
   }
 
-  return { getById, list, listNames, create, update, softDelete, restore };
+  return { getById, list, listNames, listPage, create, update, softDelete, restore };
 }
 
 /** Mirrors ClientService's shape exactly (same soft-delete/restore/

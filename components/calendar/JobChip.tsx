@@ -18,6 +18,7 @@ export function JobChip({
   draggable = false,
   onDragStart,
   onDragEnd,
+  pointerHandlers,
 }: {
   job: CalendarJob;
   compact?: boolean;
@@ -25,6 +26,8 @@ export function JobChip({
   draggable?: boolean;
   onDragStart?: (job: CalendarJob) => void;
   onDragEnd?: () => void;
+  /** Touch press-and-hold to reschedule (see useTouchDrag). */
+  pointerHandlers?: { onPointerDown: (e: React.PointerEvent) => void };
 }) {
   const meta = STATUS_META[job.status];
   const crewTitle = job.crewNames.length ? ` · ${job.crewNames.join(", ")}` : "";
@@ -43,6 +46,7 @@ export function JobChip({
         onDragStart?.(job);
       }}
       onDragEnd={() => onDragEnd?.()}
+      {...pointerHandlers}
       title={`${job.name} — ${meta.label}${crewTitle}`}
       style={chipStyle(job.status)}
       className={cn(

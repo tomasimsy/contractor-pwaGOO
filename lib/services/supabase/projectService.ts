@@ -23,11 +23,12 @@
  * existing doc comment in the interface.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Project, ProjectService, CreateProjectInput } from "../projectService";
+import type { Project, ProjectService, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
 import type { QueryScope, UUID, ProjectStatus, ValidationResult } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ClientService } from "../clientService";
+import { searchTerm } from "./searchText";
 
 interface ProjectRow {
   id: string;
@@ -165,6 +166,46 @@ export function createSupabaseProjectService(
     const { data, error } = await query.order("name", { ascending: true });
     if (error) throw new Error(`Failed to list project names: ${error.message}`);
     return (data ?? []) as Array<{ id: UUID; name: string }>;
+  }
+
+  async function listPage(scope: QueryScope, query: ProjectListQuery): Promise<ProjectListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = searchTerm(query.search);
+
+    // Search matches the project name, or the name of its client. The
+    // projects table holds only client_id, so client names are looked up
+    // first and their ids added to the filter.
+    const orFilters: string[] = [];
+    if (term) {
+      const { data: clientRows, error: clientError } = await supabase
+        .from("clients")
+        .select("id")
+        .eq("company_id", scope.companyId)
+        .is("deleted_at", null)
+        .ilike("name", `*${term}*`)
+        .limit(1000);
+      if (clientError) throw new Error(`Failed to search clients: ${clientError.message}`);
+      const clientIds = ((clientRows ?? []) as Array<{ id: string }>).map((c) => c.id);
+      orFilters.push(`name.ilike.*${term}*`);
+      if (clientIds.length > 0) orFilters.push(`client_id.in.(${clientIds.join(",")})`);
+    }
+
+    let q = supabase.from("projects").select("*", { count: "exact" }).eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) q = q.is("deleted_at", null);
+    if (scope.locationId) q = q.eq("location_id", scope.locationId);
+    if (query.clientId) q = q.eq("client_id", query.clientId);
+    if (query.status !== "all") q = q.eq("status", query.status);
+    if (orFilters.length > 0) q = q.or(orFilters.join(","));
+    if (query.sort === "name") q = q.order("name", { ascending: true });
+    else if (query.sort === "status") q = q.order("status", { ascending: true }).order("created_at", { ascending: false });
+    else q = q.order("created_at", { ascending: false });
+    q = q.order("id", { ascending: true });
+
+    const from = (page - 1) * size;
+    const { data, error, count } = await q.range(from, from + size - 1);
+    if (error) throw new Error(`Failed to list projects: ${error.message}`);
+    return { rows: ((data ?? []) as ProjectRow[]).map(rowToProject), total: count ?? 0 };
   }
 
   async function create(input: CreateProjectInput): Promise<Project> {
@@ -322,5 +363,5 @@ export function createSupabaseProjectService(
     };
   }
 
-  return { getById, list, listForCalendar, listNames, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }

@@ -442,6 +442,25 @@ export function createSupabaseEstimateService(
     return (data as EstimateRow[]).map(rowToEstimate);
   }
 
+  async function listForProjects(projectIds: UUID[]): Promise<Estimate[]> {
+    if (projectIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from("estimates")
+      .select("*")
+      .in("project_id", projectIds)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Failed to list estimates: ${error.message}`);
+    return (data as EstimateRow[]).map(rowToEstimate);
+  }
+
+  async function listByIds(estimateIds: UUID[]): Promise<Estimate[]> {
+    if (estimateIds.length === 0) return [];
+    const { data, error } = await supabase.from("estimates").select("*").in("id", estimateIds).is("deleted_at", null);
+    if (error) throw new Error(`Failed to load estimates: ${error.message}`);
+    return (data as EstimateRow[]).map(rowToEstimate);
+  }
+
   async function list(scope: QueryScope): Promise<Estimate[]> {
     let query = supabase.from("estimates").select("*").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
@@ -1071,5 +1090,5 @@ export function createSupabaseEstimateService(
     return { rows, total: count ?? 0 };
   }
 
-  return { getById, listForProject, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, listPage, listLineItemsForEstimates };
 }

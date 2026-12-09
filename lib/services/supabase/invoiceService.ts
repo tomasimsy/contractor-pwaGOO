@@ -476,6 +476,18 @@ export function createSupabaseInvoiceService(
     };
   }
 
+  async function listForProjects(projectIds: UUID[]): Promise<Invoice[]> {
+    if (projectIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from("invoices")
+      .select("*")
+      .in("project_id", projectIds)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Failed to list invoices: ${error.message}`);
+    return rowsToInvoices(data as InvoiceRow[]);
+  }
+
   async function listForCompany(scope: QueryScope): Promise<Invoice[]> {
     let query = supabase.from("invoices").select("*").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
@@ -927,6 +939,7 @@ export function createSupabaseInvoiceService(
   return {
     getById,
     listForProject,
+    listForProjects,
     listForCompany,
     listPage,
     listSummary,

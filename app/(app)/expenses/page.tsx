@@ -9,21 +9,23 @@
  * isn't a project cost), so this page is a register and a drill-down,
  * not a second create surface.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ReceiptText, Search, Trash2, Image as ImageIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { ReceiptText, Search, Trash2, Image as ImageIcon } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ListPager, useDebouncedValue } from "@/components/ui/ListPager";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { usePermission } from "@/lib/hooks/usePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
-import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
+import type { ExpenseTotalsBreakdown } from "@/lib/services/financialCalculations";
 import { EXPENSE_TYPES, EXPENSE_TYPE_LABEL, PAID_BY_LABEL, type Expense, type ExpenseType } from "@/lib/services";
 import type { Estimate } from "@/lib/services/estimateService";
+import type { UUID } from "@/lib/services/types";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -36,18 +38,31 @@ function ExpensesContent() {
   const { profile } = useAuth();
   const canDelete = usePermission("expense", "delete");
 
+  // One page of the register, as the database filtered and counted it.
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [total, setTotal] = useState(0);
+  // Summary figures for every expense matching the search and type.
+  const [totals, setTotals] = useState<ExpenseTotalsBreakdown | null>(null);
   const [estimatesById, setEstimatesById] = useState<Record<string, Estimate>>({});
   /** expenseId -> its receipts — same bulk read ProjectExpensesPanel
    * uses, so "does this have a photo" shows up here too. */
   const [receiptsByExpense, setReceiptsByExpense] = useState<Record<string, ExpenseReceipt[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const query = useDebouncedValue(searchInput.trim());
   const [typeFilter, setTypeFilter] = useState<ExpenseType | "all">("all");
   const [sortKey, setSortKey] = useState<SortKey>("newest");
   const [page, setPage] = useState(1);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // A search, type or sort change goes back to page 1.
+  const filtersKey = `${query}|${typeFilter}|${sortKey}`;
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (prevFiltersKey !== filtersKey) {
+    setPrevFiltersKey(filtersKey);
+    if (page !== 1) setPage(1);
+  }
 
   const companyId = profile?.companyId ?? null;
   const load = useCallback(async () => {
@@ -55,16 +70,33 @@ function ExpensesContent() {
     setLoading(true);
     setError(null);
     try {
-      const [expenseList, estimateList] = await Promise.all([
-        expenseService.listForCompany(companyId),
-        estimateService.list({ companyId }),
+      const result = await expenseService.listPage(companyId, {
+        search: query,
+        type: typeFilter,
+        sort: sortKey,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      // A page past the end (the register shrank under us) comes back
+      // empty: show the first page rather than an empty list.
+      if (result.rows.length === 0 && page > 1) {
+        setPage(1);
+        return;
+      }
+      setExpenses(result.rows);
+      setTotal(result.total);
+
+      const estimateIds = [...new Set(result.rows.map((e) => e.estimateId))].filter((id): id is UUID => !!id);
+      const [summary, estimates] = await Promise.all([
+        expenseService.totalsFor(companyId, { search: query, type: typeFilter }),
+        estimateService.listByIds(estimateIds),
       ]);
-      setExpenses(expenseList);
-      setEstimatesById(Object.fromEntries(estimateList.map((e) => [e.id, e])));
+      setTotals(summary);
+      setEstimatesById(Object.fromEntries(estimates.map((e) => [e.id, e])));
       // Best-effort — a failed lookup just means no photo indicator
       // shows, never blocks the register from loading.
       expenseReceiptService
-        .listForExpenses(expenseList.map((e) => e.id))
+        .listForExpenses(result.rows.map((e) => e.id))
         .then(setReceiptsByExpense)
         .catch(() => setReceiptsByExpense({}));
     } catch (err) {
@@ -72,7 +104,7 @@ function ExpensesContent() {
     } finally {
       setLoading(false);
     }
-  }, [expenseService, estimateService, expenseReceiptService, companyId]);
+  }, [expenseService, estimateService, expenseReceiptService, companyId, query, typeFilter, sortKey, page]);
 
   const { ask, dialog } = useConfirmDialog();
 
@@ -96,41 +128,6 @@ function ExpensesContent() {
     load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const rows = expenses.filter((e) => {
-      if (typeFilter !== "all" && e.expenseType !== typeFilter) return false;
-      if (!q) return true;
-      return [e.vendor, e.description, e.notes].some((v) => v?.toLowerCase().includes(q));
-    });
-    return [...rows].sort((a, b) =>
-      sortKey === "newest" ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt)
-    );
-  }, [expenses, query, typeFilter, sortKey]);
-
-  // Same shared formula as the project panel — a filtered view must not
-  // invent its own way of adding money up. Totals reflect every
-  // matching row, not just the current page.
-  const totals = useMemo(() => calculateExpenseTotals(filtered), [filtered]);
-
-  // Any filter/sort change invalidates the current page — jump back to
-  // 1 rather than risk landing on a now-nonexistent page.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
-  }, [query, typeFilter, sortKey]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageStart = (page - 1) * PAGE_SIZE;
-  const paged = filtered.slice(pageStart, pageStart + PAGE_SIZE);
-  const pageNumbers = (() => {
-    const span = 5;
-    let start = Math.max(1, page - Math.floor(span / 2));
-    const end = Math.min(totalPages, start + span - 1);
-    start = Math.max(1, end - span + 1);
-    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-  })();
-
   return (
     <PageContainer>
       <PageHeader title="Expenses" description="Every project cost across the company." />
@@ -143,10 +140,10 @@ function ExpensesContent() {
           screen before any actual data appeared. */}
       <dl className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-3">
         {[
-          { label: "Total", value: totals.total },
-          { label: "Company paid", value: totals.companyPaid },
-          { label: "Owed back", value: totals.outstandingReimbursements },
-          { label: "Unpaid bills", value: totals.unpaid },
+          { label: "Total", value: totals?.total ?? 0 },
+          { label: "Company paid", value: totals?.companyPaid ?? 0 },
+          { label: "Owed back", value: totals?.outstandingReimbursements ?? 0 },
+          { label: "Unpaid bills", value: totals?.unpaid ?? 0 },
         ].map((tile) => (
           <div key={tile.label} className="rounded-lg border border-border bg-card p-1.5 sm:rounded-xl sm:p-3">
             <dt className="truncate text-[9px] text-muted-foreground sm:text-xs">{tile.label}</dt>
@@ -163,8 +160,8 @@ function ExpensesContent() {
         <div className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-input bg-background px-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search…"
             className="min-w-0 w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground sm:text-sm"
           />
@@ -189,21 +186,21 @@ function ExpensesContent() {
         </select>
       </div>
 
-      {loading ? (
+      {loading && expenses.length === 0 ? (
         <p className="text-sm text-muted-foreground">Loading expenses…</p>
-      ) : filtered.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState
           icon={ReceiptText}
-          title={expenses.length === 0 ? "No expenses yet" : "Nothing matches that filter"}
+          title={query || typeFilter !== "all" ? "Nothing matches that filter" : "No expenses yet"}
           description={
-            expenses.length === 0
-              ? "Record costs from a project or estimate and they'll appear here."
-              : "Try a different search or type."
+            query || typeFilter !== "all"
+              ? "Try a different search or type."
+              : "Record costs from a project or estimate and they'll appear here."
           }
         />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {paged.map((e) => (
+          {expenses.map((e) => (
             <li key={e.id} className="flex items-start justify-between gap-3 p-3 text-sm">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -268,43 +265,7 @@ function ExpensesContent() {
         </ul>
       )}
 
-      {!loading && filtered.length > PAGE_SIZE && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, filtered.length)} of {filtered.length}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-input bg-background px-2 font-medium hover:bg-muted disabled:opacity-40 disabled:hover:bg-background"
-            >
-              <ChevronLeft className="size-3.5" /> Prev
-            </button>
-            {pageNumbers.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setPage(n)}
-                className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-semibold ${
-                  n === page ? "bg-primary text-primary-foreground" : "border border-input bg-background hover:bg-muted"
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-input bg-background px-2 font-medium hover:bg-muted disabled:opacity-40 disabled:hover:bg-background"
-            >
-              Next <ChevronRight className="size-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      {!loading && total > 0 && <ListPager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />}
       {dialog}
     </PageContainer>
   );

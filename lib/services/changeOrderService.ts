@@ -10,7 +10,24 @@
  * it out is a MOVE, not a duplication: the logic (and its ledger
  * behavior) is unchanged, only which file owns it.
  */
-import type { UUID, AuditedEntity, ValidationResult, ChangeOrderStatus } from "./types";
+import type { UUID, AuditedEntity, QueryScope, ValidationResult, ChangeOrderStatus } from "./types";
+
+export type ChangeOrderListStatus = "all" | "pending" | "approved" | "rejected";
+export type ChangeOrderListSort = "createdAt" | "updatedAt" | "totalAmount";
+
+export interface ChangeOrderListQuery {
+  search: string;
+  status: ChangeOrderListStatus;
+  sort: ChangeOrderListSort;
+  /** 1-based. */
+  page: number;
+  pageSize: number;
+}
+
+export interface ChangeOrderListPage {
+  rows: ChangeOrder[];
+  total: number;
+}
 import type { Estimate } from "./estimateService";
 
 /** Reuses the exact shape Estimate signatures already use (see
@@ -68,6 +85,11 @@ export interface ChangeOrderService {
    * this instead of calling listForProject once per project (N requests).
    * Same rows and newest-first order as listForProject, merged. */
   listForProjects(projectIds: UUID[]): Promise<ChangeOrder[]>;
+
+  /** One page of the company's change orders, filtered, sorted and counted
+   * on the server. Search matches the CO number, title, project name and
+   * estimate title. */
+  listPage(scope: QueryScope, query: ChangeOrderListQuery): Promise<ChangeOrderListPage>;
 
   /** Change orders against one specific estimate — the List page's
    * "Estimate relationship" and the Estimate Detail page's Change

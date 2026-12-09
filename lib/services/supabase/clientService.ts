@@ -22,7 +22,8 @@
  * (grepped — zero writers); this service is the first that does.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Client, ClientService, CreateClientInput } from "../clientService";
+import type { Client, ClientService, CreateClientInput, ClientListQuery, ClientListPage } from "../clientService";
+import { searchTerm } from "./searchText";
 import type { QueryScope, UUID } from "../types";
 import type { ValidationService } from "../validationService";
 
@@ -75,6 +76,21 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list clients: ${error.message}`);
     return (data as ClientRow[]).map(rowToClient);
+  }
+
+  async function listPage(scope: QueryScope, query: ClientListQuery): Promise<ClientListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = searchTerm(query.search);
+    let q = supabase.from("clients").select("*", { count: "exact" }).eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) q = q.is("deleted_at", null);
+    if (term) q = q.or(`name.ilike.*${term}*,email.ilike.*${term}*,phone.ilike.*${term}*`);
+    q = query.sort === "name" ? q.order("name", { ascending: true }) : q.order("created_at", { ascending: false });
+    q = q.order("id", { ascending: true });
+    const from = (page - 1) * size;
+    const { data, error, count } = await q.range(from, from + size - 1);
+    if (error) throw new Error(`Failed to list clients: ${error.message}`);
+    return { rows: ((data ?? []) as ClientRow[]).map(rowToClient), total: count ?? 0 };
   }
 
   async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
@@ -139,5 +155,5 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
     if (error) throw new Error(`Failed to restore client: ${error.message}`);
   }
 
-  return { getById, list, listNames, create, update, softDelete, restore };
+  return { getById, list, listNames, listPage, create, update, softDelete, restore };
 }

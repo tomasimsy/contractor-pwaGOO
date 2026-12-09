@@ -36,6 +36,7 @@
  * the agent. `reimbursable`/`reimbursementStatus` track the debt half.
  */
 import type { UUID, AuditedEntity } from "./types";
+import type { ExpenseTotalsBreakdown } from "./financialCalculations";
 
 /** The eight real classifications. `subcontractor` and
  * `agent_commission` exist here so that when the Subcontractor and Agent
@@ -52,6 +53,22 @@ export const EXPENSE_TYPES = [
   "miscellaneous",
 ] as const;
 export type ExpenseType = (typeof EXPENSE_TYPES)[number];
+
+export type ExpenseListSort = "newest" | "oldest";
+
+export interface ExpenseListQuery {
+  search: string;
+  type: ExpenseType | "all";
+  sort: ExpenseListSort;
+  /** 1-based. */
+  page: number;
+  pageSize: number;
+}
+
+export interface ExpenseListPage {
+  rows: Expense[];
+  total: number;
+}
 
 export const EXPENSE_TYPE_LABEL: Record<ExpenseType, string> = {
   materials: "Materials",
@@ -233,6 +250,12 @@ export interface ExpenseService {
   listForProject(projectId: UUID): Promise<Expense[]>;
   listForEstimate(estimateId: UUID): Promise<Expense[]>;
   listForCompany(companyId: UUID): Promise<Expense[]>;
+  /** One page of the company's expense register, searched, filtered and
+   * counted on the server. Search matches vendor, description and notes. */
+  listPage(companyId: UUID, query: ExpenseListQuery): Promise<ExpenseListPage>;
+  /** Summary figures for EVERY expense matching the search and type, not
+   * just one page — the same calculateExpenseTotals formula used everywhere. */
+  totalsFor(companyId: UUID, query: Pick<ExpenseListQuery, "search" | "type">): Promise<ExpenseTotalsBreakdown>;
   getById(expenseId: UUID): Promise<Expense | null>;
 
   /** THE cost totals for a project. FinancialEngine calls this; so does

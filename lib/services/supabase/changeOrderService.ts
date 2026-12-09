@@ -34,8 +34,9 @@ import { businessDateString } from "@/lib/businessDate";
  * per row.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ChangeOrder, ChangeOrderLineItem, ChangeOrderService, ChangeOrderSignature } from "../changeOrderService";
-import type { UUID, ChangeOrderStatus, ValidationResult } from "../types";
+import type { ChangeOrder, ChangeOrderLineItem, ChangeOrderService, ChangeOrderSignature, ChangeOrderListQuery, ChangeOrderListPage } from "../changeOrderService";
+import type { UUID, QueryScope, ChangeOrderStatus, ValidationResult } from "../types";
+import { searchTerm } from "./searchText";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ProjectService } from "../projectService";
@@ -178,6 +179,43 @@ export function createSupabaseChangeOrderService(
       rows.push(...(data as ChangeOrderRow[]));
     }
     return rows.map(rowToChangeOrder).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  }
+
+  async function listPage(scope: QueryScope, query: ChangeOrderListQuery): Promise<ChangeOrderListPage> {
+    const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
+    const page = Math.max(Math.floor(query.page), 1);
+    const term = searchTerm(query.search);
+
+    // Project and estimate names are not on change_orders, so a match on
+    // them becomes the set of matching project and estimate ids.
+    const orFilters: string[] = [];
+    if (term) {
+      const [projectRes, estimateRes] = await Promise.all([
+        supabase.from("projects").select("id").eq("company_id", scope.companyId).is("deleted_at", null).ilike("name", `*${term}*`).limit(1000),
+        supabase.from("estimates").select("id").eq("company_id", scope.companyId).is("deleted_at", null).ilike("title", `*${term}*`).limit(1000),
+      ]);
+      if (projectRes.error) throw new Error(`Failed to search projects: ${projectRes.error.message}`);
+      if (estimateRes.error) throw new Error(`Failed to search estimates: ${estimateRes.error.message}`);
+      const projectIds = ((projectRes.data ?? []) as Array<{ id: string }>).map((r) => r.id);
+      const estimateIds = ((estimateRes.data ?? []) as Array<{ id: string }>).map((r) => r.id);
+      orFilters.push(`change_order_number.ilike.*${term}*`, `title.ilike.*${term}*`);
+      if (projectIds.length > 0) orFilters.push(`project_id.in.(${projectIds.join(",")})`);
+      if (estimateIds.length > 0) orFilters.push(`estimate_id.in.(${estimateIds.join(",")})`);
+    }
+
+    let q = supabase.from("change_orders").select("*", { count: "exact" }).eq("company_id", scope.companyId);
+    if (!scope.includeDeleted) q = q.is("deleted_at", null);
+    if (query.status !== "all") q = q.eq("status", query.status);
+    if (orFilters.length > 0) q = q.or(orFilters.join(","));
+    if (query.sort === "totalAmount") q = q.order("total_amount", { ascending: false });
+    else if (query.sort === "updatedAt") q = q.order("updated_at", { ascending: false });
+    else q = q.order("created_at", { ascending: false });
+    q = q.order("id", { ascending: true });
+
+    const from = (page - 1) * size;
+    const { data, error, count } = await q.range(from, from + size - 1);
+    if (error) throw new Error(`Failed to list change orders: ${error.message}`);
+    return { rows: ((data ?? []) as ChangeOrderRow[]).map(rowToChangeOrder), total: count ?? 0 };
   }
 
   async function listForEstimate(estimateId: UUID): Promise<ChangeOrder[]> {
@@ -428,5 +466,5 @@ export function createSupabaseChangeOrderService(
     await estimateService.recalculateTotal((currentRow as { estimate_id: string }).estimate_id);
   }
 
-  return { getById, listForProject, listForProjects, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
+  return { getById, listForProject, listForProjects, listPage, listForEstimate, createChangeOrder, update, changeStatus, approveChangeOrder, listApprovedChangeOrders, softDelete, restore };
 }

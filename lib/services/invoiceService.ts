@@ -181,6 +181,9 @@ export interface InvoiceService {
    * every Dashboard load. Invoices with no lines map to []. */
   listLineItemsForInvoices(invoiceIds: UUID[]): Promise<Map<UUID, InvoiceLineItem[]>>;
   listForProject(projectId: UUID): Promise<Invoice[]>;
+  /** Live invoices of several projects in one read, newest first. Empty
+   * input returns [] without a query. */
+  listForProjects(projectIds: UUID[]): Promise<Invoice[]>;
 
   /** Company-wide, date-ranged — the read path
    * FinancialEngine.getCompanyFinancials needs for totalInvoiced and

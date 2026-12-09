@@ -219,6 +219,13 @@ export interface EstimateService {
    * later deleted. UI callers (estimate lists, project detail pages)
    * should leave this false, unchanged from today's behavior. */
   listForProject(projectId: UUID, includeDeleted?: boolean): Promise<Estimate[]>;
+  /** Live estimates of several projects in one read, newest first. Empty
+   * input returns [] without a query. For list pages that show each row's
+   * estimate count. */
+  listForProjects(projectIds: UUID[]): Promise<Estimate[]>;
+  /** The live estimates with these ids, in one read. Ids that are missing
+   * or deleted are left out. */
+  listByIds(estimateIds: UUID[]): Promise<Estimate[]>;
 
   /** Company-wide estimate list, for the Estimate List page (search
    * across every project, not just one) — same QueryScope contract as

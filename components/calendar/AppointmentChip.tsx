@@ -24,6 +24,7 @@ export function AppointmentChip({
   onEdit,
   onDragStart,
   onDragEnd,
+  pointerHandlers,
 }: {
   appointment: CalendarAppointment;
   compact?: boolean;
@@ -33,6 +34,8 @@ export function AppointmentChip({
   onEdit?: (appointmentId: string) => void;
   onDragStart?: (appointment: CalendarAppointment) => void;
   onDragEnd?: () => void;
+  /** Touch press-and-hold to reschedule (see useTouchDrag). */
+  pointerHandlers?: { onPointerDown: (e: React.PointerEvent) => void };
 }) {
   const meta = APPOINTMENT_META[appointment.type];
   const timePrefix = appointment.allDay ? "All day" : appointment.timeLabel;
@@ -59,6 +62,7 @@ export function AppointmentChip({
         onDragStart?.(appointment);
       }}
       onDragEnd={() => onDragEnd?.()}
+      {...pointerHandlers}
       title={tooltipParts.join(" — ")}
       style={apptStyle(appointment.type)}
       className={cn(

@@ -11,6 +11,7 @@ import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { CalendarGrid } from "@/components/calendar/CalendarGrid";
+import { useTouchDrag } from "@/components/calendar/useTouchDrag";
 import { JobChip } from "@/components/calendar/JobChip";
 import {
   ALL_STATUSES,
@@ -396,6 +397,12 @@ function CalendarContent() {
 
   const title = view === "month" ? monthTitle(anchor) : weekTitle(mondayOf(anchor));
 
+  // Touch press-and-hold: the same two reschedule paths as the mouse drag.
+  const touchDrag = useTouchDrag((kind, id, day) => {
+    if (kind === "job") void reschedule(id, day);
+    else void rescheduleAppointment(id, day);
+  });
+
   return (
     <PageContainer>
       <PageHeader
@@ -513,6 +520,7 @@ function CalendarContent() {
             onReschedule={reschedule}
             onRescheduleAppointment={rescheduleAppointment}
             onEditAppointment={openEditAppointment}
+            touchDrag={touchDrag}
           />
 
           {/* Legend */}
@@ -535,18 +543,18 @@ function CalendarContent() {
 
           {/* Unscheduled tray */}
           {unscheduledJobs.length > 0 && (
-            <div className="mt-6">
+            <div className="mt-6" {...touchDrag.containerProps}>
               <h2 className="mb-1 text-sm font-semibold text-foreground">
                 Unscheduled{" "}
                 <span className="font-normal text-muted-foreground">({unscheduledJobs.length})</span>
               </h2>
               <p className="mb-3 text-xs text-muted-foreground">
-                Jobs with no start date. Drag one onto a day to schedule it.
+                Jobs with no start date. Drag one onto a day to schedule it (on touch, press and hold first).
               </p>
               <div className="flex flex-wrap gap-2">
                 {unscheduledJobs.map((job) => (
                   <div key={job.id} className="max-w-[16rem]">
-                    <JobChip job={job} draggable />
+                    <JobChip job={job} draggable pointerHandlers={touchDrag.bind("job", job.id)} />
                   </div>
                 ))}
               </div>
