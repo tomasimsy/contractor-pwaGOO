@@ -328,7 +328,13 @@ export async function loadEstimateProposalData(
 /** Pure — no I/O. Same template every existing estimate PDF has
  * rendered; only moved here so it has a second caller (the emailed
  * PDF) without a second copy of ~1500 lines of markup. */
-export function renderEstimateProposalHtml(data: EstimateProposalData): { docTitle: string; bodyHtml: string } {
+export function renderEstimateProposalHtml(
+  data: EstimateProposalData,
+  // editableCopy: the signed "editable PDF copy" page only. It shows one plain
+  // Total per area, a payment placeholder, and no company footer. The PDF and
+  // the portal never pass it, so they keep the full breakdown.
+  options: { editableCopy?: boolean } = {}
+): { docTitle: string; bodyHtml: string } {
   const {
     estimate, client, propertyAddress, projectName, estimateItems, company, roofingAreas, roofingAreaPhotos, roofingAreaLineItems, estimatePhotosByType, photoUrl, origin,
     subtotal, taxAmount, markupAmount, discountAmount, approvedChangeOrderTotal, total, depositAmount,
@@ -474,6 +480,15 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
                     ${(() => {
                       // A $0 figure adds nothing for the customer, so its tile is
                       // left out; the whole row goes when all three are zero.
+                      if (options.editableCopy) {
+                        const total = Number(area.estimated_repair_cost) || 0;
+                        if (Math.abs(total) <= 0.005) return "";
+                        return `
+                    <div style="display:flex; justify-content:flex-end; align-items:baseline; gap:10px; border-top:1px solid #e5e7eb; padding-top:12px; margin-top:4px;">
+                      <span style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#374151;">Total</span>
+                      <span style="font-size:12px; font-weight:800; color:#111827;">${formatCurrency(total)}</span>
+                    </div>`;
+                      }
                       const tiles = [
                         { label: "Material", value: area.material_cost || 0, dark: false },
                         { label: "Labor", value: area.labor_cost || 0, dark: false },
@@ -607,14 +622,18 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       <div class="section-title">Payment</div>
       <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; font-size: 11px; line-height: 1.6; color: #374151;">
         ${
-          company.payment_instructions
-            ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
-            : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
-        }
+          options.editableCopy
+            ? `<div style="color:#6b7280; font-style:italic;">[Payment details]</div>`
+            : `${
+                company.payment_instructions
+                  ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
+                  : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
+              }
         <div style="border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; font-size: 10px; color: #6b7280;">
           Make checks payable to: <strong style="color: #111827;">${escapeHtml(company.company_name)}</strong><br>
           Mailing address: <span style="color: #111827;">${escapeHtml(company.company_address)}</span>
-        </div>
+        </div>`
+        }
       </div>
     </div>
 
@@ -647,7 +666,7 @@ export function renderEstimateProposalHtml(data: EstimateProposalData): { docTit
       ${renderCompanySignatureLine(company)}
     </div>
 
-    ${renderCompanyFooterBlock(company)}
+    ${options.editableCopy ? "" : renderCompanyFooterBlock(company)}
   `;
 
   return { docTitle, bodyHtml };

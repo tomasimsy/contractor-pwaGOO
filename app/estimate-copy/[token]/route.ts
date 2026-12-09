@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const data = await loadEstimateProposalData(admin, id, { origin });
     if (!data) return expired();
 
-    const { docTitle, bodyHtml } = renderEstimateProposalHtml(data);
+    const { docTitle, bodyHtml } = renderEstimateProposalHtml(data, { editableCopy: true });
     const imgBase = `${origin}/estimate-copy/${encodeURIComponent(token)}/img`;
     const rewritten = bodyHtml.replace(/src="([^"]+)"/g, (whole, raw: string) => {
       const url = raw.replace(/&amp;/g, "&");

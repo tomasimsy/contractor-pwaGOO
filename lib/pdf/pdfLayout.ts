@@ -100,7 +100,10 @@ export const PDF_STYLES = `
   body.editing .document { outline: 2px dashed #9aa2ab; outline-offset: 4px; }
   body.editing [data-editable] { cursor: text; border-radius: 2px; }
   body.editing [data-editable]:hover { box-shadow: 0 0 0 2px #fde68a; }
-  body.editing [data-editable]:focus { outline: none; box-shadow: 0 0 0 2px #1f2429; background: #fffbea; }
+  /* Focus shows a ring only. A cream fill here hid white text on the dark
+     Total row, so the text stays its designed colour while editing. */
+  body.editing [data-editable]:focus { outline: none; box-shadow: 0 0 0 2px #1f2429; background: none; }
+  body.editing .summary-row.balance [data-editable] { color: #fff; }
   /* Phones render this page at desktop width (no viewport tag, so the
      document keeps its print layout); scale the bar up so it stays
      readable and tappable there. */
