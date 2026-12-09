@@ -24,7 +24,6 @@ import Link from "next/link";
 import { ArrowLeft, Upload, CheckCircle2, AlertTriangle, XCircle, FileWarning } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
@@ -143,9 +142,9 @@ function ReconciliationContent() {
       <PageHeader
         title="Bank Reconciliation"
         description="Upload a bank statement CSV and match it against your recorded payments and expenses. No bank account connection required."
+        howItWorks={HOW_IT_WORKS.reconciliation}
         actions={
           <div className="flex items-center gap-3">
-            <HowItWorks guide={HOW_IT_WORKS.reconciliation} />
             <Link href="/accounting" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
               <ArrowLeft className="size-3.5" /> Accounting
             </Link>
@@ -174,9 +173,6 @@ function ReconciliationContent() {
             />
           </label>
           {parseError && <p className="mt-4 text-xs text-danger">{parseError}</p>}
-          <p className="mt-5 text-xs text-muted-foreground">
-            First time? <HowItWorks guide={HOW_IT_WORKS.reconciliation} variant="link" />
-          </p>
         </div>
       )}
 

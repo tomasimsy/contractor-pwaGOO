@@ -90,9 +90,9 @@ function CpaPackageContent() {
             <code className="rounded bg-muted px-1 py-0.5 text-[11px]">docs/CPA_YEAR_END_PACKAGE.md</code> for exactly what
             each report contains and why.
           </p>
+          <HowItWorks guide={HOW_IT_WORKS.reports} className="mt-1.5" />
         </div>
         <div className="flex items-center gap-2">
-          <HowItWorks guide={HOW_IT_WORKS.reports} variant="link" className="mr-3" />
           <label htmlFor="tax-year" className="text-xs font-medium text-muted-foreground">
             Tax Year
           </label>

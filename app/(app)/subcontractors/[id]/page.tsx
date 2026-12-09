@@ -344,9 +344,9 @@ function SubcontractorDetail() {
             <p className="text-[12px] text-muted-foreground">
               {[sub.trade, sub.contactPerson, sub.phone, sub.email].filter(Boolean).join(" · ") || "No contact details yet"}
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.subcontractors} className="mt-1.5" />
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[13px]">
-            <HowItWorks guide={HOW_IT_WORKS.subcontractors} variant="link" />
             <button type="button" onClick={toggleActive} className="text-muted-foreground hover:text-foreground">
               {sub.isActive ? "Deactivate" : "Reactivate"}
             </button>

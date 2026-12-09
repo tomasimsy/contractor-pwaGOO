@@ -249,9 +249,9 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
             <p className="mt-1 hidden text-sm text-emerald-300/60 sm:block">
               Here&apos;s what&apos;s happening with your business.
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.dashboard} variant="dark" className="mt-1.5" />
           </div>
           <div className="flex items-center gap-3">
-            <HowItWorks guide={HOW_IT_WORKS.dashboard} variant="dark" />
             <DateRangeFilter value={preset} onChange={setPreset} dark />
           </div>
         </div>

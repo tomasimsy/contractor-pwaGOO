@@ -825,9 +825,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         </div>
       </div>
 
-      <div className="-mt-1 mb-3 flex justify-end sm:-mt-2">
-        <HowItWorks guide={HOW_IT_WORKS.estimateDetail} variant="link" />
-      </div>
+      <HowItWorks guide={HOW_IT_WORKS.estimateDetail} className="-mt-1 mb-3 sm:-mt-2" />
 
       {error && <div className="mb-4 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
       {notice && <div className="mb-4 rounded-xl bg-warning/15 px-4 py-3 text-sm font-medium text-warning-foreground">{notice}</div>}

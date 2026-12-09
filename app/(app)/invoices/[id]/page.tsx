@@ -349,7 +349,7 @@ function InvoiceDetailContent() {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            <HowItWorks guide={HOW_IT_WORKS.invoiceDetail} variant="onColor" className="mt-1" />
+            <HowItWorks guide={HOW_IT_WORKS.invoiceDetail} variant="onColor" className="mt-1.5" />
           </div>
 
           <div className="hidden flex-wrap items-center gap-2 sm:flex">

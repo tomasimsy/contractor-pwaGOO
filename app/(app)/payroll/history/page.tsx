@@ -453,9 +453,9 @@ function HistoryContent() {
           <div>
             <div className="text-lg font-medium text-foreground">Payment history</div>
             <div className="text-xs text-muted-foreground">Everything paid to employees, team members, subcontractors and agents</div>
+            <HowItWorks guide={HOW_IT_WORKS.payrollHistory} className="mt-1.5" />
           </div>
           <div className="flex items-center gap-3">
-            <HowItWorks guide={HOW_IT_WORKS.payrollHistory} variant="link" />
             <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground disabled:opacity-40">
               Export CSV
             </button>

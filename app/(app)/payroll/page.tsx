@@ -596,9 +596,9 @@ function PayrollContent() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-foreground">Payroll</h1>
             <p className="hidden text-[12px] text-muted-foreground sm:block">Employees, team members, subcontractors and agents</p>
+            <HowItWorks guide={HOW_IT_WORKS.payroll} className="mt-1" />
           </div>
           <div className="flex items-center gap-4">
-            <HowItWorks guide={HOW_IT_WORKS.payroll} variant="link" />
             <Link href="/payroll/history" className="whitespace-nowrap text-[13px] text-primary hover:underline">
               Payment history →
             </Link>

@@ -341,9 +341,9 @@ function ProjectDetailContent() {
                 {estimates.length} {estimates.length === 1 ? "estimate" : "estimates"}
                 {project.projectNumber && <> · #{project.projectNumber}</>}
               </div>
+              <HowItWorks guide={HOW_IT_WORKS.projectDetail} className="mt-1.5" />
             </div>
             <div className="relative flex items-center gap-1.5">
-              <HowItWorks guide={HOW_IT_WORKS.projectDetail} variant="link" className="mr-2" />
               <Link href={`/projects/${project.id}/edit`} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[12px] font-medium text-foreground hover:bg-muted">
                 Edit
               </Link>

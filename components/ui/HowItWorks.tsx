@@ -2,8 +2,9 @@
 
 /** The "How [page] works" link and the short scenario it opens.
  *
- * One pattern for every page (it started on Timesheets): a link in the
- * page header opens a modal that walks one example, step by step. A page
+ * One pattern for every page: a small text link directly under the page
+ * title (and description, if any), never in the action row, so it can't
+ * crowd or push the page's buttons off a phone screen. It opens a modal that walks one example, step by step. A page
  * with several features groups its steps by feature, one tab each, so the
  * modal stays short. The text itself lives in lib/howItWorks.ts. */
 import { useState } from "react";
@@ -11,19 +12,17 @@ import { Modal } from "@/components/ui/Modal";
 import type { HowGuide } from "@/lib/howItWorks";
 
 const STYLE = {
-  /** Outlined, for a page header's action row next to other buttons. */
-  button: "rounded-lg border border-input px-3 py-2 text-sm font-medium text-foreground hover:bg-muted",
-  /** Plain text link, for phones and pages without an action row. */
-  link: "text-sm font-medium text-primary hover:underline",
-  /** Text link on the dark dashboard header. */
-  dark: "text-sm font-medium text-emerald-300 hover:text-emerald-200 hover:underline",
+  /** Text link under the page title: the standard placement. */
+  link: "text-[13px] font-medium text-primary underline-offset-2 hover:underline",
+  /** Text link under the title on the dark dashboard header. */
+  dark: "text-[13px] font-medium text-emerald-300 hover:text-emerald-200 hover:underline",
   /** Underlined white text on a coloured band (the invoice header). */
   onColor: "text-[13px] font-medium text-white underline underline-offset-2 hover:text-white/80",
 } as const;
 
 export function HowItWorks({
   guide,
-  variant = "button",
+  variant = "link",
   className = "",
 }: {
   guide: HowGuide;
@@ -44,7 +43,7 @@ export function HowItWorks({
           setTab(0);
           setOpen(true);
         }}
-        className={`shrink-0 whitespace-nowrap ${STYLE[variant]} ${className}`}
+        className={`block w-fit whitespace-nowrap text-left ${STYLE[variant]} ${className}`}
       >
         {title}
       </button>

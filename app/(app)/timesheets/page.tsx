@@ -807,9 +807,9 @@ function TimesheetsContent() {
             <PageHeader
               title="Timesheets"
               description="Approve hours and fix entries for the week."
+              howItWorks={HOW_IT_WORKS.timesheets}
               actions={
                 <div className="flex items-center gap-2">
-                  <HowItWorks guide={HOW_IT_WORKS.timesheets} />
                   <button type="button" onClick={openAdd} disabled={!filterEmployee} className={BUTTON}>
                     <Plus className="mr-1 inline size-4" aria-hidden="true" />
                     Add hours
@@ -1067,6 +1067,7 @@ function TimesheetsContent() {
                     {new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })} · {employee?.name}
                     <EmployeeNumber value={employee?.employeeNumber} className="ml-1.5" />
                   </div>
+                  <HowItWorks guide={HOW_IT_WORKS.timesheets} className="mt-1" />
                 </>
               ) : (
                 <select
@@ -1087,9 +1088,6 @@ function TimesheetsContent() {
               <button type="button" onClick={openAdd} disabled={!employee} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:opacity-50">
                 <Plus className="size-4" aria-hidden="true" /> Add hours
               </button>
-            )}
-            {isSelf && (
-              <HowItWorks guide={HOW_IT_WORKS.timesheets} variant="link" />
             )}
           </div>
 

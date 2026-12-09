@@ -583,9 +583,9 @@ function BillsContent() {
               Invoices from suppliers and vendors. Crew, subs and agents are paid in{" "}
               <Link href="/payroll" className="text-primary hover:underline">Payroll</Link>.
             </p>
+            <HowItWorks guide={HOW_IT_WORKS.bills} className="mt-1.5" />
           </div>
           <div className="flex items-center gap-3">
-          <HowItWorks guide={HOW_IT_WORKS.bills} variant="link" />
           <button
             type="button"
             onClick={() => {

@@ -144,11 +144,13 @@ function PayStubContent() {
       {/* Print only the stub, on white, edge to edge. */}
       <style>{`@media print { body * { visibility: hidden; } #pay-stub, #pay-stub * { visibility: visible; } #pay-stub { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; box-shadow: none; border: 0; } }`}</style>
       <div className="mx-auto mb-3 flex max-w-[800px] items-center justify-between gap-3 print:hidden">
-        <Link href={isEmployee ? "/my-pay" : "/payroll/history"} className="text-[13px] text-primary hover:underline">
-          ← {isEmployee ? "My pay" : "Payment history"}
-        </Link>
+        <div>
+          <Link href={isEmployee ? "/my-pay" : "/payroll/history"} className="text-[13px] text-primary hover:underline">
+            ← {isEmployee ? "My pay" : "Payment history"}
+          </Link>
+          <HowItWorks guide={HOW_IT_WORKS.myPayDetail} className="mt-1.5" />
+        </div>
         <div className="flex items-center gap-3">
-        <HowItWorks guide={HOW_IT_WORKS.myPayDetail} variant="link" />
         {data && (
           <button type="button" onClick={() => window.print()} className="rounded-md bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90">
             Print / Save as PDF
