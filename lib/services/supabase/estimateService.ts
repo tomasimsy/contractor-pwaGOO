@@ -1004,7 +1004,7 @@ export function createSupabaseEstimateService(
 
   async function listPage(params: {
     companyId: UUID;
-    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "all";
     estimateType?: "all" | "standard" | "roofing";
     search?: string;
     sortKey?: "createdAt" | "updatedAt" | "total" | "estimateNumber";
@@ -1014,8 +1014,9 @@ export function createSupabaseEstimateService(
   }) {
     const { companyId, lifecycle, estimateType = "all", search, sortKey = "createdAt", sortDir = "desc", page, pageSize } = params;
 
-    // "completed"/"archived" filter BY project.status, and the other
-    // active lifecycles EXCLUDE those same two — both need the
+    // "completed"/"archived" filter BY project.status, and the active
+    // lifecycles EXCLUDE "archived" only (a completed job keeps its
+    // status tab and shows a "Job complete" badge) — both need the
     // embedded `projects` row to be a real join (!inner), not a left
     // join, or PostgREST can't filter on its columns. "all" uses a
     // left join instead so an estimate with no project (project_id
@@ -1041,16 +1042,19 @@ export function createSupabaseEstimateService(
 
     switch (lifecycle) {
       case "draft":
-        query = query.eq("status", "draft").not("project.status", "in", "(completed,archived)");
+        query = query.eq("status", "draft").neq("project.status", "archived");
         break;
       case "sent":
-        query = query.in("status", ["sent", "viewed"]).not("project.status", "in", "(completed,archived)");
+        query = query.in("status", ["sent", "viewed"]).neq("project.status", "archived");
         break;
       case "signed":
-        query = query.eq("status", "approved").not("project.status", "in", "(completed,archived)");
+        query = query.eq("status", "approved").neq("project.status", "archived");
         break;
       case "invoiced":
-        query = query.eq("status", "converted_to_invoice").not("project.status", "in", "(completed,archived)");
+        query = query.eq("status", "converted_to_invoice").neq("project.status", "archived");
+        break;
+      case "rejected":
+        query = query.eq("status", "rejected").neq("project.status", "archived");
         break;
       case "completed":
         query = query.eq("project.status", "completed");

@@ -349,14 +349,13 @@ export interface EstimateService {
    *   archived  — project.status === "archived"
    *   all       — no status filter at all
    *
-   * draft/sent/signed/invoiced additionally EXCLUDE estimates whose
-   * project has already reached completed/archived, so a finished job
-   * moves out of the active tabs the moment it's marked complete,
-   * without needing a second "is this active" flag anywhere.
+   * draft/sent/signed/invoiced/rejected additionally EXCLUDE estimates
+   * whose project is archived. A completed job stays in its status tab
+   * and the list shows a "Job complete" badge on it.
    */
   listPage(params: {
     companyId: UUID;
-    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "all";
+    lifecycle: "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "all";
     estimateType?: "all" | "standard" | "roofing";
     /** Matched against estimate_number/title only — the columns that
      * live on `estimates` itself. Client/project name search would
