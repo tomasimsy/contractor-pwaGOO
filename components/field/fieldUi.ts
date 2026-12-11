@@ -75,7 +75,9 @@ export const PILL_DARK =
 export const PILL_OUTLINE =
   "inline-flex items-center justify-center rounded-full border border-[var(--doc-line)] bg-[var(--doc-surface)] font-semibold text-[var(--doc-ink)] hover:bg-[var(--doc-tint)] disabled:opacity-50";
 /** White rounded surface used for rows and panels. */
-export const SURFACE = "rounded-[14px] bg-[var(--doc-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
+export const SURFACE = "rounded-[14px] bg-[var(--doc-surface)] shadow-[0_0_0_1px_rgba(27,36,48,0.06),0_1px_2px_rgba(27,36,48,0.04)]";
+/** Small uppercase section label. */
+export const SECTION_LABEL = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--doc-muted)]";
 /** Small "Send" chip on draft rows. */
 export const SEND_CHIP =
   "rounded-lg bg-[var(--doc-accent-tint)] px-2.5 py-1 text-[12.5px] font-semibold text-[var(--doc-accent)] hover:bg-[var(--doc-accent)] hover:text-white";
