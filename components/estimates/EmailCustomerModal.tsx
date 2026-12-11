@@ -55,7 +55,7 @@ function realFromEmail(value: string | null): string | null {
  * Business Profiles → Email Message Template), with `{clientName}`/
  * `{companyName}` placeholders substituted — falls back to this
  * built-in default when the profile has none set. */
-function buildDefaultMessage(clientName: string, companyName: string, messageTemplate?: string | null): string {
+export function buildDefaultMessage(clientName: string, companyName: string, messageTemplate?: string | null): string {
   const name = clientName || "there";
   if (messageTemplate && messageTemplate.trim()) {
     return messageTemplate.replaceAll("{clientName}", name).replaceAll("{companyName}", companyName);

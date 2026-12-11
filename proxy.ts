@@ -110,7 +110,8 @@ export const config = {
   // proxy on those would needlessly delay/block them (see proxy.md's
   // own "Good to know" warning about exactly this).
   //
-  // The PWA entries (sw.js, manifest.webmanifest, offline, icons/) are
+  // The PWA entries (sw.js, manifest.webmanifest, field/manifest.webmanifest,
+  // offline, icons/) are
   // excluded for a stronger reason than performance: without them this
   // middleware 302s each one to /login for any signed-out visitor.
   // A service worker script that answers with the login page's HTML
@@ -122,6 +123,6 @@ export const config = {
   // proxy.ts still guards every real route, and Supabase RLS remains
   // the actual enforcement layer.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|offline|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|field/manifest\\.webmanifest|offline|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

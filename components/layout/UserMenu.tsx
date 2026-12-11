@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, LogOut, Settings as SettingsIcon } from "lucide-react";
+import { ChevronDown, LogOut, Settings as SettingsIcon, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
 
@@ -42,6 +42,15 @@ export function UserMenu() {
             >
               <SettingsIcon className="size-3.5" aria-hidden="true" />
               Settings
+            </Link>
+            <Link
+              href="/field"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
+            >
+              <Smartphone className="size-3.5" aria-hidden="true" />
+              Get the Estimates app
             </Link>
             <button
               type="button"
