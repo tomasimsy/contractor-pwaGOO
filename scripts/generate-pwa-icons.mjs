@@ -50,6 +50,10 @@ function svg({ scale = 1, rounded = true, background = BRAND }) {
 </svg>`;
 }
 
+// "OSR Estimates" (/field): same glyph on the dark ink colour, so the
+// two installed apps are told apart on a home screen at a glance.
+const FIELD_BG = "#1b2430";
+
 const TARGETS = [
   { file: "icon-192.png", size: 192, svg: svg({ scale: 1 }) },
   { file: "icon-512.png", size: 512, svg: svg({ scale: 1 }) },
@@ -58,6 +62,10 @@ const TARGETS = [
   { file: "icon-maskable-512.png", size: 512, svg: svg({ scale: 0.6, rounded: false }) },
   // iOS: square, opaque — Apple masks and does not honour alpha.
   { file: "apple-touch-icon.png", size: 180, svg: svg({ scale: 0.82, rounded: false }) },
+  { file: "field-icon-192.png", size: 192, svg: svg({ scale: 1, background: FIELD_BG }) },
+  { file: "field-icon-512.png", size: 512, svg: svg({ scale: 1, background: FIELD_BG }) },
+  { file: "field-icon-maskable-512.png", size: 512, svg: svg({ scale: 0.6, rounded: false, background: FIELD_BG }) },
+  { file: "field-apple-touch-icon.png", size: 180, svg: svg({ scale: 0.82, rounded: false, background: FIELD_BG }) },
 ];
 
 await mkdir(OUT_DIR, { recursive: true });

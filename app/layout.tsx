@@ -53,9 +53,33 @@ const pwaMetadata: Metadata = {
   },
 };
 
+const fieldPwaMetadata: Metadata = {
+  title: "OSR Estimates",
+  applicationName: "OSR Estimates",
+  manifest: "/field/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icons/field-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/field-icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/field-apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "OSR Estimates",
+    statusBarStyle: "default",
+  },
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const pathname = (await headers()).get("x-pathname") ?? "";
-  const onPortal = pathname.startsWith("/portal/");  return onPortal ? sharedMetadata : { ...sharedMetadata, ...pwaMetadata };
+  const onPortal = pathname.startsWith("/portal/");
+  if (onPortal) return sharedMetadata;
+  // /field is the separate "OSR Estimates" app: its own manifest, name and
+  // icon, so installing from there gives the small app (see
+  // app/field/manifest.webmanifest). Every other page is unchanged.
+  if (pathname === "/field" || pathname.startsWith("/field/")) return { ...sharedMetadata, ...fieldPwaMetadata };
+  return { ...sharedMetadata, ...pwaMetadata };
 }
 
 /**

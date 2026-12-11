@@ -40,6 +40,11 @@ export function InstallPrompt() {
   // app — no install banner there.
   const pathname = usePathname();
   const isPortal = pathname?.startsWith("/portal/") ?? false;
+  // /field is the separate "OSR Estimates" app (own manifest): its own
+  // banner name, its own "dismissed" memory, and it sits above that
+  // app's bottom tab bar.
+  const isField = pathname === "/field" || (pathname?.startsWith("/field/") ?? false);
+  const dismissedKey = isField ? `${DISMISSED_KEY}-field` : DISMISSED_KEY;
 
   useEffect(() => {
     if (isPortal) return;
@@ -53,7 +58,7 @@ export function InstallPrompt() {
 
     let wasDismissed = false;
     try {
-      wasDismissed = localStorage.getItem(DISMISSED_KEY) === "1";
+      wasDismissed = localStorage.getItem(dismissedKey) === "1";
     } catch {
       // Private mode / storage blocked — treat as not dismissed.
     }
@@ -85,12 +90,12 @@ export function InstallPrompt() {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [isPortal]);
+  }, [isPortal, dismissedKey]);
 
   function dismiss() {
     setDismissed(true);
     try {
-      localStorage.setItem(DISMISSED_KEY, "1");
+      localStorage.setItem(dismissedKey, "1");
     } catch {
       // Non-fatal: banner reappears next session, which is acceptable.
     }
@@ -110,10 +115,10 @@ export function InstallPrompt() {
   if (!deferred && !isIosSafari) return null;
 
   return (
-    <div className="fixed inset-x-2 bottom-2 z-50 rounded-xl border border-primary/30 bg-card p-3 shadow-lg lg:hidden">
+    <div className={`fixed inset-x-2 ${isField ? "bottom-[calc(80px+env(safe-area-inset-bottom))]" : "bottom-2"} z-50 rounded-xl border border-primary/30 bg-card p-3 shadow-lg lg:hidden`}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-foreground">Install OSR Pros</p>
+          <p className="text-sm font-semibold text-foreground">{isField ? "Install OSR Estimates" : "Install OSR Pros"}</p>
           {isIosSafari && !deferred ? (
             <p className="mt-0.5 text-xs text-muted-foreground">
               Tap <Share className="inline size-3.5 align-text-bottom" /> Share, then{" "}
