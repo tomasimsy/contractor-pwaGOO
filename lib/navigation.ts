@@ -25,6 +25,7 @@ import {
   HardHat,
   Briefcase,
   LayoutTemplate,
+  Smartphone,
 } from "lucide-react";
 import type { Resource, PermissionAction } from "@/lib/services";
 import type { Role } from "@/lib/services/permissions";
@@ -114,7 +115,12 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "General",
-    items: [{ id: "settings", label: "Settings", href: "/settings", icon: Settings, permission: { resource: "company_settings", action: "view" } }],
+    items: [
+      { id: "settings", label: "Settings", href: "/settings", icon: Settings, permission: { resource: "company_settings", action: "view" } },
+      // The separate "OSR Estimates" app (app/field): opening it on a phone
+      // offers its own install; once installed, the link opens the app.
+      { id: "estimates-app", label: "Get the Estimates app", href: "/field", icon: Smartphone, permission: { resource: "estimate", action: "view" } },
+    ],
   },
 ];
 
