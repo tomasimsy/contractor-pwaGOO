@@ -26,12 +26,12 @@ import type {
 type SortKey = InvoiceListSort;
 type TabFilter = InvoiceListTab;
 
-/** "open" groups the statuses that still need collecting. Paid invoices are
- * closed out by the nightly job, so they live behind More with cancelled
- * and void. */
+/** "open" (shown as Unpaid) groups the statuses that still need collecting:
+ * sent, viewed, partly paid and overdue. Paid invoices are closed out by the
+ * nightly job, so they live behind More with cancelled and void. */
 const TABS: { key: TabFilter; label: string }[] = [
   { key: "all", label: "All" },
-  { key: "open", label: "Open" },
+  { key: "open", label: "Unpaid" },
   { key: "draft", label: "Drafts" },
 ];
 const MORE_TABS: { key: TabFilter; label: string }[] = [
@@ -58,10 +58,11 @@ function statusView(invoice: InvoiceListRow): { label: string; detail: string | 
   switch (status) {
     case "draft":
       return { label: "Draft", detail: "Not sent", tone: "muted" };
+    // Sent and viewed are both unpaid: the customer has the invoice and has not paid it.
     case "sent":
-      return { label: "Sent", detail: null, tone: "default" };
+      return { label: "Unpaid", detail: null, tone: "default" };
     case "viewed":
-      return { label: "Viewed", detail: null, tone: "default" };
+      return { label: "Unpaid", detail: "Viewed by customer", tone: "default" };
     case "partially_paid":
       return { label: "Partially paid", detail: `${formatMoney(invoice.amountPaid)} paid`, tone: "default" };
     case "overdue":
@@ -240,7 +241,7 @@ function InvoicesListContent() {
 
       {summary && everyCount > 0 && (
         <div className="mb-5 grid grid-cols-4 border-y border-border">
-          <Figure label="Outstanding" amount={summary.outstanding.amount} count={summary.outstanding.count} />
+          <Figure label="Unpaid balance" amount={summary.outstanding.amount} count={summary.outstanding.count} />
           <Figure
             label="Overdue"
             amount={summary.overdue.amount}
@@ -318,7 +319,7 @@ function InvoicesListContent() {
               everyCount === 0
                 ? "Create an invoice from an approved estimate."
                 : tab === "open"
-                  ? `Nothing is open right now. ${counts.all} invoice${counts.all === 1 ? "" : "s"} in total; choose All to see them.`
+                  ? `Nothing is unpaid right now. ${counts.all} invoice${counts.all === 1 ? "" : "s"} in total; choose All to see them.`
                   : "Try another filter, or choose All to see every invoice."
             }
           />
@@ -334,8 +335,8 @@ function InvoicesListContent() {
                   <th>Client · project</th>
                   <th>Status</th>
                   <th>Due</th>
-                  <th className="text-right">Total</th>
-                  <th className="text-right">Balance</th>
+                  {tab !== "open" && <th className="text-right">Total</th>}
+                  <th className="text-right">{tab === "open" ? "Balance due" : "Balance"}</th>
                   <th />
                 </tr>
               </thead>
@@ -380,10 +381,17 @@ function InvoicesListContent() {
 
                       <td className={`px-4 py-2.5 tabular-nums ${overdue ? "text-danger" : "text-muted-foreground"}`}>{invoice.dueDate ?? "—"}</td>
 
-                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">{formatMoney(invoice.total)}</td>
+                      {tab !== "open" && <td className="px-4 py-2.5 text-right tabular-nums text-foreground">{formatMoney(invoice.total)}</td>}
 
                       <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${overdue ? "text-danger" : "text-foreground"}`}>
-                        {balance !== null && balance > 0 ? formatMoney(balance) : <span className="font-normal text-muted-foreground">—</span>}
+                        {balance !== null && balance > 0 ? (
+                          <>
+                            {formatMoney(balance)}
+                            {tab === "open" && <div className="text-[11px] font-normal text-muted-foreground">of {formatMoney(invoice.total)}</div>}
+                          </>
+                        ) : (
+                          <span className="font-normal text-muted-foreground">—</span>
+                        )}
                       </td>
 
                       <td className="px-4 py-2.5 text-right">
