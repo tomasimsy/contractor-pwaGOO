@@ -1,5 +1,6 @@
 import { changeOrderLineDescription } from "../changeOrderInvoiceSync";
 import { businessDateString } from "@/lib/businessDate";
+import { buildEstimateInvoiceLines, isEstimateAdjustmentLine, type EstimateInvoiceLine } from "../estimateInvoiceLines";
 /**
  * Real Supabase-backed InvoiceService — implements the EXISTING
  * InvoiceService interface (lib/services/invoiceService.ts) against the
@@ -68,7 +69,6 @@ import type { ChangeOrderService } from "../changeOrderService";
 import {
   calculateLineItemTotal,
   calculateSubtotal,
-  calculateDocumentTotal,
   calculateInvoiceTotal,
   calculateRemainingBalance,
   deriveInvoiceStatus,
@@ -666,28 +666,11 @@ export function createSupabaseInvoiceService(
       throw new Error("This estimate totals $0, so there is nothing to invoice. Add line items or a price first.");
     }
 
-    // The estimate's own markup/discount/tax collapse into the
-    // invoice's taxedBase + flat tax — reusing calculateDocumentTotal
-    // rather than re-deriving, so a quoted $X always invoices as $X.
-    const { taxedBase, tax } = calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate);
-
-    // ONE call, whatever kind of estimate this is: getScopeLines
-    // resolves estimate_items vs roof areas internally.
-    //
-    // This replaces ~40 lines that re-implemented the roofing
-    // composition rule (area line items PLUS each area's
-    // estimated_repair_cost) here. That duplicate existed because
-    // reading estimate.lineItems unconditionally produced a $0 invoice
-    // for every roofing estimate — and it then had to be patched AGAIN
-    // when the repair-cost half was found missing, because the same
-    // rule lived in two files. It now lives in one.
-    const estimateLines: Omit<InvoiceLineItem, "id" | "total">[] = scopeLines.map((line) => ({
-      category: line.category,
-      name: line.name,
-      description: line.description,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-    }));
+    // Scope lines, the Markup/Discount line and the flat tax come from
+    // the one shared rule (estimateInvoiceLines.ts), which the signed-
+    // estimate edit sync also uses. getScopeLines resolves estimate_items
+    // vs roof areas internally.
+    const { scope: estimateLines, adjustment, tax } = buildEstimateInvoiceLines(estimate, scopeLines);
 
     // Approved change orders become real line items on the invoice —
     // pending/rejected/deleted ones are excluded by listForEstimate
@@ -709,26 +692,11 @@ export function createSupabaseInvoiceService(
       throw new Error(`Change order snapshot ($${changeOrderLineSum}) disagrees with the financial engine ($${expectedApproved}).`);
     }
 
-    const marginAdjustment = taxedBase - estimate.subtotal;
     const lineItems: Array<Omit<InvoiceLineItem, "id" | "total"> & { allowNegativeUnitPrice?: boolean }> = [
       ...estimateLines,
       ...changeOrderLines,
+      ...(adjustment ? [adjustment] : []),
     ];
-    // Markup/discount don't survive as line items (an invoice has no
-    // such concept), so when they net to a non-zero amount they're
-    // carried as one explicit adjustment line — visible to the
-    // customer rather than silently baked into unit prices.
-    if (Math.round(marginAdjustment * 100) !== 0) {
-      lineItems.push({
-        name: marginAdjustment > 0 ? "Markup" : "Discount",
-        description: "Carried from the approved estimate",
-        quantity: 1,
-        unitPrice: marginAdjustment,
-        // A net discount makes this legitimately negative — see
-        // insertInvoice's allowNegativeUnitPrice doc comment.
-        allowNegativeUnitPrice: true,
-      });
-    }
 
     return insertInvoice({
       companyId: estimate.companyId,
@@ -798,11 +766,20 @@ export function createSupabaseInvoiceService(
   async function replaceLineItems(
     invoiceId: UUID,
     current: InvoiceRow,
-    lineItems: Omit<InvoiceLineItem, "id" | "total">[]
+    lineItems: EstimateInvoiceLine[]
   ): Promise<ValidationResult & { invoice?: Invoice }> {
     for (const li of lineItems) {
       const check = validationService.validateLineItem({ name: li.name, quantity: li.quantity, unitPrice: li.unitPrice });
-      if (!check.valid) return check;
+      if (!check.valid) {
+        // Same exception as insertInvoice: only the estimate's own
+        // Markup/Discount line may be negative. Recognised from the line
+        // too, because the change-order sync and the invoice edit page pass
+        // it back unflagged; refusing it made every change order on a
+        // discounted estimate fail to reach the invoice.
+        const allowNegative = li.allowNegativeUnitPrice || isEstimateAdjustmentLine(li);
+        const issues = allowNegative ? check.issues.filter((i) => i.code !== "must_be_non_negative") : check.issues;
+        if (issues.length > 0) return { ...check, issues };
+      }
     }
 
     // Replace-in-place, same pattern as EstimateService.updateLineItems.
@@ -826,6 +803,33 @@ export function createSupabaseInvoiceService(
     }
 
     return { valid: true, issues: [], invoice: await writeRecalculatedTotals(invoiceId) };
+  }
+
+  /** Signed-estimate edit sync: the estimate's lines and flat tax replace
+   * the invoice's. Draft or sent, but only while no payment is recorded. */
+  async function replaceEstimateLines(
+    invoiceId: UUID,
+    lineItems: EstimateInvoiceLine[],
+    tax: number
+  ): Promise<ValidationResult & { invoice?: Invoice }> {
+    const { data: row, error } = await supabase.from("invoices").select("*").eq("id", invoiceId).is("deleted_at", null).single();
+    if (error) throw new Error(`Failed to load invoice: ${error.message}`);
+    const current = row as InvoiceRow;
+    const status = readLifecycleStatus(current);
+    if (status === "void" || status === "cancelled") {
+      return { valid: false, issues: [{ field: "invoice", code: "closed", message: "This invoice is void or cancelled." }] };
+    }
+    if ((await sumActivePayments(invoiceId)) > 0) {
+      return {
+        valid: false,
+        issues: [{ field: "invoice", code: "has-payments", message: "This invoice already has payments, so its amounts are fixed." }],
+      };
+    }
+    if ((current.tax ?? 0) !== tax) {
+      const { error: taxError } = await supabase.from("invoices").update({ tax }).eq("id", invoiceId);
+      if (taxError) throw new Error(`Failed to update invoice tax: ${taxError.message}`);
+    }
+    return replaceLineItems(invoiceId, { ...current, tax }, lineItems);
   }
 
   async function lock(invoiceId: UUID): Promise<Invoice> {
@@ -979,6 +983,7 @@ export function createSupabaseInvoiceService(
     createFromEstimate,
     createStandalone,
     appendChangeOrderLines,
+    replaceEstimateLines,
     updateLineItems,
     lock,
     recordSignature,

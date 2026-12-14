@@ -182,6 +182,20 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [panelsLoading, setPanelsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Left by EstimateForm after saving a signed estimate: what happened to
+  // its invoice (updated, needs re-sending, or left alone because paid).
+  useEffect(() => {
+    try {
+      const key = `estimate-notice:${estimateId}`;
+      const saved = sessionStorage.getItem(key);
+      if (saved) {
+        sessionStorage.removeItem(key);
+        // One-time read of a note left by the previous page.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setNotice(saved);
+      }
+    } catch { /* storage blocked: no note */ }
+  }, [estimateId]);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
   // "Editable PDF copy" share link (app/estimate-copy/[token]): minted on
   // demand, never stored. The recipient edits text in their own browser

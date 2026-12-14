@@ -244,6 +244,16 @@ export interface InvoiceService {
    * once paid, the invoice is fixed and the change order goes on a new invoice. */
   appendChangeOrderLines(invoiceId: UUID, lineItems: Omit<InvoiceLineItem, "id" | "total">[]): Promise<ValidationResult & { invoice?: Invoice }>;
 
+  /** Signed-estimate edit sync only (estimateInvoiceSync). Replaces the
+   * invoice's lines and flat tax with the estimate's current ones. Allowed on
+   * a draft or sent invoice while no payment is recorded; refused with code
+   * "has-payments" once money came in, and "closed" when void/cancelled. */
+  replaceEstimateLines(
+    invoiceId: UUID,
+    lineItems: Array<Omit<InvoiceLineItem, "id" | "total"> & { allowNegativeUnitPrice?: boolean }>,
+    tax: number
+  ): Promise<ValidationResult & { invoice?: Invoice }>;
+
   lock(invoiceId: UUID): Promise<Invoice>;
 
   recordSignature(invoiceId: UUID, signature: { type: "draw" | "type"; value: string; date: string }): Promise<Invoice>;

@@ -165,6 +165,20 @@ function FieldEstimatePage() {
   const [editableUrl, setEditableUrl] = useState<string | null>(null);
   const [editableBusy, setEditableBusy] = useState(false);
   const [manualLink, setManualLink] = useState<string | null>(null);
+  // Left by EstimateForm after saving a signed estimate: what happened to its invoice.
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const key = `estimate-notice:${estimateId}`;
+      const saved = sessionStorage.getItem(key);
+      if (saved) {
+        sessionStorage.removeItem(key);
+        // One-time read of a note left by the previous page.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSaveNotice(saved);
+      }
+    } catch { /* storage blocked: no note */ }
+  }, [estimateId]);
   const [viewer, setViewer] = useState<number | null>(null);
   const [compact, setCompact] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -466,6 +480,12 @@ function FieldEstimatePage() {
           );
         })}
       </div>
+
+      {saveNotice && (
+        <p role="status" className="mb-4 rounded-xl bg-[var(--doc-notice)] px-3.5 py-2.5 text-[13px] text-[var(--doc-notice-text)]">
+          {saveNotice}
+        </p>
+      )}
 
       {manualLink && (
         <p className="mb-4 break-all rounded-xl bg-[var(--doc-notice)] px-3.5 py-2.5 text-[13px] text-[var(--doc-notice-text)]">
