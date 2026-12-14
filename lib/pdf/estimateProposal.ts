@@ -233,6 +233,11 @@ export async function loadEstimateProposalData(
     changeOrders = cos || [];
   }
 
+  // A roofing estimate's scope is its roof areas. Standard line items left
+  // on one (typed under Standard before switching to Roofing) are not in its
+  // subtotal below, so they must not be listed on its PDF either.
+  if (estimate.estimate_type === "roofing") estimateItems = [];
+
   const roofingAreas = rawRoofingAreas;
   const roofingAreaPhotos = rawRoofingAreaPhotos;
   const roofingAreaLineItems = rawAreaLineItems;

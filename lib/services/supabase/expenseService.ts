@@ -603,7 +603,10 @@ export function createSupabaseExpenseService(
     ]);
     // listForProject returns estimates WITHOUT line items; the budget side
     // needs them. One batched read for all of this project's estimates.
-    const itemsByEstimate = await estimateService.listLineItemsForEstimates(estimateStubs.map((e) => e.id));
+    // Standard estimates only: a roofing estimate's scope is its roof areas,
+    // and any estimate_items left on one are not part of what it quotes.
+    const standardIds = estimateStubs.filter((e) => (e.estimateType ?? "standard") !== "roofing").map((e) => e.id);
+    const itemsByEstimate = await estimateService.listLineItemsForEstimates(standardIds);
     const budgetLines = [...itemsByEstimate.values()].flat();
     const budgetFor = (cat: ExpenseCategory) =>
       budgetLines.filter((li) => li.category === cat).reduce((s, li) => s + li.total, 0);
