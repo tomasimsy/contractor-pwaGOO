@@ -21,8 +21,8 @@ const items: { label: string; href: string; icon: typeof LayoutDashboard; permis
     permission: { resource: "dashboard", action: "view" },
   },
   {
-    label: "Estimate Roof",
-    href: "/estimates-roof",
+    label: "Estimates",
+    href: "/estimates",
     icon: FileText,
     permission: { resource: "estimate", action: "view" },
   },

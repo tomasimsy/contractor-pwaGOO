@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Estimates list — organized by LIFECYCLE (Active/Invoiced/Completed/
- * Archived/Closed out/All), each tab its own server-side query via
+ * Estimates list — one list for standard and roofing estimates (type is a
+ * filter, from ?type=roofing or the select). Tabs are by LIFECYCLE
+ * (All/Drafts/Sent/Approved/Invoiced; Declined, Archived and Closed out
+ * under More), each tab its own server-side query via
  * EstimateService.listPage. Nothing here fetches a company's full
  * estimate set and filters/paginates in React: status filtering, type
  * filtering, search, sorting and pagination are all pushed to
@@ -13,10 +15,10 @@
  */
 import { buttonClass } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/format";
-import { useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -31,28 +33,39 @@ import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/em
 import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 
 type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
-type Tab = "active" | "invoiced" | "completed" | "archived" | "closed_out" | "all";
-/** Narrows the Active tab to one stage. */
-type Stage = "all" | "draft" | "sent" | "signed";
+type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all";
 
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
-/** Active (the default) is every estimate still being worked: drafts, sent
- * and signed-but-not-invoiced. Closed out holds the ones nobody answered,
- * or that staff closed by hand; every other tab leaves them out. */
-const LIFECYCLE_TABS: { key: Tab; label: string; short?: string }[] = [
-  { key: "active", label: "Active" },
-  { key: "invoiced", label: "Invoiced" },
-  { key: "completed", label: "Completed" },
-  { key: "archived", label: "Archived" },
-  { key: "closed_out", label: "Closed out", short: "Closed" },
+const LIFECYCLE_TABS: { key: Lifecycle; label: string }[] = [
   { key: "all", label: "All" },
+  { key: "draft", label: "Drafts" },
+  { key: "sent", label: "Sent" },
+  { key: "signed", label: "Approved" },
+  { key: "invoiced", label: "Invoiced" },
+];
+
+/** Less common views, behind the More button. */
+const MORE_TABS: { key: Lifecycle; label: string }[] = [
+  { key: "rejected", label: "Declined" },
+  { key: "archived", label: "Archived" },
+  // Unanswered estimates closed by the nightly job, or closed by hand.
+  // Every other tab leaves them out.
+  { key: "closed_out", label: "Closed out" },
 ];
 
 const CLOSE_OUT_REASON_LABEL: Record<string, string> = {
   no_response: "no reply",
   manual: "closed by hand",
   paid: "paid",
+};
+
+/** What the estimate needs from you next, shown under its status. */
+const NEXT_STEP: Partial<Record<EstimateStatus, string>> = {
+  draft: "Send to customer",
+  sent: "Waiting on customer",
+  viewed: "Waiting on customer",
+  approved: "Convert to invoice",
 };
 
 const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "danger"> = {
@@ -74,6 +87,24 @@ const STATUS_ROW_BG: Record<EstimateStatus, string> = {
 };
 
 
+type EstimateProfit = { netProfit: number; margin: number } | null;
+
+/** Profit and margin for one estimate. undefined = still loading, null = could not load. */
+function ProfitCell({ p, onDark = false }: { p: EstimateProfit | undefined; onDark?: boolean }) {
+  const muted = onDark ? "text-white/70" : "text-emerald-600/70";
+  if (p === undefined) return <span className={muted}>…</span>;
+  if (p === null) return <span className={muted}>—</span>;
+  const negative = p.netProfit < 0;
+  const color = onDark
+    ? negative ? "text-rose-200" : "text-white"
+    : negative ? "text-rose-700" : "text-emerald-900";
+  return (
+    <span className={`tabular-nums ${color}`}>
+      {formatMoney(p.netProfit)} <span className={`text-[11px] ${muted}`}>({p.margin.toFixed(1)}%)</span>
+    </span>
+  );
+}
+
 /** Desktop 20 rows, mobile 15 — matched to viewport, not a fixed
  * constant, since a phone screen still shouldn't try to match desktop
  * exactly even at a larger page size. */
@@ -89,14 +120,32 @@ function usePageSize(): number {
   return size;
 }
 
+/** Roofing estimates open in the roofing editor, standard ones in the standard editor. */
+function detailHref(estimate: Row) {
+  return estimate.estimateType === "roofing" ? `/estimates-roof/${estimate.id}` : `/estimates/${estimate.id}`;
+}
+
 function EstimatesListContent() {
   const router = useRouter();
-  const { estimateService } = useServices();
+  const { estimateService, financialEngine } = useServices();
   const { profile } = useAuth();
 
-  const [lifecycle, setLifecycle] = useState<Tab>("active");
-  const [stage, setStage] = useState<Stage>("all");
-  const [typeFilter, setTypeFilter] = useState<"all" | "standard" | "roofing">("all");
+  const [lifecycle, setLifecycle] = useState<Lifecycle>("all");
+  const searchParams = useSearchParams();
+  const [typeFilter, setTypeFilter] = useState<"all" | "standard" | "roofing">(() => {
+    const t = searchParams.get("type");
+    return t === "roofing" || t === "standard" ? t : "all";
+  });
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [moreOpen]);
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState(""); // debounced
@@ -104,6 +153,29 @@ function EstimatesListContent() {
   const pageSize = usePageSize();
 
   const [rows, setRows] = useState<Row[]>([]);
+  // Profit is shown for roofing estimates only (the roofing view), so
+  // standard lists don't make a FinancialEngine call per row.
+  const showProfit = typeFilter === "roofing";
+  const [profitById, setProfitById] = useState<Record<string, EstimateProfit>>({});
+  useEffect(() => {
+    if (!showProfit) return;
+    const missing = rows.filter((r) => !(r.id in profitById));
+    if (missing.length === 0) return;
+    let cancelled = false;
+    Promise.all(
+      missing.map((r) =>
+        financialEngine
+          .getEstimateFinancials(r.id)
+          .then((f) => [r.id, { netProfit: f.netProfit, margin: f.profitMargin }] as const)
+          .catch(() => [r.id, null] as const),
+      ),
+    ).then((entries) => {
+      if (!cancelled) setProfitById((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showProfit, rows, financialEngine, profitById]);
   const [total, setTotal] = useState(0);
   const [emailStatusById, setEmailStatusById] = useState<Record<string, EstimateEmailStatus>>({});
   const [loading, setLoading] = useState(true);
@@ -120,7 +192,7 @@ function EstimatesListContent() {
   // Any filter/sort/search/page-size change invalidates the current
   // page number — jumping back to 1 avoids landing on a now-nonexistent
   // page (e.g. "page 4" after switching to a tab with only 1 page).
-  const filtersKey = `${lifecycle}|${stage}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
+  const filtersKey = `${lifecycle}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
   // State, not a ref, so the comparison can run during render (React
   // Compiler forbids reading refs during render). Setting state while
   // rendering is React's supported pattern for resetting derived state.
@@ -137,7 +209,7 @@ function EstimatesListContent() {
     try {
       const result = await estimateService.listPage({
         companyId: profile.companyId,
-        lifecycle: lifecycle === "active" && stage !== "all" ? stage : lifecycle,
+        lifecycle,
         estimateType: typeFilter,
         search: search || undefined,
         sortKey,
@@ -156,7 +228,7 @@ function EstimatesListContent() {
     } finally {
       setLoading(false);
     }
-  }, [estimateService, profile, lifecycle, stage, typeFilter, sortKey, search, page, pageSize]);
+  }, [estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -187,7 +259,7 @@ function EstimatesListContent() {
         <Link href="/estimates/trash" className={buttonClass("secondary")}>
           <Trash2 className="size-3.5" /> <span className="hidden xs:inline">Deleted</span>
         </Link>
-        <Link href="/estimates/new" className={buttonClass("primary")}>
+        <Link href={typeFilter === "roofing" ? "/estimates-roof/new" : "/estimates/new"} className={buttonClass("primary")}>
           <Plus className="size-4" /> New Estimate
         </Link>
       </div>
@@ -199,28 +271,60 @@ function EstimatesListContent() {
   {/* Lifecycle tabs — each one is its own server-side query (see
       listPage's `lifecycle` param), not a client-side re-filter of
       one big fetched set. */}
-  <div className="mb-3 flex gap-0.5 overflow-x-auto rounded-lg border border-emerald-200/60 bg-white p-1 sm:gap-1">
+  <div className="mb-3 flex items-center gap-2">
+    <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-lg border border-emerald-200/60 bg-white p-1">
     {LIFECYCLE_TABS.map((tab) => (
       <button
         key={tab.key}
         type="button"
         onClick={() => setLifecycle(tab.key)}
-        className={`shrink-0 rounded-md px-1.5 py-1.5 text-[11px] sm:px-2.5 sm:text-xs font-semibold transition-colors ${
+        className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
           lifecycle === tab.key
             ? "bg-emerald-600 text-white shadow-sm"
             : "text-emerald-700 hover:bg-emerald-50"
         }`}
       >
-        {tab.short ? (
-          <>
-            <span className="sm:hidden">{tab.short}</span>
-            <span className="hidden sm:inline">{tab.label}</span>
-          </>
-        ) : (
-          tab.label
-        )}
+        {tab.label}
       </button>
     ))}
+    </div>
+
+    <div ref={moreRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={moreOpen}
+        onClick={() => setMoreOpen((open) => !open)}
+        className={`flex h-full items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
+          MORE_TABS.some((tab) => tab.key === lifecycle)
+            ? "border-emerald-600 bg-emerald-600 text-white"
+            : "border-emerald-200/60 bg-white text-emerald-700 hover:bg-emerald-50"
+        }`}
+      >
+        {MORE_TABS.find((tab) => tab.key === lifecycle)?.label ?? "More"}
+        <ChevronDown className="size-3" />
+      </button>
+      {moreOpen && (
+        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-36 rounded-lg border border-emerald-200 bg-white p-1 shadow-lg">
+          {MORE_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setLifecycle(tab.key);
+                setMoreOpen(false);
+              }}
+              className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-semibold ${
+                lifecycle === tab.key ? "bg-emerald-600 text-white" : "text-emerald-700 hover:bg-emerald-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   </div>
 
   <div className="mb-3 flex flex-nowrap items-center gap-1 sm:gap-2">
@@ -235,21 +339,6 @@ function EstimatesListContent() {
         className="h-7 w-full rounded-lg border border-emerald-200 bg-white pl-6 pr-1.5 text-[10px] sm:text-xs outline-none focus-visible:border-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-200/50 transition-all"
       />
     </div>
-
-    {/* Stage filter – only on Active, where drafts, sent and signed share one tab */}
-    {lifecycle === "active" && (
-      <select
-        value={stage}
-        onChange={(e) => setStage(e.target.value as Stage)}
-        aria-label="Stage"
-        className="h-7 flex-1 min-w-0 rounded-lg border border-emerald-200 bg-white px-1 text-[10px] sm:text-xs outline-none focus-visible:border-emerald-400 focus-visible:ring-2 focus-visible:ring-emerald-200/50 transition-all text-emerald-900"
-      >
-        <option value="all">All stages</option>
-        <option value="draft">Drafts</option>
-        <option value="sent">Sent</option>
-        <option value="signed">Signed</option>
-      </select>
-    )}
 
     {/* Type filter – flex-1 to share space */}
     <select
@@ -280,14 +369,8 @@ function EstimatesListContent() {
   ) : rows.length === 0 ? (
     <EmptyState
       icon={FileText}
-      title={total === 0 && !search && lifecycle === "all" ? "No estimates yet" : lifecycle === "active" && stage === "all" && !search ? "Nothing active right now" : "No estimates match this view"}
-      description={
-        total === 0 && !search && lifecycle === "all"
-          ? "Create your first estimate from a project."
-          : lifecycle === "active" && stage === "all" && !search
-            ? "Every estimate is invoiced, finished or closed out. Check the other tabs."
-            : "Try a different tab, search, or type filter."
-      }
+      title={total === 0 && !search && lifecycle === "all" ? "No estimates yet" : "No estimates match this view"}
+      description={total === 0 && !search && lifecycle === "all" ? "Create your first estimate from a project." : "Try a different tab, search, or type filter."}
     />
   ) : (
     <>
@@ -304,6 +387,7 @@ function EstimatesListContent() {
               <th className="px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-[11px]">Client</th>
               <th className="px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-[11px]">Type</th>
               <th className="px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-[11px]">Status</th>
+              {showProfit && <th className="px-3 py-2.5 text-right font-semibold uppercase tracking-wider text-[11px]">Profit (margin)</th>}
               <th className="px-3 py-2.5 text-right font-semibold uppercase tracking-wider text-[11px]">Total</th>
               <th className="hidden px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-[11px] md:table-cell">Created</th>
               <th className="hidden px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-[11px] md:table-cell">Updated</th>
@@ -316,7 +400,7 @@ function EstimatesListContent() {
               <tr key={estimate.id} className={`transition-colors ${STATUS_ROW_BG[estimate.status] || "hover:bg-emerald-50/80"}`}>
                 <td className="px-3 py-2.5 capitalize">
                   <Link
-                    href={`/estimates/${estimate.id}`}
+                    href={detailHref(estimate)}
                     className="inline-flex items-center gap-1.5 font-semibold text-emerald-900 hover:text-emerald-700 transition-colors capitalize "
                   >
                     {estimate.title?.trim() || "No Title"}
@@ -354,13 +438,25 @@ function EstimatesListContent() {
                       </span>
                     )}
                   </div>
-                  {estimate.closedOutAt && (
+                  {estimate.closedOutAt ? (
                     <div className="mt-0.5 text-[11px] text-emerald-600/60 normal-case">
                       Closed {new Date(estimate.closedOutAt).toLocaleDateString()}
                       {estimate.closedOutReason ? ` · ${CLOSE_OUT_REASON_LABEL[estimate.closedOutReason] ?? ""}` : ""}
                     </div>
+                  ) : (NEXT_STEP[estimate.status] || estimate.projectStatus === "completed") && (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-emerald-700/80">
+                      {NEXT_STEP[estimate.status] && <span>{NEXT_STEP[estimate.status]}</span>}
+                      {estimate.projectStatus === "completed" && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">Job complete</span>
+                      )}
+                    </div>
                   )}
                 </td>
+                {showProfit && (
+                  <td className="px-3 py-2.5 text-right text-xs">
+                    <ProfitCell p={profitById[estimate.id]} />
+                  </td>
+                )}
                 <td className="px-3 py-2.5 text-right font-bold text-emerald-700">
                   {formatMoney(estimate.total)}
                 </td>
@@ -368,7 +464,9 @@ function EstimatesListContent() {
                   {new Date(estimate.createdAt).toLocaleDateString()}
                 </td>
                 <td className="hidden px-3 py-2.5 text-xs text-emerald-600/60 md:table-cell">
-                  {new Date(estimate.updatedAt).toLocaleDateString()}
+                  {estimate.closedOutAt
+                    ? `Closed ${new Date(estimate.closedOutAt).toLocaleDateString()}`
+                    : new Date(estimate.updatedAt).toLocaleDateString()}
                 </td>
               </tr>
               );
@@ -401,8 +499,8 @@ function EstimatesListContent() {
               key={estimate.id}
               role="link"
               tabIndex={0}
-              onClick={() => router.push(`/estimates/${estimate.id}`)}
-              onKeyDown={(e) => { if (e.key === "Enter") router.push(`/estimates/${estimate.id}`); }}
+              onClick={() => router.push(detailHref(estimate))}
+              onKeyDown={(e) => { if (e.key === "Enter") router.push(detailHref(estimate)); }}
               className={`
                 group relative flex flex-col gap-3 cursor-pointer
                 rounded-xl
@@ -462,6 +560,21 @@ function EstimatesListContent() {
                   </div>
                 </div>
               </div>
+
+              {!estimate.closedOutAt && (NEXT_STEP[estimate.status] || estimate.projectStatus === "completed") && (
+                <div className="-mt-1 flex flex-wrap items-center gap-2 text-[11px] text-white/80">
+                  {NEXT_STEP[estimate.status] && <span>{NEXT_STEP[estimate.status]}</span>}
+                  {estimate.projectStatus === "completed" && (
+                    <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">Job complete</span>
+                  )}
+                </div>
+              )}
+
+              {showProfit && (
+                <div className="-mt-1 text-[11px] text-white/80">
+                  Profit <ProfitCell p={profitById[estimate.id]} onDark />
+                </div>
+              )}
 
               {/* Bottom Row: Date and Status Badge */}
               <div className="flex items-center justify-between border-t border-white/20 pt-2.5">
@@ -545,9 +658,12 @@ function EstimatesListContent() {
 }
 
 export default function EstimatesPage() {
+  // useSearchParams needs a Suspense boundary so the page can still prerender.
   return (
-    <RequirePermission resource="estimate" action="view">
-      <EstimatesListContent />
-    </RequirePermission>
+    <Suspense fallback={null}>
+      <RequirePermission resource="estimate" action="view">
+        <EstimatesListContent />
+      </RequirePermission>
+    </Suspense>
   );
 }

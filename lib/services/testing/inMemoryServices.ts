@@ -875,10 +875,9 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     if (estimateType !== "all") rows = rows.filter((e) => e.estimateType === estimateType);
 
     const projectFor = (e: Estimate) => store.projects.get(e.projectId) ?? null;
-    const activeExcluded = (e: Estimate) => {
-      const p = projectFor(e);
-      return p?.status !== "completed" && p?.status !== "archived";
-    };
+    // A completed job keeps its status tab (the list badges it); only
+    // archived projects drop out of the status lifecycles.
+    const activeExcluded = (e: Estimate) => projectFor(e)?.status !== "archived";
 
     rows = rows.filter((e) => (lifecycle === "closed_out" ? !!e.closedOutAt : !e.closedOutAt));
 
@@ -888,6 +887,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       case "sent": rows = rows.filter((e) => (e.status === "sent" || e.status === "viewed") && activeExcluded(e)); break;
       case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
       case "invoiced": rows = rows.filter((e) => e.status === "converted_to_invoice" && activeExcluded(e)); break;
+      case "rejected": rows = rows.filter((e) => e.status === "rejected" && activeExcluded(e)); break;
       case "completed": rows = rows.filter((e) => projectFor(e)?.status === "completed"); break;
       case "archived": rows = rows.filter((e) => projectFor(e)?.status === "archived"); break;
       case "all": default: break;

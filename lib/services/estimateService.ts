@@ -94,7 +94,7 @@ export const CLOSABLE_ESTIMATE_STATUSES: readonly EstimateStatus[] = ["draft", "
 
 /** The groups the Estimates list can show. See listPage's doc comment. */
 export type EstimateListLifecycle =
-  | "active" | "draft" | "sent" | "signed" | "invoiced" | "completed" | "archived" | "closed_out" | "all";
+  | "active" | "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all";
 
 export interface Estimate extends AuditedEntity {
   projectId: UUID;
@@ -389,10 +389,9 @@ export interface EstimateService {
    *   closed_out — closed_out_at is set (any status, any project)
    *   all       — no status filter at all
    *
-   * draft/sent/signed/invoiced/active additionally EXCLUDE estimates whose
-   * project has already reached completed/archived, so a finished job
-   * moves out of the active tabs the moment it's marked complete,
-   * without needing a second "is this active" flag anywhere.
+   * draft/sent/signed/invoiced/rejected/active additionally EXCLUDE
+   * estimates whose project is archived. A completed job stays in its
+   * status tab and the list shows a "Job complete" badge on it.
    *
    * Every lifecycle except closed_out leaves closed-out estimates out.
    */
