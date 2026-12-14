@@ -1375,6 +1375,26 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     }
     return updateLineItems(invoiceId, lineItems);
   }
+  async function replaceEstimateLines(
+    invoiceId: UUID,
+    lineItems: Array<Omit<InvoiceLineItem, "id" | "total"> & { allowNegativeUnitPrice?: boolean }>,
+    tax: number
+  ): Promise<ValidationResult & { invoice?: Invoice }> {
+    const invoice = store.invoices.get(invoiceId);
+    if (!invoice || invoice.deletedAt) throw new Error("Invoice not found");
+    if (invoice.lifecycleStatus === "void" || invoice.lifecycleStatus === "cancelled") {
+      return { valid: false, issues: [{ field: "invoice", code: "closed", message: "This invoice is void or cancelled." }] };
+    }
+    const paid = [...store.payments.values()].some((p) => p.invoiceId === invoiceId && !p.deletedAt && p.amount > 0);
+    if (paid) {
+      return { valid: false, issues: [{ field: "invoice", code: "has-payments", message: "This invoice already has payments, so its amounts are fixed." }] };
+    }
+    const newLineItems = lineItems.map(({ allowNegativeUnitPrice: _n, ...li }) => ({ id: id(), ...li, total: calculateLineItemTotal(li) }));
+    const subtotal = calculateSubtotal(newLineItems);
+    const updated = { ...invoice, tax, lineItems: newLineItems, subtotal, total: calculateInvoiceTotal(subtotal, tax), updatedAt: now() };
+    store.invoices.set(invoiceId, updated);
+    return { valid: true, issues: [], invoice: withDerivedStatus(updated) };
+  }
   async function lock(invoiceId: UUID) {
     const invoice = store.invoices.get(invoiceId);
     if (!invoice) throw new Error("Invoice not found");
@@ -1461,7 +1481,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     return byInvoice;
   }
 
-  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore, closeOut, reopen };
+  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, replaceEstimateLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore, closeOut, reopen };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {

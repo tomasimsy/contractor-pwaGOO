@@ -89,6 +89,9 @@ export { createEstimateWorkflow, signEstimate, unsignEstimate } from "./estimate
 // rule — see estimateCreationWorkflow.ts's header.
 export type { CreateEstimateWorkflowInput, CreateEstimateWorkflowResult } from "./estimateCreationWorkflow";
 export { createEstimateForClient, resolveProjectForClient, defaultProjectName, isOpenProject } from "./estimateCreationWorkflow";
+// A signed estimate edited later updates its signing invoice (until paid).
+export type { EstimateInvoiceSyncDeps, EstimateInvoiceSyncResult } from "./estimateInvoiceSync";
+export { syncInvoiceWithEstimate } from "./estimateInvoiceSync";
 // Approved change orders must reach the customer's invoice — and must
 // not then be counted twice as revenue. See changeOrderInvoiceSync.ts.
 export type { ChangeOrderSyncDeps, ChangeOrderSyncResult } from "./changeOrderInvoiceSync";

@@ -20,6 +20,7 @@
  */
 import Link from "next/link";
 import { formatMoney } from "@/lib/format";
+import { syncInvoiceWithEstimate } from "@/lib/services/estimateInvoiceSync";
 import { buttonClass } from "@/components/ui/Button";
 import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
@@ -1333,7 +1334,7 @@ export function EstimateForm({
   // route it is on or it floats above (or under) the wrong thing.
   const navHidden = hidesMobileBottomNav(usePathname());
   const searchParams = useSearchParams();
-  const { estimateService, projectService, clientService, propertyService, roofingAreaService, roofingAreaTemplateService, estimatePhotoService, companyProfileService } = useServices();
+  const { estimateService, invoiceService, projectService, clientService, propertyService, roofingAreaService, roofingAreaTemplateService, estimatePhotoService, companyProfileService } = useServices();
   const { profile } = useAuth();
 
   // Collapsible sections — the form is long and dense, so let users hide what they don't need to see.
@@ -1820,6 +1821,22 @@ export function EstimateForm({
             throw new Error("Roof area editor is not ready — please try again.");
           }
           await roofAreasRef.current.saveAll();
+        }
+        // A signed estimate stays editable (signature kept); its signing
+        // invoice follows the edit until a payment is recorded. The
+        // estimate itself is already saved, so a sync problem is reported
+        // on the estimate page rather than blocking the save.
+        if (estimate.signature) {
+          let syncNotice: string | undefined;
+          try {
+            const sync = await syncInvoiceWithEstimate({ estimateService, invoiceService }, estimate.id);
+            syncNotice = sync.ok ? sync.message : `Estimate saved, but its invoice was not updated: ${sync.message ?? "unknown error"}`;
+          } catch (err) {
+            syncNotice = `Estimate saved, but its invoice was not updated: ${err instanceof Error ? err.message : "unknown error"}`;
+          }
+          if (syncNotice) {
+            try { sessionStorage.setItem(`estimate-notice:${estimate.id}`, syncNotice); } catch { /* storage blocked: skip the note */ }
+          }
         }
         router.push(`${basePath}/${estimate.id}`);
       } else {
@@ -2423,7 +2440,7 @@ export function EstimateForm({
         </dl>
         {estimate?.signature && (
           <p className="border-l-2 border-[#0B5F5E] bg-[#F8F9F7] px-3 py-2 text-xs leading-relaxed text-[#1B2430]">
-            Signed by the customer. Saving keeps the signature and does not ask them to sign again.
+            Signed by the customer. Saving keeps the signature and does not ask them to sign again. Its invoice is updated too, unless a payment was already recorded.
             {estimate.signedSnapshot && (
               <> The version they signed ({formatMoney(estimate.signedSnapshot.total)}) stays on record.</>
             )}
