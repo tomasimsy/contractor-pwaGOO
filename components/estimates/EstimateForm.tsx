@@ -1719,10 +1719,11 @@ export function EstimateForm({
   // Roofing subtotal from the live form state, so it moves as the user types.
   // Same rule as the server (getScopeLines): every area line item, plus each
   // area's repair cost (material + labor).
-  // Estimate-level line items (the lineItems state) count too, as the saved
-  // total does.
+  // Standard line items (the lineItems state) are NOT part of a roofing
+  // estimate. They stay in the draft only so switching back to Standard
+  // keeps them; the server's roofing total (roofingScopeLines) ignores them
+  // too, so counting them here made the preview add both estimate types.
   const roofingLiveSubtotal =
-    lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) +
     roofingAreas.reduce(
       (sum, area) =>
         sum +
@@ -1736,8 +1737,10 @@ export function EstimateForm({
     ...draft,
     roofingSubtotal: roofingLiveSubtotal,
   };
-  // The save path takes rows without ids.
-  const persistableLineItems = lineItems.map(({ id: _id, ...row }) => row);
+  // The save path takes rows without ids. A roofing estimate saves no
+  // standard line items: anything typed under Standard before switching to
+  // Roofing is left out, so it can't end up stored on the roofing estimate.
+  const persistableLineItems = estimateType === "roofing" ? [] : lineItems.map(({ id: _id, ...row }) => row);
   const calc = calculateEstimate(calcDraft);
   const total = calc.total;
   const fieldErrors: Partial<Record<EstimateDraftField, string>> = showFieldErrors

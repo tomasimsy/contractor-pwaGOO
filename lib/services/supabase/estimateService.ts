@@ -634,8 +634,13 @@ export function createSupabaseEstimateService(
     const ownership = validationService.validateCompanyOwnership({ payloadCompanyId: project.companyId, sessionCompanyId: input.companyId });
     if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
 
+    // A roofing estimate's scope lives in roof areas, never estimate_items
+    // (see getScopeLines / updateLineItems). Standard rows passed in for a
+    // roofing estimate are dropped so they can't set its starting total or
+    // show up later on its PDF.
+    const scopeItems = input.estimateType === "roofing" ? [] : input.lineItems;
     // A row with no description is saved under its category's default name.
-    const namedItems = input.lineItems.map(withDefaultLineItemName);
+    const namedItems = scopeItems.map(withDefaultLineItemName);
     for (const li of namedItems) {
       const check = validationService.validateLineItem(li);
       if (!check.valid) throw new Error(check.issues.map((i) => i.message).join("; "));
