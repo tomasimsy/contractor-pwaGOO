@@ -8,6 +8,7 @@ import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
+import { TotalApprovalCard } from "@/components/portal/TotalApprovalCard";
 import {
   calculateSubtotal,
   calculateDocumentTotal,
@@ -23,7 +24,7 @@ type PortalPayload = {
     id: string; estimate_number: string | null; title: string | null; description: string | null;
     status: string | null; subtotal: number | null; markup: number | null; discount: number | null;
     tax_rate: number | null; total: number | null; deposit_amount: number | null;
-    signature: { type?: string; value?: string; date?: string } | null; created_at: string;
+    signature: { type?: string; value?: string; date?: string; pendingTotal?: { total?: number } | null; approvedTotals?: { total?: number }[] } | null; created_at: string;
   } | null;
   line_items?: { id: string; category?: string | null; name?: string; description?: string; quantity?: number; unit_price?: number; total?: number; group_name?: string | null }[];
   change_orders?: { change_order_number?: string; title?: string; description?: string; total_amount?: number; tax?: number; approved_at?: string }[];
@@ -194,6 +195,14 @@ export default async function CustomerPortalPage({
   const contractTotal = calculateRevisedEstimateTotal(estimateTotal, coShape);
 
   const isSigned = !!estimate.signature?.value;
+  // A total changed after signing waits for the customer's one tap
+  // (lib/services/totalApproval.ts). Only while the pending amount is still
+  // the estimate's current total.
+  const pendingNewTotal = isSigned && typeof estimate.signature?.pendingTotal?.total === "number" &&
+    Math.round(estimate.signature.pendingTotal.total * 100) === Math.round(estimateTotal * 100)
+    ? estimateTotal : null;
+  const priorApprovals = (estimate.signature?.approvedTotals ?? []).filter((a) => typeof a?.total === "number");
+  const agreedBefore = priorApprovals.length > 0 ? (priorApprovals[priorApprovals.length - 1].total as number) : null;
 
   const CATEGORY_LABELS: { key: string; label: string }[] = [
     { key: "material", label: "Materials" },
@@ -357,9 +366,9 @@ export default async function CustomerPortalPage({
           <div className="mb-4 border-b border-[#eef0f2] pb-4 sm:mb-5 sm:pb-5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-gray-600">
               <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                isSigned ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
+                isSigned && pendingNewTotal === null ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"
               }`}>
-                {isSigned ? "Approved" : "Awaiting approval"}
+                {pendingNewTotal !== null ? "New total awaiting approval" : isSigned ? "Approved" : "Awaiting approval"}
               </span>
             </div>
             {/* Status trail — same dot-and-label rhythm as the
@@ -888,12 +897,20 @@ export default async function CustomerPortalPage({
             the Sign & Approve button is always reachable; once signed it
             drops back into the flow as a plain status block. */}
         <aside className={`mt-6 lg:sticky lg:top-6 lg:mt-0 lg:inset-auto lg:bottom-auto lg:z-auto ${
-          isSigned ? "" : "fixed inset-x-0 bottom-0 z-30 border-t border-[#e2e5e8] bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+          isSigned && pendingNewTotal === null ? "" : "fixed inset-x-0 bottom-0 z-30 border-t border-[#e2e5e8] bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
         }`}>
           {/* SIGNATURE / APPROVAL — matches the PDF's .signature-box:
               a plain bordered box, centered content. Green border only
               once actually signed, same accent this page already used. */}
-          <div className="mb-2">
+          {pendingNewTotal !== null && (
+            <div className="mb-2">
+              <p className={`${sectionTitle} hidden lg:block`}>Approve New Total</p>
+              <div className="lg:rounded-md lg:border lg:border-amber-300 lg:bg-amber-50 lg:p-4">
+                <TotalApprovalCard token={token ?? ""} newTotal={pendingNewTotal} agreedTotal={agreedBefore} />
+              </div>
+            </div>
+          )}
+          <div className={`mb-2 ${pendingNewTotal !== null ? "hidden lg:block" : ""}`}>
             <p className={`${sectionTitle} ${isSigned ? "" : "hidden lg:block"}`}>{isSigned ? "Approval Status" : "Authorize Estimate"}</p>
             <div className={`text-center ${isSigned ? "rounded-md border p-5 border-emerald-300 bg-emerald-50" : "lg:rounded-md lg:border lg:border-[#e2e5e8] lg:p-5"}`}>
               <SignEstimateForm

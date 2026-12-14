@@ -57,4 +57,14 @@ describe("customer proposal PDF", () => {
     expect(bodyHtml).not.toContain("Standard Terms and Conditions");
     expect(bodyHtml).toContain("Customer Acceptance &amp; Signature");
   });
+
+  it("notes a new total that waits for, or got, the customer's approval", () => {
+    const sig = { type: "type", value: "Jane", date: "2026-10-02T00:00:00Z" };
+    const pending = renderEstimateProposalHtml(data({}, { total: 4321, signature: { ...sig, pendingTotal: { total: 4321, requestedAt: "2026-10-05T00:00:00Z" } } })).bodyHtml;
+    expect(pending).toContain("waiting for the customer");
+    const approved = renderEstimateProposalHtml(data({}, { total: 4321, signature: { ...sig, approvedTotals: [{ total: 4321, at: "2026-10-06T00:00:00Z" }] } })).bodyHtml;
+    expect(approved).toContain("approved by the customer");
+    const plain = renderEstimateProposalHtml(data({}, { total: 4321, signature: sig })).bodyHtml;
+    expect(plain).not.toContain("New total");
+  });
 });

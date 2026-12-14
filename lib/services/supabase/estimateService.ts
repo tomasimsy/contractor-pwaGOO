@@ -959,6 +959,28 @@ export function createSupabaseEstimateService(
     return rowToEstimate(data as EstimateRow);
   }
 
+  async function updateSignatureApproval(
+    estimateId: UUID,
+    patch: { pendingTotal?: { total: number; requestedAt: string } | null; approvedTotals?: { total: number; at: string }[] }
+  ): Promise<Estimate> {
+    const { data: row, error } = await supabase.from("estimates").select("signature").eq("id", estimateId).single();
+    if (error) throw new Error(`Failed to load estimate: ${error.message}`);
+    const current = (row as { signature: Estimate["signature"] }).signature;
+    if (!current) throw new Error("This estimate is not signed.");
+    const next = { ...current, ...patch };
+    // Guarded on the signature still being there, so a signature removed in
+    // another tab is never brought back by this write.
+    const { data, error: updateError } = await supabase
+      .from("estimates")
+      .update({ signature: next })
+      .eq("id", estimateId)
+      .not("signature", "is", null)
+      .select()
+      .single();
+    if (updateError) throw new Error(`Failed to update the signature approval: ${updateError.message}`);
+    return rowToEstimate(data as EstimateRow);
+  }
+
   /** Delete protection: financial history is permanent, so an estimate
    * that already has real financial activity attached must not be
    * deletable at all — not "deletable but the numbers get weird
@@ -1149,5 +1171,5 @@ export function createSupabaseEstimateService(
     return { rows, total: count ?? 0 };
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }

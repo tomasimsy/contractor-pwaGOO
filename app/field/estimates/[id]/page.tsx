@@ -24,6 +24,7 @@ import { useParams } from "next/navigation";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { calculateDocumentTotal } from "@/lib/services/financialCalculations";
+import { agreedTotal, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { formatMoney } from "@/lib/format";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
 import { EMAIL_STATUS_DOT_LABEL, type EstimateEmailStatus } from "@/lib/email/emailTracking";
@@ -332,6 +333,12 @@ function FieldEstimatePage() {
         <span className="text-[15px] font-semibold">Total</span>
         <span className="text-[26px] font-semibold tabular-nums tracking-[-0.02em]">{formatMoney(estimate.total)}</span>
       </div>
+      {isTotalPendingApproval(estimate) && (
+        <div className={ROW}>
+          <span className="text-[13px] font-medium text-[#8a5a07]">Awaiting customer approval</span>
+          {agreedTotal(estimate) !== null && <span className="text-[13px] text-[var(--doc-muted)]">was {formatMoney(agreedTotal(estimate) as number)}</span>}
+        </div>
+      )}
       {deposit > 0 && (
         <>
           <div className={ROW}><span className={K}>Deposit</span><span className={V}>{formatMoney(deposit)}</span></div>
