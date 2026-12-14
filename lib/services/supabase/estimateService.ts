@@ -87,6 +87,7 @@ interface EstimateRow {
   total: number;
   deposit_amount: number | null;
   signature: Estimate["signature"];
+  signed_snapshot?: { captured?: string; signed_at?: string; title?: string | null; total?: number | string; items?: unknown[] } | null;
   created_by: string | null;
   created_at: string;
   updated_by: string | null;
@@ -137,6 +138,15 @@ function rowToEstimate(row: EstimateRow): Estimate {
     total: row.total,
     depositAmount: row.deposit_amount ?? 0,
     signature: row.signature,
+    signedSnapshot: row.signed_snapshot
+      ? {
+          captured: row.signed_snapshot.captured === "backfilled" ? "backfilled" : "at_signing",
+          signedAt: row.signed_snapshot.signed_at ?? "",
+          title: row.signed_snapshot.title ?? null,
+          total: Number(row.signed_snapshot.total ?? 0),
+          itemCount: Array.isArray(row.signed_snapshot.items) ? row.signed_snapshot.items.length : 0,
+        }
+      : null,
     customerToken: row.customer_token,
     estimateType: row.estimate_type,
     // Nullish-coalesced rather than trusted verbatim: a row written

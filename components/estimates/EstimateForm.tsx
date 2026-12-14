@@ -2421,6 +2421,14 @@ export function EstimateForm({
             </>
           )}
         </dl>
+        {estimate?.signature && (
+          <p className="border-l-2 border-[#0B5F5E] bg-[#F8F9F7] px-3 py-2 text-xs leading-relaxed text-[#1B2430]">
+            Signed by the customer. Saving keeps the signature and does not ask them to sign again.
+            {estimate.signedSnapshot && (
+              <> The version they signed ({formatMoney(estimate.signedSnapshot.total)}) stays on record.</>
+            )}
+          </p>
+        )}
         {profiles.length > 0 && (
           <div>
             <label className={LABEL}>Business Profile</label>

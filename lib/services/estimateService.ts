@@ -39,6 +39,15 @@ export interface EstimateLineItem {
   groupName?: string | null;
 }
 
+/** The signed version of an estimate, as the database captured it. */
+export interface SignedEstimateSnapshot {
+  captured: "at_signing" | "backfilled";
+  signedAt: string;
+  title: string | null;
+  total: number;
+  itemCount: number;
+}
+
 /** An estimate as a list row shows it: no line items, no signature image. */
 export interface EstimateSummary {
   id: UUID;
@@ -137,6 +146,11 @@ export interface Estimate extends AuditedEntity {
   // not a field this service tracks as "paid."
   depositAmount: number;
   signature: { type: "draw" | "type"; value: string; date: string } | null;
+  /** What the customer signed, written by the database when the signature
+   * is recorded (estimates.signed_snapshot). Staff may edit a signed
+   * estimate afterwards; this keeps the signed version on record. Null
+   * when unsigned, or before the 20261214090000 migration runs. */
+  signedSnapshot?: SignedEstimateSnapshot | null;
   /** Opaque per-estimate capability token backing the customer portal.
    * Safe to expose to STAFF (they need it to build the share link);
    * never returned by the portal RPC itself. Null before the token
