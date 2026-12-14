@@ -6,7 +6,7 @@
 import { describe, test, expect, beforeEach } from "vitest";
 import { createInMemoryServices, createInMemoryStore, type InMemoryStore, type InMemoryServices } from "../lib/services/testing/inMemoryServices";
 import { syncInvoiceWithEstimate } from "../lib/services/estimateInvoiceSync";
-import { buildEstimateInvoiceLines } from "../lib/services/estimateInvoiceLines";
+import { buildEstimateInvoiceLines, isEstimateAdjustmentLine } from "../lib/services/estimateInvoiceLines";
 import { approveChangeOrder } from "../lib/services/changeOrderWorkflow";
 import { signEstimate } from "../lib/services/estimateWorkflow";
 
@@ -155,5 +155,14 @@ describe("shared line builder", () => {
     expect(buildEstimateInvoiceLines({ subtotal: 100, markup: 0, discount: 0, taxRate: 0 }, scope).adjustment).toBeNull();
     const withDiscount = buildEstimateInvoiceLines({ subtotal: 100, markup: 0, discount: 10, taxRate: 0 }, scope);
     expect(withDiscount.adjustment).toMatchObject({ name: "Discount", unitPrice: -10, allowNegativeUnitPrice: true });
+  });
+
+  test("the Discount line is recognised when passed back unflagged (change-order sync, invoice edit)", () => {
+    const scope = [{ id: "a", category: "material" as const, name: "A", description: null, quantity: 1, unitPrice: 100, total: 100, source: "estimate_item" as const }];
+    const { adjustment } = buildEstimateInvoiceLines({ subtotal: 100, markup: 0, discount: 10, taxRate: 0 }, scope);
+    const { allowNegativeUnitPrice: _flag, ...asStored } = adjustment!;
+    expect(isEstimateAdjustmentLine(asStored)).toBe(true);
+    expect(isEstimateAdjustmentLine({ name: "Discount", description: "typed by staff" })).toBe(false);
+    expect(isEstimateAdjustmentLine({ name: "Roof", description: "Carried from the approved estimate" })).toBe(false);
   });
 });

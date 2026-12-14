@@ -1,6 +1,6 @@
 import { changeOrderLineDescription } from "../changeOrderInvoiceSync";
 import { businessDateString } from "@/lib/businessDate";
-import { buildEstimateInvoiceLines, type EstimateInvoiceLine } from "../estimateInvoiceLines";
+import { buildEstimateInvoiceLines, isEstimateAdjustmentLine, type EstimateInvoiceLine } from "../estimateInvoiceLines";
 /**
  * Real Supabase-backed InvoiceService — implements the EXISTING
  * InvoiceService interface (lib/services/invoiceService.ts) against the
@@ -772,8 +772,12 @@ export function createSupabaseInvoiceService(
       const check = validationService.validateLineItem({ name: li.name, quantity: li.quantity, unitPrice: li.unitPrice });
       if (!check.valid) {
         // Same exception as insertInvoice: only the estimate's own
-        // Markup/Discount line may be negative.
-        const issues = li.allowNegativeUnitPrice ? check.issues.filter((i) => i.code !== "must_be_non_negative") : check.issues;
+        // Markup/Discount line may be negative. Recognised from the line
+        // too, because the change-order sync and the invoice edit page pass
+        // it back unflagged; refusing it made every change order on a
+        // discounted estimate fail to reach the invoice.
+        const allowNegative = li.allowNegativeUnitPrice || isEstimateAdjustmentLine(li);
+        const issues = allowNegative ? check.issues.filter((i) => i.code !== "must_be_non_negative") : check.issues;
         if (issues.length > 0) return { ...check, issues };
       }
     }

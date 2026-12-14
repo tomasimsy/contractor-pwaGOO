@@ -24,6 +24,17 @@ export type EstimateInvoiceLine = Omit<InvoiceLineItem, "id" | "total"> & {
   allowNegativeUnitPrice?: boolean;
 };
 
+/** Description that marks the Markup/Discount line carried from an estimate. */
+export const ESTIMATE_ADJUSTMENT_DESCRIPTION = "Carried from the approved estimate";
+
+/** True for the Markup/Discount line that buildEstimateInvoiceLines made.
+ * Any later rewrite of the invoice (change-order sync, a draft edit) passes
+ * it back without the allowNegativeUnitPrice flag, so a net discount has to
+ * be recognised from the line itself, or the rewrite is refused. */
+export function isEstimateAdjustmentLine(li: { name: string; description: string | null }): boolean {
+  return (li.name === "Markup" || li.name === "Discount") && li.description === ESTIMATE_ADJUSTMENT_DESCRIPTION;
+}
+
 export function buildEstimateInvoiceLines(
   estimate: Pick<Estimate, "subtotal" | "markup" | "discount" | "taxRate">,
   scopeLines: ScopeLine[]
@@ -44,7 +55,7 @@ export function buildEstimateInvoiceLines(
     Math.round(marginAdjustment * 100) !== 0
       ? {
           name: marginAdjustment > 0 ? "Markup" : "Discount",
-          description: "Carried from the approved estimate",
+          description: ESTIMATE_ADJUSTMENT_DESCRIPTION,
           quantity: 1,
           unitPrice: marginAdjustment,
           allowNegativeUnitPrice: true,
