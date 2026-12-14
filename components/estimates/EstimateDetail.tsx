@@ -657,6 +657,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <span>Total</span>
             <span>{formatMoney(estimate.total)}</span>
           </div>
+          {/* Signed estimates stay editable and keep their signature; when
+              the total moved after signing, show what the customer signed. */}
+          {estimate.signature && estimate.signedSnapshot && Math.abs(estimate.signedSnapshot.total - estimate.total) >= 0.005 && (
+            <div className="flex justify-between text-[#5B6675]" title="The customer signed this total. The estimate was edited after signing; the signature stays.">
+              <span>Signed total <span className="text-[#8A93A0]">· edited since</span></span>
+              <span>{formatMoney(estimate.signedSnapshot.total)}</span>
+            </div>
+          )}
           {estimate.depositAmount > 0 && (
             <div className="flex justify-between text-[#1B2430]  pt-1">
               <span>Requested deposit</span>

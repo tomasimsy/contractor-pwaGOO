@@ -205,7 +205,7 @@ export const HOW_IT_WORKS = {
           { title: "John signs", detail: "He signs in the portal, or you sign with him on the signature pad here." },
           { title: "Invoice is created", detail: "Signing creates the invoice automatically, with the deposit as asked." },
         ],
-        note: "Need a fix after signing? Remove the signature first, or add a change order.",
+        note: "Need a fix after signing? Just edit it. The signature stays, and the signed version is kept on record.",
       },
       {
         label: "Billing",
