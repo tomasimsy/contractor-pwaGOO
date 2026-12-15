@@ -159,6 +159,8 @@ export function draftFromEstimate(
     estimateType: estimate?.estimateType ?? (options.roofV2 ? "roofing" : "standard"),
     clientId: estimate?.clientId ?? "",
     projectId: estimate?.projectId ?? options.urlProjectId ?? "",
+    // The estimate's own property; empty means its project's property.
+    propertyId: estimate?.propertyId ?? "",
     title: estimate?.title ?? "",
     description: estimate?.description ?? "",
     profileId: estimate?.profileId ?? "",

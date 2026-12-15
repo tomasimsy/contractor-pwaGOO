@@ -32,13 +32,21 @@ import {
  * is a pure function over that data — no I/O, no Supabase.
  */
 
-/** The property the estimate's job is at, as one line. Null when the job has
- * no property, or when the caller cannot read properties (e.g. the customer
+/** The property the estimate is for, as one line: the estimate's own
+ * property (estimates.property_id), else its job's. Null when neither has
+ * one, or when the caller cannot read properties (e.g. the customer
  * portal's anonymous link), in which case the PDF simply omits the line. */
-async function loadJobPropertyAddress(supabase: SupabaseClient, projectId: string | null | undefined): Promise<string | null> {
-  if (!projectId) return null;
-  const { data: project } = await supabase.from("projects").select("*").eq("id", projectId).maybeSingle();
-  const propertyId = (project as { property_id?: string | null } | null)?.property_id;
+async function loadJobPropertyAddress(
+  supabase: SupabaseClient,
+  projectId: string | null | undefined,
+  estimatePropertyId?: string | null
+): Promise<string | null> {
+  let propertyId = estimatePropertyId ?? null;
+  if (!propertyId) {
+    if (!projectId) return null;
+    const { data: project } = await supabase.from("projects").select("*").eq("id", projectId).maybeSingle();
+    propertyId = (project as { property_id?: string | null } | null)?.property_id ?? null;
+  }
   if (!propertyId) return null;
   const { data: property } = await supabase
     .from("properties")
@@ -297,7 +305,11 @@ export async function loadEstimateProposalData(
   const totalMaterialCost = roofingAreas.reduce((sum, a) => sum + (Number(a.material_cost) || 0), 0);
   const totalLaborCost = roofingAreas.reduce((sum, a) => sum + (Number(a.labor_cost) || 0), 0);
 
-  const propertyAddress = await loadJobPropertyAddress(supabase, estimate.project_id);
+  const propertyAddress = await loadJobPropertyAddress(
+    supabase,
+    estimate.project_id,
+    (estimate as { property_id?: string | null }).property_id
+  );
   const projectName = await loadJobProjectName(supabase, estimate.project_id);
 
   // Company profit is spread PROPORTIONALLY across every cost the customer

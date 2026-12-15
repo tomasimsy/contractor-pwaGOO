@@ -630,7 +630,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return counts;
   }
   async function create(input: {
-    companyId: UUID; projectId: UUID; clientId: UUID | null; title?: string; description?: string;
+    companyId: UUID; projectId: UUID; clientId: UUID | null; propertyId?: UUID | null; title?: string; description?: string;
     lineItems: Omit<EstimateLineItem, "id" | "total">[]; markup: number; discount: number; taxRate: number; depositAmount?: number;
     estimateType?: "standard" | "roofing";
     termsTemplate?: EstimateTermsTemplateKey;
@@ -651,6 +651,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       companyId: input.companyId,
       projectId: input.projectId,
       clientId: input.clientId,
+      propertyId: input.propertyId ?? null,
       estimateNumber: `EST-${store.estimates.size + 1}`,
       title: input.title ?? null,
       description: input.description ?? null,
@@ -708,7 +709,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   }
   async function update(
     estimateId: UUID,
-    changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>
+    changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; propertyId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>
   ) {
     // Defense-in-depth, matching the real Supabase-backed
     // implementation's guard — subtotal/total are derived and must
@@ -738,6 +739,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       title: changes.title !== undefined ? changes.title : estimate.title,
       description: changes.description !== undefined ? changes.description : estimate.description,
       projectId: changes.projectId !== undefined ? changes.projectId : estimate.projectId,
+      propertyId: changes.propertyId !== undefined ? changes.propertyId : (estimate.propertyId ?? null),
       clientId: changes.clientId !== undefined ? changes.clientId : estimate.clientId,
       markup: changes.markup !== undefined ? changes.markup : estimate.markup,
       discount: changes.discount !== undefined ? changes.discount : estimate.discount,
@@ -943,7 +945,15 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return byEstimate;
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  async function propertyIdsFor(estimateIds: UUID[]): Promise<Map<UUID, UUID>> {
+    const out = new Map<UUID, UUID>();
+    for (const estimateId of estimateIds) {
+      const e = store.estimates.get(estimateId);
+      if (e?.propertyId) out.set(estimateId, e.propertyId);
+    }
+    return out;
+  }
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion

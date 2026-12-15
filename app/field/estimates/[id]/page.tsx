@@ -194,7 +194,9 @@ function FieldEstimatePage() {
       .then((p) => {
         if (cancelled) return null;
         setProjectName(p?.name ?? null);
-        return p?.propertyId ? propertyService.getById(p.propertyId, true) : null;
+        // The estimate's own property wins; older estimates use the project's.
+        const jobPropertyId = estimate.propertyId ?? p?.propertyId ?? null;
+        return jobPropertyId ? propertyService.getById(jobPropertyId, true) : null;
       })
       .then((prop) => !cancelled && setAddress(prop ? formatPropertyAddress(prop) : null))
       .catch(() => {});
