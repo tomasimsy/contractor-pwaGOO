@@ -76,6 +76,8 @@ interface EstimateRow {
   company_id: string;
   project_id: string;
   client_id: string | null;
+  /** Absent until migration 20261215120000_estimate_property runs. */
+  property_id?: string | null;
   estimate_number: string | null;
   title: string | null;
   description: string | null;
@@ -127,6 +129,7 @@ function rowToEstimate(row: EstimateRow): Estimate {
     companyId: row.company_id,
     projectId: row.project_id,
     clientId: row.client_id,
+    propertyId: row.property_id ?? null,
     estimateNumber: row.estimate_number,
     title: row.title,
     description: row.description,
@@ -616,6 +619,7 @@ export function createSupabaseEstimateService(
     companyId: UUID;
     projectId: UUID;
     clientId: UUID | null;
+    propertyId?: UUID | null;
     title?: string;
     description?: string;
     lineItems: Omit<EstimateLineItem, "id" | "total">[];
@@ -633,6 +637,7 @@ export function createSupabaseEstimateService(
     if (!project) throw new Error("Project not found.");
     const ownership = validationService.validateCompanyOwnership({ payloadCompanyId: project.companyId, sessionCompanyId: input.companyId });
     if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
+    await assertPropertyOwnership(input.propertyId, input.companyId, input.clientId ?? project.clientId);
 
     // A roofing estimate's scope lives in roof areas, never estimate_items
     // (see getScopeLines / updateLineItems). Standard rows passed in for a
@@ -667,6 +672,9 @@ export function createSupabaseEstimateService(
           company_id: input.companyId,
           project_id: input.projectId,
           client_id: input.clientId,
+          // Only sent when set, so estimates without their own property save
+          // the same as before (and before the column exists).
+          ...(input.propertyId ? { property_id: input.propertyId } : {}),
           estimate_number: estimateNumber,
           title: input.title ?? null,
           description: input.description ?? null,
@@ -786,7 +794,7 @@ export function createSupabaseEstimateService(
 
   async function update(
     estimateId: UUID,
-    changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>
+    changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; propertyId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>
   ): Promise<Estimate> {
     // Defense-in-depth: `changes`'s type already excludes subtotal/
     // total, so this can only fire if that type is loosened later (an
@@ -833,6 +841,13 @@ export function createSupabaseEstimateService(
       if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
     }
 
+    if (changes.propertyId) {
+      const { data: currentRow, error } = await supabase.from("estimates").select("company_id, client_id").eq("id", estimateId).single();
+      if (error) throw new Error(`Failed to load estimate: ${error.message}`);
+      const cur = currentRow as { company_id: string; client_id: string | null };
+      await assertPropertyOwnership(changes.propertyId, cur.company_id, changes.clientId !== undefined ? changes.clientId : cur.client_id);
+    }
+
     if (changes.markup !== undefined || changes.discount !== undefined) {
       const { data: currentRow, error } = await supabase
         .from("estimates").select("markup, discount").eq("id", estimateId).single();
@@ -853,6 +868,7 @@ export function createSupabaseEstimateService(
     if (changes.description !== undefined) payload.description = changes.description;
     if (changes.projectId !== undefined) payload.project_id = changes.projectId;
     if (changes.clientId !== undefined) payload.client_id = changes.clientId;
+    if (changes.propertyId !== undefined) payload.property_id = changes.propertyId;
     if (changes.markup !== undefined) payload.markup = changes.markup;
     if (changes.discount !== undefined) payload.discount = changes.discount;
     if (changes.taxRate !== undefined) payload.tax_rate = changes.taxRate;
@@ -1176,5 +1192,28 @@ export function createSupabaseEstimateService(
     return { rows, total: count ?? 0 };
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  /** See EstimateService.propertyIdsFor. Never throws. */
+  async function propertyIdsFor(estimateIds: UUID[]): Promise<Map<UUID, UUID>> {
+    const out = new Map<UUID, UUID>();
+    if (estimateIds.length === 0) return out;
+    const { data, error } = await supabase.from("estimates").select("id, property_id").in("id", estimateIds);
+    if (error || !data) return out;
+    for (const row of data as { id: string; property_id: string | null }[]) {
+      if (row.property_id) out.set(row.id, row.property_id);
+    }
+    return out;
+  }
+
+  /** A property must belong to the same company and, when the estimate
+   * has a client, to that client. Same rule as ProjectService. */
+  async function assertPropertyOwnership(propertyId: UUID | null | undefined, companyId: UUID, clientId: UUID | null): Promise<void> {
+    if (!propertyId) return;
+    const { data, error } = await supabase.from("properties").select("company_id, client_id").eq("id", propertyId).is("deleted_at", null).maybeSingle();
+    if (error) throw new Error(`Failed to check property: ${error.message}`);
+    const row = data as { company_id: string; client_id: string } | null;
+    if (!row || row.company_id !== companyId) throw new Error("This property does not belong to your company.");
+    if (clientId && row.client_id !== clientId) throw new Error("This property belongs to a different client.");
+  }
+
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }

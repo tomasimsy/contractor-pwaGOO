@@ -338,8 +338,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         // placeholder and a blank from-address instead of real data.
         setCompanySettings(companySettingsResult);
         // Properties are additive: a failed lookup just hides the property line.
-        if (p?.propertyId) {
-          propertyService.getById(p.propertyId, true).then(setProperty).catch(() => setProperty(null));
+        // The estimate's own property wins; older estimates use the project's.
+        const jobPropertyId = e.propertyId ?? p?.propertyId ?? null;
+        if (jobPropertyId) {
+          propertyService.getById(jobPropertyId, true).then(setProperty).catch(() => setProperty(null));
         } else {
           setProperty(null);
         }

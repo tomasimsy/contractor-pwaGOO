@@ -122,8 +122,11 @@ export interface CreateEstimateWorkflowInput extends Omit<CreateEstimateInput, "
   projectId?: UUID | null;
   /** Required only when a project has to be created, to name it. */
   clientName?: string | null;
-  /** Only used when no project is chosen (Auto). The estimate goes to the
-   * open job for this property, or a new job at this property is created. */
+  /** The property this estimate is for. On Auto (no project), the estimate
+   * goes to the open job for this property, or a new job at it is created.
+   * With a project chosen, the project is kept. Either way, when it is not
+   * the project's own property it is saved on the estimate
+   * (estimates.property_id); a project can be done at several properties. */
   property?: Property | null;
 }
 
@@ -174,9 +177,20 @@ export async function createEstimateForClient(
     resolvedProjectId = resolved.project.id;
   }
 
+  // Saved on the estimate only when it differs from the project's own
+  // property, so every estimate that saved before still saves the same.
+  let propertyId: UUID | null = null;
+  if (property) {
+    const projectPropertyId = project
+      ? project.propertyId
+      : ((await deps.projectService.getById(resolvedProjectId))?.propertyId ?? null);
+    if (property.id !== projectPropertyId) propertyId = property.id;
+  }
+
   const estimate = await deps.estimateService.create({
     ...estimateInput,
     projectId: resolvedProjectId,
+    ...(propertyId ? { propertyId } : {}),
   });
 
   return { estimate, project, projectCreated, redirectTo: `${basePath}/${estimate.id}` };

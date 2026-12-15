@@ -63,7 +63,7 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { ClientForm } from "@/components/clients/ClientForm";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
-import { createEstimateForClient, isOpenProject } from "@/lib/services/estimateCreationWorkflow";
+import { createEstimateForClient } from "@/lib/services/estimateCreationWorkflow";
 import { EMERGENCY_ROOF_RESPONSE_TEMPLATE, EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
@@ -638,8 +638,8 @@ interface JobSectionProps {
   propertyId: string;
   setPropertyId: (value: string) => void;
   pickedProjectProperty: Property | null;
-  /** New estimate only: Property stays a dropdown (with "+ Add a property")
-   * when a project is picked. See chooseProperty in EstimateForm. */
+  /** Property stays a dropdown (with "+ Add a property") when a project is
+   * picked: the property is saved per estimate (estimates.property_id). */
   propertyPickableWithProject?: boolean;
   /** Text for a Project option. Jobs made on Auto share the name
    * "<Client> Project", so the property is added to tell them apart. */
@@ -668,7 +668,7 @@ function JobSection({
   const propertyClientId = projectId ? (selectedProject?.clientId ?? "") : manualClientId;
   // With a project picked, the dropdown shows the project's property unless
   // one was picked for a project that has none yet.
-  const propertyValue = projectId ? (pickedProjectProperty?.id ?? propertyId) : propertyId;
+  const propertyValue = projectId ? (propertyId || pickedProjectProperty?.id || "") : propertyId;
   if (layout === "document") {
           const selectedClient = clients.find((c) => c.id === manualClientId);
           return (
@@ -1605,12 +1605,14 @@ export function EstimateForm({
     clientService.list({ companyId: profile.companyId }).then(setClients);
   }, [clientService, profile?.companyId]);
 
-  // Whose properties to list. On Auto: the chosen client. A new estimate
-  // with a project picked: that project's client, so another property can
-  // be picked or added. Editing with a project keeps the read-only line.
+  // Whose properties to list. On Auto: the chosen client. With a project
+  // picked (new or editing): that project's client. A project can be done
+  // at several of the client's properties, so each estimate picks its own.
   const propertyListClientId = projectId
-    ? (estimate ? "" : (projects.find((p) => p.id === projectId)?.clientId ?? ""))
+    ? (projects.find((p) => p.id === projectId)?.clientId ?? "")
     : manualClientId;
+  // Editing: the estimate's saved property, applied once the list loads.
+  const initialPropertyRef = useRef<string | null>(estimate?.propertyId ?? null);
   // Auto path (no project picked): list the chosen client's properties.
   // One property is picked for the office; several means the office must choose.
   useEffect(() => {
@@ -1625,11 +1627,13 @@ export function EstimateForm({
       .list({ companyId: profile.companyId, clientId: propertyListClientId })
       .then((list) => {
         setClientProperties(list);
-        // A property picked in the dropdown before this reload (see chooseProperty).
-        const wanted = pendingPropertyRef.current;
+        // A property waiting for this reload: the saved one when editing,
+        // or one just added in the New Property form.
+        const wanted = pendingPropertyRef.current ?? initialPropertyRef.current;
         pendingPropertyRef.current = null;
+        initialPropertyRef.current = null;
         if (wanted && list.some((p) => p.id === wanted)) setPropertyId(wanted);
-        // With a project picked, the project decides the property.
+        // With a project picked and nothing chosen yet: the project's property.
         else if (projectId) setPropertyId("");
         else setPropertyId(list.length === 1 ? list[0].id : "");
       })
@@ -1765,39 +1769,10 @@ export function EstimateForm({
 
   const selectedProject = projects.find((p) => p.id === projectId);
 
-  /**
-   * Property dropdown change (and a property just added in the modal).
-   * - Auto, or editing: same as before, the pick is the property.
-   * - New estimate, picked project with no property yet: the pick is kept,
-   *   and saving fills it in on that project.
-   * - New estimate, picked project at another property: a project is at
-   *   one property, so the project goes back to Auto, which uses the
-   *   client's open job at the picked property or creates one there
-   *   (createEstimateForClient, unchanged). The project itself is not changed.
-   */
+  /** Property dropdown change (and a property just added in the modal).
+   * The project stays as picked: the property is the estimate's own. */
   function chooseProperty(value: string) {
-    if (!projectId || estimate) {
-      setPropertyId(value);
-      return;
-    }
-    if (value === (pickedProjectProperty?.id ?? "")) return;
-    if (!selectedProject?.propertyId) {
-      setPropertyId(value);
-      return;
-    }
-    const projectClientId = selectedProject.clientId ?? "";
-    // The client already has an open job at that property: switch to it,
-    // the same job Auto would pick (resolveProjectForClient).
-    const jobThere = projects
-      .filter((p) => p.clientId === projectClientId && p.propertyId === value && isOpenProject(p))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-    if (jobThere) {
-      setProjectId(jobThere.id);
-      return;
-    }
-    pendingPropertyRef.current = value;
-    if (projectClientId && manualClientId !== projectClientId) setManualClientId(projectClientId);
-    setProjectId("");
+    setPropertyId(value);
   }
   // Roofing estimates: SUBTOTAL comes from the backend (roofingTotals,
   // refreshed after every area/line-item mutation via
@@ -1860,7 +1835,7 @@ export function EstimateForm({
 
   // Read-only facts for the summary card (desktop sidebar) and the review dialog.
   const reviewClientName = clients.find((c) => c.id === (selectedProject?.clientId ?? manualClientId))?.name ?? "";
-  const reviewProperty = (projectId ? pickedProjectProperty : null) ?? clientProperties.find((p) => p.id === propertyId) ?? null;
+  const reviewProperty = clientProperties.find((p) => p.id === propertyId) ?? (projectId ? pickedProjectProperty : null) ?? null;
   const reviewPropertyLabel = reviewProperty
     ? [reviewProperty.nickname, reviewProperty.street, reviewProperty.city].filter(Boolean).join(", ")
     : "";
@@ -1898,11 +1873,17 @@ export function EstimateForm({
     setError(null);
     try {
       if (estimate) {
+        // The estimate's own property: null when it is the project's own
+        // (or none), so the project's property shows, as for older estimates.
+        const chosenPropertyId = propertyId || null;
+        const editedPropertyId = chosenPropertyId && chosenPropertyId !== (selectedProject?.propertyId ?? null) ? chosenPropertyId : null;
         await estimateService.update(estimate.id, {
           title: title.trim(),
           description: description || null,
           projectId,
           clientId: selectedProject?.clientId ?? (manualClientId || null),
+          // Only sent when it changes, so other edits save as before.
+          ...(editedPropertyId !== (estimate.propertyId ?? null) ? { propertyId: editedPropertyId } : {}),
           markup: calc.markup,
           discount,
           taxRate,
@@ -1951,19 +1932,6 @@ export function EstimateForm({
         router.push(`${basePath}/${estimate.id}`);
       } else {
         const clientId = selectedProject?.clientId ?? (manualClientId || null);
-        // A property picked for a project that has none yet: fill it in on
-        // that project (and its printed address, only if blank). A project's
-        // existing property is never replaced here (see chooseProperty).
-        const fillProperty = projectId && selectedProject && !selectedProject.propertyId
-          ? clientProperties.find((p) => p.id === propertyId) ?? null
-          : null;
-        if (fillProperty && selectedProject) {
-          const updated = await projectService.update(selectedProject.id, {
-            propertyId: fillProperty.id,
-            ...(selectedProject.address?.trim() ? {} : { address: formatPropertyAddress(fillProperty) }),
-          });
-          setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-        }
         const { redirectTo, projectCreated, project, estimate: createdEstimate } = await createEstimateForClient(
           { projectService, estimateService },
           {
@@ -1973,7 +1941,9 @@ export function EstimateForm({
             clientId,
             clientName: clients.find((c) => c.id === clientId)?.name ?? null,
             // Only meaningful on Auto: with a project picked, that project already has its property.
-            property: projectId ? null : (clientProperties.find((p) => p.id === propertyId) ?? null),
+            // Auto: picks the job at this property. With a project: kept on
+            // the estimate when it is not the project's own property.
+            property: clientProperties.find((p) => p.id === propertyId) ?? null,
             title: title.trim(),
             description: description || undefined,
             lineItems: persistableLineItems,
@@ -2024,7 +1994,7 @@ export function EstimateForm({
   const jobSectionProps: JobSectionProps = {
     layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
     manualClientId, setManualClientId, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
-    pickedProjectProperty, propertyPickableWithProject: !estimate, projectLabel, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
+    pickedProjectProperty, propertyPickableWithProject: true, projectLabel, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
     setShowNewPropertyModal,
   };
   const scopeSectionProps: ScopeSectionProps = {

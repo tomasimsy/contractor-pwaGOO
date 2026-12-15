@@ -99,6 +99,10 @@ export type EstimateListLifecycle =
 export interface Estimate extends AuditedEntity {
   projectId: UUID;
   clientId: UUID | null;
+  /** The property (job site) this estimate is for. Null/absent: use the
+   * project's property (estimateJobPropertyId). A project can be done at
+   * several of a client's properties, so this is per estimate. */
+  propertyId?: UUID | null;
   estimateNumber: string | null;
   title: string | null;
   /** Free-text project overview shown on the estimate (and its PDF) —
@@ -277,6 +281,10 @@ export interface EstimateService {
    * names, in one request. Leaves out the signature image and other large
    * fields that `list` returns. */
   listSummaries(scope: QueryScope, query?: EstimateSummaryQuery): Promise<EstimateSummaryPage>;
+  /** estimates.property_id for each id that has one. Empty when none do,
+   * or when the column is not there yet (lists then fall back to the
+   * project's property, as before). */
+  propertyIdsFor(estimateIds: UUID[]): Promise<Map<UUID, UUID>>;
 
   /** Number of estimates in each status, for the list's status tabs. Counts
    * only the estimate type given (or all types), not the list's search. */
@@ -286,6 +294,8 @@ export interface EstimateService {
     companyId: UUID;
     projectId: UUID;
     clientId: UUID | null;
+    /** Only when it differs from the project's property; see Estimate.propertyId. */
+    propertyId?: UUID | null;
     title?: string;
     description?: string;
     lineItems: Omit<EstimateLineItem, "id" | "total">[];
@@ -310,7 +320,7 @@ export interface EstimateService {
    * taxRate recalculates the total the same way updateLineItems does
    * (both funnel through recalculateTotal internally) — never a bare
    * column write that leaves `total` stale. */
-  update(estimateId: UUID, changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>): Promise<Estimate>;
+  update(estimateId: UUID, changes: Partial<{ title: string | null; description: string | null; projectId: UUID; clientId: UUID | null; propertyId: UUID | null; markup: number; discount: number; taxRate: number; depositAmount: number; estimateType: "standard" | "roofing"; termsTemplate: EstimateTermsTemplateKey; profileId: UUID | null }>): Promise<Estimate>;
 
   /** Recomputes subtotal/total from current line items + markup/
    * discount/tax — the ONE implementation of that formula (replaces
@@ -432,4 +442,12 @@ export interface EstimateService {
     rows: (Estimate & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
     total: number;
   }>;
+}
+
+/** The property an estimate is for: its own, else its project's. */
+export function estimateJobPropertyId(
+  estimate: Pick<Estimate, "propertyId">,
+  project: { propertyId: UUID | null } | null | undefined
+): UUID | null {
+  return estimate.propertyId ?? project?.propertyId ?? null;
 }
