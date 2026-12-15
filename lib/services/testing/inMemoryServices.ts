@@ -766,7 +766,24 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   async function recordSignature(estimateId: UUID, signature: Estimate["signature"]) {
     const estimate = store.estimates.get(estimateId);
     if (!estimate) throw new Error("Estimate not found");
-    const updated = { ...estimate, signature, updatedAt: now() };
+    // Mirrors the estimates_capture_signed_snapshot trigger
+    // (20261214090000_edit_signed_estimates.sql): the database records what
+    // was signed at the moment of signing and clears it on removal.
+    const signedSnapshot = signature && !estimate.signature
+      ? { captured: "at_signing" as const, signedAt: signature.date, title: estimate.title, total: estimate.total, itemCount: estimate.lineItems.length }
+      : signature ? estimate.signedSnapshot ?? null : null;
+    const updated = { ...estimate, signature, signedSnapshot, updatedAt: now() };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+  async function updateSignatureApproval(
+    estimateId: UUID,
+    patch: { pendingTotal?: { total: number; requestedAt: string } | null; approvedTotals?: { total: number; at: string }[] }
+  ) {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found");
+    if (!estimate.signature) throw new Error("This estimate is not signed.");
+    const updated = { ...estimate, signature: { ...estimate.signature, ...patch }, updatedAt: now() };
     store.estimates.set(estimateId, updated);
     return updated;
   }
@@ -926,7 +943,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return byEstimate;
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion

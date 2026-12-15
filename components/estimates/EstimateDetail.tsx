@@ -23,6 +23,7 @@ import { ChevronDown,
   Archive, ArchiveRestore,
 } from "lucide-react";
 import { CLOSABLE_ESTIMATE_STATUSES } from "@/lib/services/estimateService";
+import { agreedTotal, approvedTotalsOf, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
@@ -644,6 +645,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
   // Totals for the Line Items block. Shown on their own for roofing estimates
   // while the line item list is turned off (see lib/featureFlags.ts).
+  const totalPending = isTotalPendingApproval(estimate);
+  const agreed = agreedTotal(estimate);
+  const approvals = approvedTotalsOf(estimate.signature);
+  const lastApproval = approvals.length > 0 ? approvals[approvals.length - 1] : null;
   const totalsBlock = (
         <div className="mt-3 ml-auto w-full max-w-[300px] space-y-1.5 text-[13px]">
           {/* <div className="flex justify-between text-[#1B2430]">
@@ -671,11 +676,25 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <span>Total</span>
             <span>{formatMoney(estimate.total)}</span>
           </div>
-          {/* Signed estimates stay editable and keep their signature; when
-              the total moved after signing, show what the customer signed. */}
-          {estimate.signature && estimate.signedSnapshot && Math.abs(estimate.signedSnapshot.total - estimate.total) >= 0.005 && (
+          {/* Signed estimates stay editable and keep their signature. A
+              changed total waits for the customer's one-tap approval
+              (totalApproval.ts); the invoice follows once they approve. */}
+          {estimate.signature && totalPending && (
+            <div className="flex justify-between border-l-2 border-[#c98a1a] bg-[#fef6e4] px-2 py-1 text-[#8a5a07]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
+              <span>Awaiting customer approval</span>
+              {agreed !== null && <span>was {formatMoney(agreed)}</span>}
+            </div>
+          )}
+          {estimate.signature && !totalPending && estimate.signedSnapshot && Math.abs(estimate.signedSnapshot.total - estimate.total) >= 0.005 && (
             <div className="flex justify-between text-[#5B6675]" title="The customer signed this total. The estimate was edited after signing; the signature stays.">
-              <span>Signed total <span className="text-[#8A93A0]">· edited since</span></span>
+              <span>
+                Signed total{" "}
+                <span className="text-[#8A93A0]">
+                  · {lastApproval && Math.abs(lastApproval.total - estimate.total) < 0.005
+                    ? `new total approved ${new Date(lastApproval.at).toLocaleDateString()}`
+                    : "edited since"}
+                </span>
+              </span>
               <span>{formatMoney(estimate.signedSnapshot.total)}</span>
             </div>
           )}

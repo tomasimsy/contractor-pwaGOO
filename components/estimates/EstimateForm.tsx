@@ -20,7 +20,7 @@
  */
 import Link from "next/link";
 import { formatMoney } from "@/lib/format";
-import { syncInvoiceWithEstimate } from "@/lib/services/estimateInvoiceSync";
+import { afterSignedEstimateSave } from "@/lib/services/totalApprovalWorkflow";
 import { buttonClass } from "@/components/ui/Button";
 import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
@@ -1832,8 +1832,10 @@ export function EstimateForm({
         if (estimate.signature) {
           let syncNotice: string | undefined;
           try {
-            const sync = await syncInvoiceWithEstimate({ estimateService, invoiceService }, estimate.id);
-            syncNotice = sync.ok ? sync.message : `Estimate saved, but its invoice was not updated: ${sync.message ?? "unknown error"}`;
+            // Total changed: the customer approves it on their link first,
+            // and the invoice follows then. Otherwise the invoice follows now.
+            const after = await afterSignedEstimateSave({ estimateService, invoiceService }, estimate.id);
+            syncNotice = after.message;
           } catch (err) {
             syncNotice = `Estimate saved, but its invoice was not updated: ${err instanceof Error ? err.message : "unknown error"}`;
           }
@@ -2443,7 +2445,7 @@ export function EstimateForm({
         </dl>
         {estimate?.signature && (
           <p className="border-l-2 border-[#0B5F5E] bg-[#F8F9F7] px-3 py-2 text-xs leading-relaxed text-[#1B2430]">
-            Signed by the customer. Saving keeps the signature and does not ask them to sign again. Its invoice is updated too, unless a payment was already recorded.
+            Signed by the customer. Saving keeps the signature. If the total changes, the customer approves the new total with one tap on their estimate link, and the invoice updates after that.
             {estimate.signedSnapshot && (
               <> The version they signed ({formatMoney(estimate.signedSnapshot.total)}) stays on record.</>
             )}

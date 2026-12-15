@@ -89,6 +89,26 @@ function areaLineItemsTableHtml(rows: Array<Record<string, any>>): string {
     </table>`;
 }
 
+/** Under the signature: a total changed after signing is either waiting for
+ * the customer's approval or was approved by them (lib/services/totalApproval.ts).
+ * Nothing for an estimate whose total never changed. */
+function renderTotalApprovalNote(estimate: Record<string, any>): string {
+  const sig = estimate.signature;
+  if (!sig || typeof sig !== "object") return "";
+  const total = Number(estimate.total ?? 0);
+  const pending = sig.pendingTotal;
+  const note = (text: string) => `<p style="margin-top:6px; font-size:10.5px; color:#6b7280;">${escapeHtml(text)}</p>`;
+  if (pending && typeof pending.total === "number" && Math.round(pending.total * 100) === Math.round(total * 100)) {
+    return note(`New total ${formatCurrency(total)} is waiting for the customer's approval.`);
+  }
+  const approvals = Array.isArray(sig.approvedTotals) ? sig.approvedTotals : [];
+  const last = approvals[approvals.length - 1];
+  if (last && typeof last.total === "number" && Math.round(last.total * 100) === Math.round(total * 100)) {
+    return note(`New total ${formatCurrency(total)} approved by the customer on ${formatDate(last.at)}.`);
+  }
+  return "";
+}
+
 export interface EstimateProposalData {
   estimate: Record<string, any>;
   client: Record<string, any> | null;
@@ -668,6 +688,7 @@ export function renderEstimateProposalHtml(
     <div class="section" style="margin-top:30px;">
       <div class="section-title">Customer Acceptance &amp; Signature</div>
       <div class="signature-box">${renderSignature(estimate.signature)}</div>
+      ${renderTotalApprovalNote(estimate)}
       ${renderCompanySignatureLine(company)}
     </div>
 

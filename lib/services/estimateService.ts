@@ -145,7 +145,15 @@ export interface Estimate extends AuditedEntity {
   // useEstimateForm's requestDeposit, which is workflow orchestration,
   // not a field this service tracks as "paid."
   depositAmount: number;
-  signature: { type: "draw" | "type"; value: string; date: string } | null;
+  signature: {
+    type: "draw" | "type";
+    value: string;
+    date: string;
+    /** A changed total waiting for the customer's one-tap approval (totalApproval.ts). */
+    pendingTotal?: { total: number; requestedAt: string } | null;
+    /** Every changed total the customer approved after signing, oldest first. */
+    approvedTotals?: { total: number; at: string }[];
+  } | null;
   /** What the customer signed, written by the database when the signature
    * is recorded (estimates.signed_snapshot). Staff may edit a signed
    * estimate afterwards; this keeps the signed version on record. Null
@@ -336,6 +344,15 @@ export interface EstimateService {
    * visitor with a link, no session, can't call into an app-side
    * service) but everything it does maps to this same method. */
   recordSignature(estimateId: UUID, signature: Estimate["signature"]): Promise<Estimate>;
+
+  /** Total-approval bookkeeping only (totalApproval.ts): merges `patch`
+   * into an EXISTING signature. Never sets or clears the signature itself,
+   * and never touches its type/value/date. Throws if the estimate is not
+   * signed. */
+  updateSignatureApproval(
+    estimateId: UUID,
+    patch: { pendingTotal?: { total: number; requestedAt: string } | null; approvedTotals?: { total: number; at: string }[] }
+  ): Promise<Estimate>;
 
   /** `reason` is validated by ValidationService.validateDeleteReason
    * before anything is written — an empty reason is rejected here, at
