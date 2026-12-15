@@ -638,6 +638,8 @@ interface JobSectionProps {
   propertyId: string;
   setPropertyId: (value: string) => void;
   pickedProjectProperty: Property | null;
+  /** Set when the client's properties could not be loaded. */
+  propertyLoadError?: string | null;
   termsTemplate: EstimateTermsTemplateKey;
   setTermsTemplate: (value: EstimateTermsTemplateKey) => void;
   setShowNewProjectModal: (value: boolean) => void;
@@ -645,10 +647,13 @@ interface JobSectionProps {
   setShowNewPropertyModal: (value: boolean) => void;
 }
 
+/** Select value for the "+ Add a property…" option; never saved. */
+const ADD_PROPERTY_OPTION = "__add_property__";
+
 function JobSection({
   layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients,
   projectId, setProjectId, manualClientId, setManualClientId, selectedProject,
-  clientProperties, propertyId, setPropertyId, pickedProjectProperty,
+  clientProperties, propertyId, setPropertyId, pickedProjectProperty, propertyLoadError = null,
   termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
   setShowNewPropertyModal,
 }: JobSectionProps) {
@@ -689,12 +694,24 @@ function JobSection({
                   <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
                     Property
                     <span className="flex items-center gap-2">
-                      <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" disabled={!manualClientId || clientProperties.length === 0} className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
+                      <select
+                        value={propertyId}
+                        onChange={(e) => {
+                          // The last option opens the New Property form instead of being a value.
+                          if (e.target.value === ADD_PROPERTY_OPTION) setShowNewPropertyModal(true);
+                          else setPropertyId(e.target.value);
+                        }}
+                        aria-label="Property"
+                        disabled={!manualClientId}
+                        className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}
+                      >
                         <option value="">
                           {!manualClientId
                             ? "Choose a client first"
+                            : propertyLoadError
+                              ? "Not loaded"
                             : clientProperties.length === 0
-                              ? "This client has no properties yet"
+                              ? "No properties yet"
                               : clientProperties.length > 1
                                 ? "Choose a property…"
                                 : "No property"}
@@ -702,6 +719,7 @@ function JobSection({
                         {clientProperties.map((p) => (
                           <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
                         ))}
+                        {manualClientId && <option value={ADD_PROPERTY_OPTION}>+ Add a property…</option>}
                       </select>
                       <FieldError field="property" />
                       {manualClientId && (
@@ -710,6 +728,9 @@ function JobSection({
                         </button>
                       )}
                     </span>
+                    {propertyLoadError && (
+                      <span role="alert" className="text-[11px] font-normal text-danger">{propertyLoadError}</span>
+                    )}
                   </label>
                 )}
                 <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
@@ -1464,6 +1485,7 @@ export function EstimateForm({
   // goes to, so an estimate for one house never lands on another house's job.
   const [clientProperties, setClientProperties] = useState<Property[]>([]);
   const [showNewPropertyModal, setShowNewPropertyModal] = useState(false);
+  const [propertyLoadError, setPropertyLoadError] = useState<string | null>(null);
   // Read-only label when a project is picked and that project has a property.
   const [pickedProjectProperty, setPickedProjectProperty] = useState<Property | null>(null);
   // True while focus is inside the Title / Scope / Area block; the other
@@ -1554,8 +1576,9 @@ export function EstimateForm({
   // Auto path (no project picked): list the chosen client's properties.
   // One property is picked for the office; several means the office must choose.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPropertyLoadError(null);
     if (!profile?.companyId || projectId || !manualClientId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setClientProperties([]);
       setPropertyId("");
       return;
@@ -1566,10 +1589,13 @@ export function EstimateForm({
         setClientProperties(list);
         setPropertyId(list.length === 1 ? list[0].id : "");
       })
-      .catch(() => {
+      .catch((err) => {
         // Properties are additive: without them the estimate saves as before.
+        // Say so, rather than showing an empty list as "no properties".
+        console.error("Failed to load client properties", err);
         setClientProperties([]);
         setPropertyId("");
+        setPropertyLoadError("Couldn’t load this client’s properties. Reload to try again.");
       });
   }, [propertyService, profile?.companyId, projectId, manualClientId]);
 
@@ -1906,7 +1932,7 @@ export function EstimateForm({
   const jobSectionProps: JobSectionProps = {
     layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
     manualClientId, setManualClientId, selectedProject, clientProperties, propertyId, setPropertyId,
-    pickedProjectProperty, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
+    pickedProjectProperty, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
     setShowNewPropertyModal,
   };
   const scopeSectionProps: ScopeSectionProps = {
