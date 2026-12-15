@@ -63,7 +63,7 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { ClientForm } from "@/components/clients/ClientForm";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
-import { createEstimateForClient } from "@/lib/services/estimateCreationWorkflow";
+import { createEstimateForClient, isOpenProject } from "@/lib/services/estimateCreationWorkflow";
 import { EMERGENCY_ROOF_RESPONSE_TEMPLATE, EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
@@ -641,6 +641,9 @@ interface JobSectionProps {
   /** New estimate only: Property stays a dropdown (with "+ Add a property")
    * when a project is picked. See chooseProperty in EstimateForm. */
   propertyPickableWithProject?: boolean;
+  /** Text for a Project option. Jobs made on Auto share the name
+   * "<Client> Project", so the property is added to tell them apart. */
+  projectLabel?: (project: Project) => string;
   /** Set when the client's properties could not be loaded. */
   propertyLoadError?: string | null;
   termsTemplate: EstimateTermsTemplateKey;
@@ -656,7 +659,7 @@ const ADD_PROPERTY_OPTION = "__add_property__";
 function JobSection({
   layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients,
   projectId, setProjectId, manualClientId, setManualClientId, selectedProject,
-  clientProperties, propertyId, setPropertyId, pickedProjectProperty, propertyPickableWithProject = false, propertyLoadError = null,
+  clientProperties, propertyId, setPropertyId, pickedProjectProperty, propertyPickableWithProject = false, projectLabel = (p) => p.name, propertyLoadError = null,
   termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
   setShowNewPropertyModal,
 }: JobSectionProps) {
@@ -750,7 +753,7 @@ function JobSection({
                     <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
                       <option value="">Auto — use the client’s project</option>
                       {projects.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
+                        <option key={p.id} value={p.id}>{projectLabel(p)}</option>
                       ))}
                     </select>
                     <button type="button" onClick={() => setShowNewProjectModal(true)} className="shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">+ New</button>
@@ -1582,6 +1585,21 @@ export function EstimateForm({
     projectService.list({ companyId: profile.companyId }).then(setProjects);
   }, [projectService, profile?.companyId]);
 
+  // Every property of the company, only to label Project options with their
+  // property. Additive: a failed load just leaves the plain names.
+  const [allProperties, setAllProperties] = useState<Property[]>([]);
+  useEffect(() => {
+    if (!profile?.companyId) return;
+    propertyService.list({ companyId: profile.companyId }).then(setAllProperties).catch(() => setAllProperties([]));
+  }, [propertyService, profile?.companyId]);
+  const projectLabel = (project: Project) => {
+    const prop = project.propertyId
+      ? (allProperties.find((x) => x.id === project.propertyId) ?? clientProperties.find((x) => x.id === project.propertyId))
+      : undefined;
+    const where = prop ? (prop.nickname || prop.street || formatPropertyAddress(prop)) : "";
+    return where ? `${project.name} · ${where}` : project.name;
+  };
+
   useEffect(() => {
     if (!profile?.companyId) return;
     clientService.list({ companyId: profile.companyId }).then(setClients);
@@ -1767,8 +1785,17 @@ export function EstimateForm({
       setPropertyId(value);
       return;
     }
-    pendingPropertyRef.current = value;
     const projectClientId = selectedProject.clientId ?? "";
+    // The client already has an open job at that property: switch to it,
+    // the same job Auto would pick (resolveProjectForClient).
+    const jobThere = projects
+      .filter((p) => p.clientId === projectClientId && p.propertyId === value && isOpenProject(p))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    if (jobThere) {
+      setProjectId(jobThere.id);
+      return;
+    }
+    pendingPropertyRef.current = value;
     if (projectClientId && manualClientId !== projectClientId) setManualClientId(projectClientId);
     setProjectId("");
   }
@@ -1997,7 +2024,7 @@ export function EstimateForm({
   const jobSectionProps: JobSectionProps = {
     layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
     manualClientId, setManualClientId, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
-    pickedProjectProperty, propertyPickableWithProject: !estimate, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
+    pickedProjectProperty, propertyPickableWithProject: !estimate, projectLabel, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
     setShowNewPropertyModal,
   };
   const scopeSectionProps: ScopeSectionProps = {
@@ -2458,6 +2485,7 @@ export function EstimateForm({
           onCancel={() => setShowNewPropertyModal(false)}
           onSaved={(created) => {
             setClientProperties((prev) => [...prev, created]);
+            setAllProperties((prev) => [...prev, created]);
             chooseProperty(created.id);
             setShowNewPropertyModal(false);
           }}
