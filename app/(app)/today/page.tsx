@@ -9,6 +9,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -23,6 +25,7 @@ import {
   type FieldItem,
   type FieldItemRow,
 } from "@/lib/fieldDay";
+import { FIELD_STATUS_LABEL, fieldJobApi, type FieldStatus } from "@/lib/fieldJob";
 
 function directionsUrl(address: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
@@ -39,7 +42,9 @@ function longDate(day: string): string {
 export default function TodayPage() {
   const { profile, user } = useAuth();
   const today = useMemo(() => toLocalDate(new Date()), []);
-  const [day, setDay] = useState(today);
+  const search = useSearchParams();
+  const [day, setDay] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(search.get("day") ?? "") ? search.get("day")! : today));
+  const [statuses, setStatuses] = useState<Map<string, FieldStatus>>(new Map());
   const week = useMemo(() => weekOf(day), [day]);
   const [items, setItems] = useState<FieldItem[]>([]);
   const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
@@ -58,6 +63,7 @@ export default function TodayPage() {
       setItems([]);
     } else {
       setItems(((data ?? []) as FieldItemRow[]).map(rowToFieldItem));
+      setStatuses(await fieldJobApi(supabase).dayStatuses(from, to));
     }
     setLoadedWeek(from);
   }, []);
@@ -69,7 +75,12 @@ export default function TodayPage() {
   }, [profile, week, load]);
 
   const myNames = [profile?.fullName ?? "", user?.email?.split("@")[0] ?? ""];
-  const { open, done } = itemsForDay(items, day);
+  const statusOf = (item: FieldItem): FieldStatus | null =>
+    item.kind === "job" && item.estimateId ? statuses.get(`${item.estimateId}:${day}`) ?? null : null;
+  const { open, done } = itemsForDay(
+    items.map((i) => (statusOf(i) === "done" ? { ...i, completed: true } : i)),
+    day
+  );
   const loading = loadedWeek !== week[0];
   const isToday = day === today;
   const count = open.length + done.length;
@@ -135,13 +146,13 @@ export default function TodayPage() {
             {open.length} {open.length === 1 ? "job" : "jobs"}
           </div>
           {open.map((item) => (
-            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} />
+            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} />
           ))}
           {done.length > 0 && (
             <>
               <div className="mx-0.5 mb-2 mt-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">Done</div>
               {done.map((item) => (
-                <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} dim />
+                <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} dim />
               ))}
             </>
           )}
@@ -151,7 +162,7 @@ export default function TodayPage() {
   );
 }
 
-function JobCard({ item, day, myNames, dim }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean }) {
+function JobCard({ item, day, myNames, dim, status }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean; status: FieldStatus | null }) {
   const when =
     item.kind === "event"
       ? item.allDay || !item.startsAt
@@ -161,15 +172,21 @@ function JobCard({ item, day, myNames, dim }: { item: FieldItem; day: string; my
   const who = withLabel(item.crew, myNames);
   const meta = [when, who].filter(Boolean).join(" · ");
   const place = item.address || item.clientName;
-  const tag = dim ? "Done" : item.kind === "event" ? "Visit" : "Scheduled";
+  const tag = dim ? "Done" : status ? FIELD_STATUS_LABEL[status] : item.kind === "event" ? "Visit" : "Scheduled";
+  const tagStyle =
+    status === "started" || status === "on_the_way"
+      ? "bg-[var(--doc-accent-tint)] text-[var(--doc-accent-strong)]"
+      : "bg-[var(--doc-tint)] text-[var(--doc-label)]";
+  const href = item.kind === "job" && item.estimateId ? `/today/${item.estimateId}?day=${day}` : null;
   return (
-    <div className={`mb-2.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3.5 ${dim ? "opacity-60" : ""}`}>
+    <div className={`relative mb-2.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3.5 ${dim ? "opacity-60" : ""}`}>
+      {href && <Link href={href} className="absolute inset-0 rounded-[14px]" aria-label={`Open ${item.title}`} />}
       <div className="flex justify-between gap-2.5">
         <div className="min-w-0">
           <div className="text-[16px] font-semibold leading-tight">{item.title}</div>
           {place && <div className="mt-0.5 truncate text-[13.5px] text-[var(--doc-muted)]">{place}</div>}
         </div>
-        <span className="h-fit shrink-0 whitespace-nowrap rounded-md bg-[var(--doc-tint)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--doc-label)]">
+        <span className={`h-fit shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tagStyle}`}>
           {tag}
         </span>
       </div>
@@ -177,7 +194,7 @@ function JobCard({ item, day, myNames, dim }: { item: FieldItem; day: string; my
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-2.5 text-[13px] text-[var(--doc-label)]">
         <span className="min-w-0 truncate">{meta}</span>
         {item.address && (
-          <a href={directionsUrl(item.address)} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-[var(--doc-accent-strong)]">
+          <a href={directionsUrl(item.address)} target="_blank" rel="noopener noreferrer" className="relative z-10 shrink-0 font-semibold text-[var(--doc-accent-strong)]">
             Directions
           </a>
         )}

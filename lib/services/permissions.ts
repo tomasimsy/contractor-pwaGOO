@@ -205,16 +205,13 @@ const PERMISSION_MATRIX: Record<Role, Partial<Record<Resource, ResourcePermissio
   employee: {
     time_entry: { view: true, create: true, update: true },
   },
-  /** Runs one job on-site — not a full internal team member. Sees
-   * ONLY estimates (their assigned job) and can record expenses
-   * against it — nothing else, not even the Projects list/Dashboard.
-   * This matrix entry is the ACTION check ("can a field_lead view an
-   * estimate at all") — row-level scoping ("only the ones they're
-   * assigned to," not every estimate in the company) is a separate,
-   * later RLS piece, same caveat as Subcontractor/Agent above. */
+  /** Field agent: runs jobs on-site. Works from the Today screen and the
+   * field job page (app/(app)/today), which read and write through the
+   * field_job_* RPCs: status, notes, photos and their own expenses on the
+   * jobs they are on. No prices or payments: no estimate or expense pages
+   * here, and the database blocks direct reads of priced tables for this
+   * role (20261217090000_field_jobs_stage2.sql). */
   field_lead: {
-    estimate: { view: true },
-    expense: { view: true, create: true },
     // Team members supervise their own estimates' crew: view, clock in/out and
     // add hours there. Approval is granted per estimate by the database rules,
     // not by this matrix.

@@ -5,7 +5,20 @@ import { useEffect, useRef } from "react";
 import type { EstimatePhoto } from "@/lib/services/estimatePhotoService";
 import { photoUrl } from "./useEstimateExtras";
 
-export function PhotoViewer({ photos, start, onClose }: { photos: EstimatePhoto[]; start: number | null; onClose: () => void }) {
+type ViewerPhoto = Pick<EstimatePhoto, "id" | "photoType" | "storagePath">;
+
+export function PhotoViewer({
+  photos,
+  start,
+  onClose,
+  srcFor = photoUrl,
+}: {
+  photos: ViewerPhoto[];
+  start: number | null;
+  onClose: () => void;
+  /** Where each photo loads from. Defaults to the office photo route. */
+  srcFor?: (p: ViewerPhoto) => string;
+}) {
   const track = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,7 +52,7 @@ export function PhotoViewer({ photos, start, onClose }: { photos: EstimatePhoto[
         {photos.map((p, i) => (
           <figure key={p.id} className="relative flex h-full w-full shrink-0 snap-center items-center justify-center p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photoUrl(p)} alt={`${p.photoType === "before" ? "Before" : "After"} photo ${i + 1}`} className="max-h-full max-w-full object-contain" />
+            <img src={srcFor(p)} alt={`${p.photoType === "before" ? "Before" : "After"} photo ${i + 1}`} className="max-h-full max-w-full object-contain" />
             <figcaption className="absolute bottom-[max(20px,env(safe-area-inset-bottom))] left-0 right-0 text-center text-[13px] text-white/70">
               {p.photoType === "before" ? "Before" : "After"} · {i + 1} of {photos.length}
             </figcaption>

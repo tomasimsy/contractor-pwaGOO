@@ -8,6 +8,7 @@ import {
   Receipt,
   Wallet,
   Sun,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hidesMobileBottomNav } from "@/lib/layout/mobileBottomNav";
@@ -20,6 +21,13 @@ const items: { label: string; href: string; icon: typeof LayoutDashboard; permis
     href: "/today",
     icon: Sun,
     roles: ["field_lead", "employee"],
+  },
+  {
+    label: "Timesheet",
+    href: "/timesheets",
+    icon: Clock,
+    roles: ["field_lead", "employee"],
+    permission: { resource: "time_entry", action: "view" },
   },
   {
     label: "Dashboard",
