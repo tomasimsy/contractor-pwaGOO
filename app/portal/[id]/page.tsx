@@ -5,6 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { getEstimateTermsTemplate, SHOW_TERMS_ON_CUSTOMER_PROPOSAL } from "@/lib/estimateTerms";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
+import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
@@ -254,6 +255,10 @@ export default async function CustomerPortalPage({
   // work as specified" lumped-total fallback below — same parity fix
   // as the PDF's own "Detailed Areas & Scope of Work" section.
   const hasAreas = portalAreas.length > 0;
+  // One subtotal per roof area (repair cost + its line items), shown only
+  // when more than one area is priced — same rule as the estimate PDF.
+  const areaSubtotals = portalAreas.map((a) => roofAreaSubtotal(a.estimated_repair_cost, a.line_items));
+  const showAreaSubtotals = showsAreaSubtotals(areaSubtotals);
   // A roofing estimate's photos are already shown inline, per area, in
   // the "Detailed Areas & Scope of Work" section above — the generic
   // bottom Photos section would just repeat them (or, for any
@@ -540,6 +545,13 @@ export default async function CustomerPortalPage({
                           </div>
                         );
                       })()}
+
+                      {showAreaSubtotals && isPricedArea(areaSubtotals[idx]) && (
+                        <div className="mt-3 flex items-baseline justify-end gap-3 border-t border-[#dfe2e5] pt-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-gray-600">Area {idx + 1} subtotal</span>
+                          <span className="min-w-[88px] text-right text-[13px] font-bold text-[#1f2429]">{money(areaSubtotals[idx])}</span>
+                        </div>
+                      )}
 
                       {(photos.before.length > 0 || photos.after.length > 0) && (
                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">

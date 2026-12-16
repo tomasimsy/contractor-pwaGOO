@@ -675,7 +675,12 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         <div key={area.id} className={doc ? "overflow-hidden rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)]" : "overflow-hidden rounded-xl border border-primary  shadow-sm"}>
           <div
             className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 cursor-pointer select-none ${doc ? "bg-[var(--doc-tint)]" : "bg-primary"}`}
-            onClick={() => setCollapsedAreas((prev) => ({ ...prev, [area.id]: !prev[area.id] }))}
+            onClick={(e) => {
+              setCollapsedAreas((prev) => ({ ...prev, [area.id]: !prev[area.id] }));
+              // A textarea measured while hidden reads height 0; size them once shown.
+              const card = e.currentTarget.parentElement;
+              requestAnimationFrame(() => card?.querySelectorAll("textarea").forEach((el) => autoResizeTextarea(el as HTMLTextAreaElement)));
+            }}
           >
             <h3 className={`flex min-w-[11rem] flex-1 items-center gap-3 font-semibold ${doc ? "text-[var(--doc-ink)]" : "text-primary-foreground"}`}>
               <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${doc ? "bg-[var(--doc-accent)] text-white" : "bg-primary-foreground/20"}`}>
@@ -729,8 +734,12 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
             </div>
           </div>
 
-          {!collapsedAreas[area.id] && (
-          <>
+          {/* Collapsed areas stay MOUNTED, only hidden: the line item
+              editor below keeps its rows in its own state, so unmounting
+              it on collapse threw away unsaved rows (and, on a new
+              estimate, every row of that area) and skipped them on save. */}
+          <div className={collapsedAreas[area.id] ? "hidden" : undefined}>
+
 
   <div className={doc ? "space-y-3 p-3" : "space-y-2 p-2"}>
   {/* Title only. Measurements and Notes are hidden: Repair Item covers the
@@ -1034,8 +1043,8 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
   </div>
 </div>
 </div>
-          </>
-          )}
+          </div>
+
         </div>
       ))}
 
