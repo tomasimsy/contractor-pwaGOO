@@ -234,7 +234,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   );
 });
 
-/** Chips plus an "Add…" list. People already on this job are listed first. */
+/** Chips plus a "Choose…" list of people already in the app. People already on this job are listed first. */
 function PeoplePicker({
   label,
   sublabel,
@@ -311,7 +311,7 @@ function PeoplePicker({
           disabled={unpicked.length === 0}
           className="px-1 text-[13px] text-[var(--doc-hint)] hover:text-[var(--doc-ink)] disabled:opacity-60"
         >
-          {unpicked.length === 0 && options.length === 0 ? "No one to add" : "Add…"}
+          {unpicked.length === 0 && options.length === 0 ? "No one to choose" : "Choose…"}
         </button>
       </div>
       {open && unpicked.length > 0 && (
