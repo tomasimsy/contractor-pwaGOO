@@ -60,7 +60,7 @@ describe("busy hints", () => {
 });
 
 describe("fieldAgentOptions", () => {
-  it("drops crew, outside parties and disabled logins; field leads first", () => {
+  it("lists every active login, like the Field agents tab; field leads first", () => {
     const out = fieldAgentOptions([
       { id: "1", label: "Zed", role: "admin", disabled: false },
       { id: "2", label: "Luis", role: "field_lead", disabled: false },
@@ -68,7 +68,7 @@ describe("fieldAgentOptions", () => {
       { id: "4", label: "Sub", role: "subcontractor", disabled: false },
       { id: "5", label: "Gone", role: "field_lead", disabled: true },
     ]);
-    expect(out.map((o) => o.id)).toEqual(["2", "1"]);
+    expect(out.map((o) => o.id)).toEqual(["2", "3", "4", "1"]);
   });
 });
 

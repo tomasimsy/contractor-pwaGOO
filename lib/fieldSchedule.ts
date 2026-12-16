@@ -75,14 +75,12 @@ export function busyByPerson(input: {
   return new Map([...seen].map(([id, s]) => [id, s.size]));
 }
 
-/** Roles that can be a field agent: internal logins, not crew or outside parties. */
-const NOT_FIELD_AGENT = new Set(["employee", "subcontractor", "agent"]);
-
+/** Every active login, the same people the estimate's Field agents tab offers; field leads first. */
 export function fieldAgentOptions(
   members: Array<{ id: string; label: string; role: string | null; disabled: boolean }>
 ): Array<{ id: string; label: string }> {
   return members
-    .filter((m) => !m.disabled && !NOT_FIELD_AGENT.has(m.role ?? ""))
+    .filter((m) => !m.disabled)
     .sort((a, b) => {
       const af = a.role === "field_lead" ? 0 : 1;
       const bf = b.role === "field_lead" ? 0 : 1;
