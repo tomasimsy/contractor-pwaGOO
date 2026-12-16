@@ -47,6 +47,7 @@
  * which lives in the modules that own payouts; a second payout path here
  * is exactly the duplication the service layer exists to prevent.
  */
+import { roleLabel } from "@/lib/roleLabel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { UsersRound, HandCoins, UserPlus, X } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -66,7 +67,7 @@ import { ROLES, hasPermission } from "@/lib/services/permissions";
 import type { Expense } from "@/lib/services/expenseService";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const ROLE_LABEL = (r: string) => r.replace(/_/g, " ");
+const ROLE_LABEL = roleLabel;
 
 type Member = { id: string; email: string | null; role: string | null; fullName: string | null; disabledAt: string | null };
 type MemberRow = Member & { owed: number; count: number };

@@ -1,5 +1,6 @@
 "use client";
 
+import { roleLabel } from "@/lib/roleLabel";
 import { useState } from "react";
 import { ChevronDown, LogOut, Settings as SettingsIcon, Smartphone } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +26,7 @@ export function UserMenu() {
         </span>
         <span className="hidden text-left text-xs sm:block">
           <span className="block font-medium text-foreground">{user?.email}</span>
-          {profile?.role && <span className="block text-muted-foreground capitalize">{profile.role.replace("_", " ")}</span>}
+          {profile?.role && <span className="block text-muted-foreground capitalize">{roleLabel(profile.role)}</span>}
         </span>
         <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
       </button>
