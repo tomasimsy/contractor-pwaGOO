@@ -78,3 +78,25 @@ export async function sendPushToCompany(pushSubscriptionService: PushSubscriptio
     console.error("sendPushToCompany failed:", err instanceof Error ? err.message : err);
   }
 }
+
+/** Same as sendPushToCompany, but only to these logins' devices (for
+ * example the people just put on a job). Swallows every error. */
+export async function sendPushToUsers(
+  pushSubscriptionService: PushSubscriptionService,
+  companyId: UUID,
+  userIds: UUID[],
+  payload: PushPayload
+): Promise<number> {
+  if (userIds.length === 0 || !ensureConfigured()) return 0;
+  try {
+    const wanted = new Set(userIds);
+    const subscriptions = (await pushSubscriptionService.listForCompany(companyId)).filter((s) => wanted.has(s.userId));
+    if (subscriptions.length === 0) return 0;
+    const { deadEndpoints } = await sendToSubscriptions(subscriptions, payload);
+    await Promise.all(deadEndpoints.map((endpoint) => pushSubscriptionService.unsubscribe(endpoint).catch(() => {})));
+    return subscriptions.length - deadEndpoints.length;
+  } catch (err) {
+    console.error("sendPushToUsers failed:", err instanceof Error ? err.message : err);
+    return 0;
+  }
+}

@@ -58,6 +58,7 @@ import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSum
 import { CARD, EMPTY, NEUTRAL_BTN_SM, PRIMARY_BTN, SM_BTN_BASE, SM_PRIMARY, TAB_ACTIVE, TAB_BASE, TAB_IDLE, TAG_PILL } from "@/components/estimates/cardTheme";
 import { RoofAreaSummaryCard, ROOF_AREA_ROW_GRID } from "@/components/estimates/RoofAreaSummaryCard";
 import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estimates/SubAgentTabsPanel";
+import { FieldStatusLine } from "@/components/estimates/FieldStatusLine";
 import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
 import { sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
@@ -1543,6 +1544,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   </section>
 
 <div className="max-lg:order-1">
+            <FieldStatusLine estimateId={estimate.id} />
             {estimate.projectId && (
               <SubAgentTabsPanel
                 ref={subAgentTabsRef}

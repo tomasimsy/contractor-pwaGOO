@@ -168,6 +168,7 @@ export function CalendarGrid({
                         job={job}
                         compact={view === "month"}
                         showCrew={view === "week"}
+                        showFieldStatus={isToday}
                         draggable
                         pointerHandlers={touchDrag?.bind("job", job.id)}
                       />

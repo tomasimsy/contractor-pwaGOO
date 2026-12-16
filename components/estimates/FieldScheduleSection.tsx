@@ -174,6 +174,15 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
           }
         }
       }
+      // Phone alert to the people just put on this job. Best effort; after the dates are saved.
+      if (plan.addAgents.length || plan.addCrew.length) {
+        void fetch("/api/field-jobs/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estimateId: savedEstimateId, userIds: plan.addAgents, employeeIds: plan.addCrew }),
+          keepalive: true,
+        }).catch(() => {});
+      }
       return problems.length ? `Estimate saved. ${problems.join(" ")}` : null;
     },
   }), [companyId, estimateId, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);

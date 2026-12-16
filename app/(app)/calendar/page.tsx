@@ -39,6 +39,9 @@ import {
 } from "@/components/calendar/appointmentMeta";
 import { AppointmentForm } from "@/components/calendar/AppointmentForm";
 import { loadFieldAgents } from "@/lib/fieldAgents";
+import { supabase } from "@/lib/supabase/client";
+import { statusesForDay } from "@/lib/fieldStatusReads";
+import { FIELD_STATUS_LABEL, type FieldStatus } from "@/lib/fieldJob";
 import type { CalendarJob, CalendarAppointment } from "@/components/calendar/types";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
@@ -91,6 +94,8 @@ function CalendarContent() {
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [employeesById, setEmployeesById] = useState<Record<string, Employee>>({});
   const [fieldAgents, setFieldAgents] = useState<Array<{ id: string; name: string }>>([]);
+  // Latest field status tapped today, by estimate id.
+  const [todayStatus, setTodayStatus] = useState<Map<string, FieldStatus>>(new Map());
   const [assignments, setAssignments] = useState<Array<{ estimateId: string; employeeId: string }>>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,6 +140,8 @@ function CalendarContent() {
       } catch {
         setAppointments([]);
       }
+      // Field status taps today: non-fatal, empty before the migration.
+      setTodayStatus(await statusesForDay(supabase, companyId, new Date().toLocaleDateString("en-CA")));
       // Field agents (logins) for "Assigned to": non-fatal like events.
       try {
         setFieldAgents((await loadFieldAgents()).map((a) => ({ id: a.id, name: a.label })));
@@ -187,6 +194,16 @@ function CalendarContent() {
     return byProject;
   }, [estimates, assignments]);
 
+  // projectId -> what the field tapped today on any of its estimates (latest wins).
+  const fieldStatusByProject = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const est of estimates) {
+      const s = todayStatus.get(est.id);
+      if (s && est.projectId) out.set(est.projectId, FIELD_STATUS_LABEL[s]);
+    }
+    return out;
+  }, [estimates, todayStatus]);
+
   // All jobs, flattened for the calendar.
   const allJobs = useMemo<CalendarJob[]>(() => {
     return projects.map((p) => {
@@ -205,9 +222,10 @@ function CalendarContent() {
         crewIds,
         crewInitials: names.map(initials),
         crewNames: names,
+        fieldStatusToday: fieldStatusByProject.get(p.id) ?? null,
       };
     });
-  }, [projects, crewByProject, employeesById, clientsById]);
+  }, [projects, crewByProject, employeesById, clientsById, fieldStatusByProject]);
 
   const filteredJobs = useMemo(() => {
     return allJobs.filter((j) => {
