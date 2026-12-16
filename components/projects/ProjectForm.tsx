@@ -256,7 +256,7 @@ export function ProjectForm({
             <option key={m.id} value={m.id}>{m.fullName || m.email || "Unnamed user"}</option>
           ))}
         </select>
-        <p className="text-xs text-muted-foreground">Who runs this job. A Field Lead can only see the job(s) assigned to them here.</p>
+        <p className="text-xs text-muted-foreground">Who runs this job. A Field agent can only see the job(s) assigned to them here.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
