@@ -1,0 +1,187 @@
+"use client";
+
+/**
+ * Today: a field agent's or crew member's own jobs and events for one day.
+ * Reads public.my_field_jobs, which returns only what the signed-in person
+ * is on (Field agents or Employees tab of an estimate, or assigned on a
+ * Calendar event). No prices anywhere. The job page, status and expenses
+ * come in stage 2; for now a card links to directions.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { supabase } from "@/lib/supabase/client";
+import {
+  addDays,
+  dayOfLabel,
+  isOnDay,
+  itemsForDay,
+  rowToFieldItem,
+  toLocalDate,
+  weekOf,
+  withLabel,
+  type FieldItem,
+  type FieldItemRow,
+} from "@/lib/fieldDay";
+
+function directionsUrl(address: string): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+}
+
+function timeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function longDate(day: string): string {
+  return new Date(`${day}T00:00:00`).toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "short" });
+}
+
+export default function TodayPage() {
+  const { profile, user } = useAuth();
+  const today = useMemo(() => toLocalDate(new Date()), []);
+  const [day, setDay] = useState(today);
+  const week = useMemo(() => weekOf(day), [day]);
+  const [items, setItems] = useState<FieldItem[]>([]);
+  const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (from: string, to: string) => {
+    setError(null);
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const { data, error: rpcError } = await supabase.rpc("my_field_jobs", { p_from: from, p_to: to, p_tz: tz });
+    if (rpcError) {
+      setError(
+        rpcError.message.includes("my_field_jobs")
+          ? "Your jobs can't load yet. Ask the office to finish setting this up."
+          : rpcError.message
+      );
+      setItems([]);
+    } else {
+      setItems(((data ?? []) as FieldItemRow[]).map(rowToFieldItem));
+    }
+    setLoadedWeek(from);
+  }, []);
+
+  useEffect(() => {
+    if (!profile) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load(week[0], week[6]);
+  }, [profile, week, load]);
+
+  const myNames = [profile?.fullName ?? "", user?.email?.split("@")[0] ?? ""];
+  const { open, done } = itemsForDay(items, day);
+  const loading = loadedWeek !== week[0];
+  const isToday = day === today;
+  const count = open.length + done.length;
+
+  return (
+    <div className="mx-auto max-w-xl text-[var(--doc-ink)]">
+      <div className="text-[13px] text-[var(--doc-muted)]">{longDate(day)}</div>
+      <div className="mb-3 mt-0.5 flex items-end justify-between gap-3">
+        <h1 className="text-[28px] font-bold leading-none tracking-[-0.02em]">
+          {isToday ? "Today" : new Date(`${day}T00:00:00`).toLocaleDateString("en-US", { weekday: "long" })}
+        </h1>
+        <div className="flex items-center gap-1.5">
+          {!isToday && (
+            <button type="button" onClick={() => setDay(today)} className="px-2 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
+              Today
+            </button>
+          )}
+          <button type="button" aria-label="Previous day" onClick={() => setDay(addDays(day, -1))} className="grid size-9 place-items-center rounded-full border border-[var(--doc-line)] bg-[var(--doc-surface)] text-lg text-[var(--doc-label)]">
+            ‹
+          </button>
+          <button type="button" aria-label="Next day" onClick={() => setDay(addDays(day, 1))} className="grid size-9 place-items-center rounded-full border border-[var(--doc-line)] bg-[var(--doc-surface)] text-lg text-[var(--doc-label)]">
+            ›
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-4 grid grid-cols-7 gap-1" role="tablist" aria-label="Days this week">
+        {week.map((d) => {
+          const on = d === day;
+          const has = items.some((i) => isOnDay(i, d));
+          const date = new Date(`${d}T00:00:00`);
+          return (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setDay(d)}
+              className={`rounded-[10px] py-1.5 text-center text-[11px] ${on ? "bg-[var(--doc-ink)] text-[var(--doc-page)]" : "text-[var(--doc-muted)]"}`}
+            >
+              {date.toLocaleDateString("en-US", { weekday: "short" })}
+              <b className={`mt-0.5 block text-[15px] font-semibold ${on ? "" : "text-[var(--doc-ink)]"}`}>{date.getDate()}</b>
+              <i className={`mx-auto mt-0.5 block size-1 rounded-full ${has ? (on ? "bg-[var(--doc-page)]" : "bg-[var(--doc-accent)]") : "bg-transparent"}`} />
+            </button>
+          );
+        })}
+      </div>
+
+      {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+
+      {loading ? (
+        <div className="py-12 text-center text-sm text-[var(--doc-muted)]">Loading…</div>
+      ) : count === 0 ? (
+        !error && (
+          <div className="border-t border-[var(--doc-line)] py-10 text-center">
+            <div className="text-[15px] font-semibold">Nothing scheduled</div>
+            <div className="mt-1 text-[13px] text-[var(--doc-muted)]">Jobs the office puts you on show here on their days.</div>
+          </div>
+        )
+      ) : (
+        <>
+          <div className="mx-0.5 mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">
+            {open.length} {open.length === 1 ? "job" : "jobs"}
+          </div>
+          {open.map((item) => (
+            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} />
+          ))}
+          {done.length > 0 && (
+            <>
+              <div className="mx-0.5 mb-2 mt-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">Done</div>
+              {done.map((item) => (
+                <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} dim />
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function JobCard({ item, day, myNames, dim }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean }) {
+  const when =
+    item.kind === "event"
+      ? item.allDay || !item.startsAt
+        ? "All day"
+        : timeLabel(item.startsAt)
+      : dayOfLabel(item, day);
+  const who = withLabel(item.crew, myNames);
+  const meta = [when, who].filter(Boolean).join(" · ");
+  const place = item.address || item.clientName;
+  const tag = dim ? "Done" : item.kind === "event" ? "Visit" : "Scheduled";
+  return (
+    <div className={`mb-2.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3.5 ${dim ? "opacity-60" : ""}`}>
+      <div className="flex justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="text-[16px] font-semibold leading-tight">{item.title}</div>
+          {place && <div className="mt-0.5 truncate text-[13.5px] text-[var(--doc-muted)]">{place}</div>}
+        </div>
+        <span className="h-fit shrink-0 whitespace-nowrap rounded-md bg-[var(--doc-tint)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--doc-label)]">
+          {tag}
+        </span>
+      </div>
+      {item.details && <p className="mt-2 line-clamp-3 whitespace-pre-line text-[13.5px] leading-snug text-[var(--doc-label)]">{item.details}</p>}
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-2.5 text-[13px] text-[var(--doc-label)]">
+        <span className="min-w-0 truncate">{meta}</span>
+        {item.address && (
+          <a href={directionsUrl(item.address)} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-[var(--doc-accent-strong)]">
+            Directions
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}

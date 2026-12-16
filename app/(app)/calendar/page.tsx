@@ -38,6 +38,7 @@ import {
   toISO,
 } from "@/components/calendar/appointmentMeta";
 import { AppointmentForm } from "@/components/calendar/AppointmentForm";
+import { loadFieldAgents } from "@/lib/fieldAgents";
 import type { CalendarJob, CalendarAppointment } from "@/components/calendar/types";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
@@ -89,6 +90,7 @@ function CalendarContent() {
   const [clientsById, setClientsById] = useState<Record<string, Client>>({});
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [employeesById, setEmployeesById] = useState<Record<string, Employee>>({});
+  const [fieldAgents, setFieldAgents] = useState<Array<{ id: string; name: string }>>([]);
   const [assignments, setAssignments] = useState<Array<{ estimateId: string; employeeId: string }>>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,6 +134,12 @@ function CalendarContent() {
         setAppointments(await appointmentService.list({ companyId }));
       } catch {
         setAppointments([]);
+      }
+      // Field agents (logins) for "Assigned to": non-fatal like events.
+      try {
+        setFieldAgents((await loadFieldAgents()).map((a) => ({ id: a.id, name: a.label })));
+      } catch {
+        setFieldAgents([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load the calendar.");
@@ -240,6 +248,11 @@ function CalendarContent() {
     [clientsById],
   );
 
+  const fieldAgentNameById = useMemo(
+    () => Object.fromEntries(fieldAgents.map((a) => [a.id, a.name])) as Record<string, string>,
+    [fieldAgents],
+  );
+
   // Raw appointments keyed by id — the form edits the raw record.
   const appointmentsById = useMemo(
     () => Object.fromEntries(appointments.map((a) => [a.id, a])),
@@ -259,9 +272,11 @@ function CalendarContent() {
       timeLabel: a.allDay ? null : timeLabel(a.startsAt),
       clientName: a.clientId ? clientsById[a.clientId]?.name ?? null : null,
       projectName: projectName(a.projectId),
-      assigneeName: a.assignedEmployeeId ? employeesById[a.assignedEmployeeId]?.name ?? null : null,
+      assigneeName: a.assignedUserId
+        ? fieldAgentNameById[a.assignedUserId] ?? null
+        : a.assignedEmployeeId ? employeesById[a.assignedEmployeeId]?.name ?? null : null,
     }));
-  }, [appointments, projectNameById, clientsById, employeesById]);
+  }, [appointments, projectNameById, clientsById, employeesById, fieldAgentNameById]);
 
   const filteredAppointments = useMemo(() => {
     if (!showEvents) return [];
@@ -577,6 +592,7 @@ function CalendarContent() {
         projects={projectOptions}
         clients={clientOptions}
         employees={employeeOptions}
+        fieldAgents={fieldAgents}
         onDelete={deleteAppointment}
       />
       {dialog}

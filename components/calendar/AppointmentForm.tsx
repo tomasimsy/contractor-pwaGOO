@@ -38,6 +38,7 @@ export function AppointmentForm({
   projects,
   clients,
   employees,
+  fieldAgents = [],
   onDelete,
 }: {
   open: boolean;
@@ -51,6 +52,8 @@ export function AppointmentForm({
   projects: Option[];
   clients: Option[];
   employees: Option[];
+  /** Logins who go to jobs; listed above crew in "Assigned to". */
+  fieldAgents?: Option[];
   onDelete?: (appointmentId: string) => void;
 }) {
   const { appointmentService } = useServices();
@@ -64,7 +67,8 @@ export function AppointmentForm({
   const [endTime, setEndTime] = useState("");
   const [projectId, setProjectId] = useState("");
   const [clientId, setClientId] = useState("");
-  const [assignedEmployeeId, setAssignedEmployeeId] = useState("");
+  // "u:<profile id>" for a field agent, "e:<employee id>" for crew, "" for nobody.
+  const [assignee, setAssignee] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +93,9 @@ export function AppointmentForm({
       setEndTime(appointment.endsAt && !appointment.allDay ? timeInputValue(appointment.endsAt) : "");
       setProjectId(appointment.projectId ?? "");
       setClientId(appointment.clientId ?? "");
-      setAssignedEmployeeId(appointment.assignedEmployeeId ?? "");
+      setAssignee(
+        appointment.assignedUserId ? `u:${appointment.assignedUserId}` : appointment.assignedEmployeeId ? `e:${appointment.assignedEmployeeId}` : ""
+      );
       setNotes(appointment.notes ?? "");
     } else {
       setTitle("");
@@ -101,7 +107,7 @@ export function AppointmentForm({
       setEndTime("");
       setProjectId("");
       setClientId("");
-      setAssignedEmployeeId("");
+      setAssignee("");
       setNotes("");
     }
   }, [open, appointment, initialDate, today]);
@@ -141,7 +147,12 @@ export function AppointmentForm({
         allDay,
         projectId: projectId || null,
         clientId: clientId || null,
-        assignedEmployeeId: assignedEmployeeId || null,
+        assignedEmployeeId: assignee.startsWith("e:") ? assignee.slice(2) : null,
+        // Left out when nobody is or was a field agent, so saving works
+        // before the field-day migration adds the column.
+        ...(assignee.startsWith("u:") || appointment?.assignedUserId
+          ? { assignedUserId: assignee.startsWith("u:") ? assignee.slice(2) : null }
+          : {}),
         notes: notes.trim() ? notes.trim() : null,
       };
       if (appointment) {
@@ -186,11 +197,26 @@ export function AppointmentForm({
           </div>
           <div>
             <label className={LABEL} htmlFor="appt-assignee">Assigned to</label>
-            <select id="appt-assignee" value={assignedEmployeeId} onChange={(e) => setAssignedEmployeeId(e.target.value)} className={FIELD}>
+            <select id="appt-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} className={FIELD}>
               <option value="">Unassigned</option>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>{e.name}</option>
-              ))}
+              {fieldAgents.length > 0 ? (
+                <>
+                  <optgroup label="Field agents">
+                    {fieldAgents.map((a) => (
+                      <option key={a.id} value={`u:${a.id}`}>{a.name}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Crew">
+                    {employees.map((e) => (
+                      <option key={e.id} value={`e:${e.id}`}>{e.name}</option>
+                    ))}
+                  </optgroup>
+                </>
+              ) : (
+                employees.map((e) => (
+                  <option key={e.id} value={`e:${e.id}`}>{e.name}</option>
+                ))
+              )}
             </select>
           </div>
         </div>
