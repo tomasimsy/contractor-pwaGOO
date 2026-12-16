@@ -1,0 +1,331 @@
+"use client";
+
+/**
+ * "Who goes and when" — the office enters a job once, here on the
+ * estimate form: the field agents and crew who go, the dates, and the
+ * job details for the crew. Saving writes them where they already live,
+ * so they show everywhere else without re-entry:
+ *   - field agents -> the estimate's Field agents tab (estimate_team_members)
+ *   - crew         -> the estimate's Employees tab (estimate_employees)
+ *   - dates and job details -> the project (start_date, end_date,
+ *     description), which the Calendar and the field Today screen read.
+ *
+ * Everything is optional. The section loads its own data and saves
+ * through `save()`, which the form calls once the estimate exists.
+ */
+
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useServices } from "@/components/providers/ServicesProvider";
+import { loadFieldAgents } from "@/lib/fieldAgents";
+import type { Project } from "@/lib/services/projectService";
+import { busyByPerson, planScheduleSync, type CurrentAgent } from "@/lib/fieldSchedule";
+
+const CONTROL =
+  "h-9 lg:h-8 w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 lg:px-2.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none";
+const LABEL = "flex items-baseline gap-2 text-xs font-medium text-[var(--doc-muted)]";
+
+interface Option {
+  id: string;
+  label: string;
+}
+
+export interface FieldScheduleSectionRef {
+  /** Writes people, dates and details. Returns a note for anything it could not do, or null. */
+  save(estimateId: string, projectId: string | null): Promise<string | null>;
+}
+
+export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
+  companyId: string | null;
+  estimateId: string | null;
+  projectId: string;
+  projects: Project[];
+}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects }, ref) {
+  const { teamAssignmentService, employeeService, projectService } = useServices();
+
+  const [agentOptions, setAgentOptions] = useState<Option[]>([]);
+  const [crewOptions, setCrewOptions] = useState<Option[]>([]);
+  const [allAssignments, setAllAssignments] = useState<Array<{ userId: string; projectId: string | null }>>([]);
+  const [currentAgents, setCurrentAgents] = useState<CurrentAgent[]>([]);
+  const [currentCrew, setCurrentCrew] = useState<string[]>([]);
+
+  const [agentIds, setAgentIds] = useState<string[]>([]);
+  const [crewIds, setCrewIds] = useState<string[]>([]);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [details, setDetails] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Who can go: field agents (logins) and crew (employees).
+  useEffect(() => {
+    if (!companyId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [agents, employees, assignments] = await Promise.all([
+          loadFieldAgents(),
+          employeeService.list({ companyId }),
+          teamAssignmentService.listAssignments({ companyId }),
+        ]);
+        if (cancelled) return;
+        setAgentOptions(agents);
+        setCrewOptions(employees.filter((e) => e.isActive !== false).map((e) => ({ id: e.id, label: e.name })));
+        setAllAssignments(assignments.map((a) => ({ userId: a.userId, projectId: a.projectId })));
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load people.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [companyId, employeeService, teamAssignmentService]);
+
+  // Who is already on this estimate (editing).
+  useEffect(() => {
+    if (!estimateId) return;
+    let cancelled = false;
+    Promise.all([teamAssignmentService.listForEstimate(estimateId), employeeService.listForEstimate(estimateId)])
+      .then(([agents, crew]) => {
+        if (cancelled) return;
+        const current = agents.map((a) => ({ assignmentId: a.id, userId: a.userId, amount: a.amount }));
+        setCurrentAgents(current);
+        setAgentIds(current.map((a) => a.userId));
+        setCurrentCrew(crew.map((e) => e.id));
+        setCrewIds(crew.map((e) => e.id));
+      })
+      .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : "Couldn't load who is on this job."));
+    return () => { cancelled = true; };
+  }, [estimateId, teamAssignmentService, employeeService]);
+
+  // Dates and details come from the chosen project, and follow it when it changes.
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  const loadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const key = project?.id ?? "";
+    if (loadedFor.current === key) return;
+    loadedFor.current = key;
+    setStartDate(project?.startDate ?? "");
+    setEndDate(project?.endDate ?? "");
+    setDetails(project?.description ?? "");
+  }, [project]);
+
+  const projectDates = useMemo(
+    () => new Map(projects.map((p) => [p.id, { startDate: p.startDate, endDate: p.endDate }])),
+    [projects]
+  );
+  const busy = useMemo(
+    () => busyByPerson({ start: startDate, end: endDate || null, currentProjectId: projectId || null, assignments: allAssignments, projectDates }),
+    [startDate, endDate, projectId, allAssignments, projectDates]
+  );
+  const onThisJob = useMemo(
+    () => new Set(allAssignments.filter((a) => projectId && a.projectId === projectId).map((a) => a.userId)),
+    [allAssignments, projectId]
+  );
+  const locked = useMemo(() => new Set(currentAgents.filter((a) => a.amount > 0).map((a) => a.userId)), [currentAgents]);
+
+  useImperativeHandle(ref, () => ({
+    async save(savedEstimateId, savedProjectId) {
+      const problems: string[] = [];
+      const plan = planScheduleSync(
+        { agents: estimateId === savedEstimateId ? currentAgents : [], crewIds: estimateId === savedEstimateId ? currentCrew : [] },
+        { agentIds, crewIds }
+      );
+      if (!companyId) return null;
+      for (const userId of plan.addAgents) {
+        try {
+          await teamAssignmentService.assign({ companyId, estimateId: savedEstimateId, projectId: savedProjectId, userId, amount: 0 });
+        } catch (err) {
+          problems.push(err instanceof Error ? err.message : "A field agent was not added.");
+        }
+      }
+      for (const assignmentId of plan.removeAssignments) {
+        try {
+          await teamAssignmentService.softDelete(assignmentId, "Removed on the estimate form");
+        } catch (err) {
+          problems.push(err instanceof Error ? err.message : "A field agent was not removed.");
+        }
+      }
+      if (plan.keptAgents.length) problems.push("A field agent with assigned labor stays on the job. Remove them on the estimate page.");
+      for (const employeeId of plan.addCrew) {
+        try {
+          await employeeService.assignToEstimate({ companyId, estimateId: savedEstimateId, employeeId });
+        } catch (err) {
+          problems.push(err instanceof Error ? err.message : "A crew member was not added.");
+        }
+      }
+      for (const employeeId of plan.removeCrew) {
+        try {
+          await employeeService.unassignFromEstimate({ estimateId: savedEstimateId, employeeId });
+        } catch (err) {
+          problems.push(err instanceof Error ? err.message : "A crew member was not removed.");
+        }
+      }
+      if (savedProjectId) {
+        const before = projects.find((p) => p.id === savedProjectId);
+        const start = startDate || null;
+        const end = startDate ? (endDate && endDate >= startDate ? endDate : startDate) : null;
+        const text = details.trim() || null;
+        const changes: { startDate?: string | null; endDate?: string | null; description?: string | null } = {};
+        if ((before?.startDate ?? null) !== start) changes.startDate = start;
+        if ((before?.endDate ?? null) !== end) changes.endDate = end;
+        if ((before?.description ?? null) !== text && (text || before)) changes.description = text;
+        if (Object.keys(changes).length) {
+          try {
+            await projectService.update(savedProjectId, changes as Parameters<typeof projectService.update>[1]);
+          } catch (err) {
+            problems.push(err instanceof Error ? `Dates not saved: ${err.message}` : "The dates were not saved.");
+          }
+        }
+      }
+      // Phone alert to the people just put on this job. Best effort; after the dates are saved.
+      if (plan.addAgents.length || plan.addCrew.length) {
+        void fetch("/api/field-jobs/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estimateId: savedEstimateId, userIds: plan.addAgents, employeeIds: plan.addCrew }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+      return problems.length ? `Estimate saved. ${problems.join(" ")}` : null;
+    },
+  }), [companyId, estimateId, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);
+
+  return (
+    <div className="border-t border-[var(--doc-line)] pt-3">
+      <div className="mb-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-label)]">Who goes and when</span>
+        <span className="text-[11px] text-[var(--doc-hint)]">Optional. Fill in now or once the job is sold. The crew sees it on their phone on these days.</span>
+      </div>
+      {loadError && <p role="alert" className="mb-2 text-[11px] text-danger">{loadError}</p>}
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[1.25fr_1.25fr_0.7fr_0.7fr]">
+        <PeoplePicker
+          label="Field agent"
+          options={agentOptions}
+          value={agentIds}
+          onChange={setAgentIds}
+          locked={locked}
+          firstGroup={onThisJob}
+          hint={(id) => {
+            const n = busy.get(id) ?? 0;
+            return n ? { text: `${n} other job${n === 1 ? "" : "s"} these days`, warn: true } : startDate ? { text: "free" } : null;
+          }}
+        />
+        <PeoplePicker label="Crew" sublabel="employees" options={crewOptions} value={crewIds} onChange={setCrewIds} />
+        <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+          Start
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={CONTROL} />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
+          End
+          <input type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} className={CONTROL} />
+        </label>
+      </div>
+      <label className="mt-2 flex flex-col gap-1">
+        <span className="flex flex-col gap-0.5 text-xs font-medium text-[var(--doc-muted)] sm:flex-row sm:items-baseline sm:gap-2">
+          Job details for the crew
+          <span className="text-[11px] font-normal text-[var(--doc-hint)]">Shared by every estimate on this project. Never shows prices.</span>
+        </span>
+        <textarea
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+          rows={2}
+          placeholder="Gate code, pets, where to park, what to bring…"
+          className="w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 py-1.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none"
+        />
+      </label>
+    </div>
+  );
+});
+
+/** Chips plus a "Choose…" list of people already in the app. People already on this job are listed first. */
+function PeoplePicker({
+  label,
+  sublabel,
+  options,
+  value,
+  onChange,
+  locked,
+  firstGroup,
+  hint,
+}: {
+  label: string;
+  sublabel?: string;
+  options: Option[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  locked?: Set<string>;
+  firstGroup?: Set<string>;
+  hint?: (id: string) => { text: string; warn?: boolean } | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const unpicked = options.filter((o) => !value.includes(o.id));
+  const first = firstGroup ? unpicked.filter((o) => firstGroup.has(o.id)) : [];
+  const rest = unpicked.filter((o) => !first.includes(o));
+
+  const row = (o: Option) => {
+    const h = hint?.(o.id);
+    return (
+      <button
+        key={o.id}
+        type="button"
+        onClick={() => { onChange([...value, o.id]); setOpen(false); }}
+        className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px] text-[var(--doc-ink)] hover:bg-[var(--doc-accent-tint)]"
+      >
+        <span className="min-w-0 truncate">{o.label}</span>
+        {h && <span className={`shrink-0 text-[11px] ${h.warn ? "text-[var(--doc-warn)]" : "text-[var(--doc-hint)]"}`}>{h.text}</span>}
+      </button>
+    );
+  };
+
+  return (
+    <div ref={boxRef} className="relative col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
+      <span className={LABEL}>
+        {label}
+        {sublabel && <span className="text-[11px] font-normal text-[var(--doc-hint)]">{sublabel}</span>}
+      </span>
+      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-1.5 py-1 lg:min-h-8">
+        {value.map((id) => (
+          <span key={id} className="inline-flex items-center gap-1 rounded-md border border-[var(--doc-line)] bg-[var(--doc-tint)] py-0.5 pl-2 pr-1 text-[12.5px] text-[var(--doc-ink)]">
+            <span className="max-w-[10rem] truncate">{byId.get(id)?.label ?? "…"}</span>
+            {locked?.has(id) ? (
+              <span title="Has assigned labor. Remove on the estimate page." className="px-1 text-[11px] text-[var(--doc-hint)]">$</span>
+            ) : (
+              <button type="button" aria-label={`Remove ${byId.get(id)?.label ?? "person"}`} onClick={() => onChange(value.filter((v) => v !== id))} className="px-1 text-[12px] text-[var(--doc-hint)] hover:text-[var(--doc-ink)]">
+                ✕
+              </button>
+            )}
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          disabled={unpicked.length === 0}
+          className="px-1 text-[13px] text-[var(--doc-hint)] hover:text-[var(--doc-ink)] disabled:opacity-60"
+        >
+          {unpicked.length === 0 && options.length === 0 ? "No one to choose" : "Choose…"}
+        </button>
+      </div>
+      {open && unpicked.length > 0 && (
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] p-1 shadow-lg">
+          {first.length > 0 && (
+            <>
+              <div className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-hint)]">On this job</div>
+              {first.map(row)}
+              <div className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-hint)]">Everyone</div>
+            </>
+          )}
+          {rest.map(row)}
+        </div>
+      )}
+    </div>
+  );
+}

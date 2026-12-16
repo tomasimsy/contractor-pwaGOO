@@ -77,6 +77,7 @@ import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
 import type { CompanyProfile } from "@/lib/services/companyProfileService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
+import { FieldScheduleSection, type FieldScheduleSectionRef } from "./FieldScheduleSection";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 
@@ -1565,6 +1566,8 @@ export function EstimateForm({
   const [saving, setSaving] = useState(false);
   // Set once a new estimate row exists, cleared when its save finishes.
   const createdRef = useRef<{ id: string; redirectTo: string } | null>(null);
+  // "Who goes and when": field agents, crew, dates, job details (document layout).
+  const scheduleRef = useRef<FieldScheduleSectionRef>(null);
   const [error, setError] = useState<string | null>(null);
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
@@ -1866,6 +1869,25 @@ export function EstimateForm({
     setShowProfileModal(true);
   }
 
+  // The estimate is saved by now, so a schedule problem is a note on the
+  // estimate page, never a failed save.
+  async function saveSchedule(estimateId: string, savedProjectId: string | null) {
+    if (!scheduleRef.current) return;
+    let note: string | null = null;
+    try {
+      note = await scheduleRef.current.save(estimateId, savedProjectId);
+    } catch (err) {
+      note = `Estimate saved, but who goes and when was not: ${err instanceof Error ? err.message : "unknown error"}`;
+    }
+    if (note) {
+      try {
+        const key = `estimate-notice:${estimateId}`;
+        const earlier = sessionStorage.getItem(key);
+        sessionStorage.setItem(key, earlier ? `${earlier} ${note}` : note);
+      } catch { /* storage blocked: skip the note */ }
+    }
+  }
+
   async function performSubmit() {
     // Re-checked here (not just in handleSubmit) because this now runs
     // from the profile-confirmation modal's button too, a separate
@@ -1942,6 +1964,7 @@ export function EstimateForm({
             try { sessionStorage.setItem(`estimate-notice:${estimate.id}`, syncNotice); } catch { /* storage blocked: skip the note */ }
           }
         }
+        await saveSchedule(estimate.id, projectId || null);
         router.push(`${basePath}/${estimate.id}`);
       } else {
         // Roof areas are saved through the editor once the estimate exists;
@@ -2014,6 +2037,7 @@ export function EstimateForm({
           await estimateService.recalculateTotal(createdEstimate.id);
         }
         createdRef.current = null;
+        await saveSchedule(createdEstimate.id, project?.id ?? createdEstimate.projectId ?? null);
         router.push(redirectTo);
       }
       router.refresh();
@@ -2124,6 +2148,7 @@ export function EstimateForm({
       {isDocLayout(layout) ? (<>
         <StepCard n={1} title="Who and where" errors={[fieldErrors.client, fieldErrors.property].filter(Boolean).length}>
           <JobSection {...jobSectionProps} />
+          <FieldScheduleSection ref={scheduleRef} companyId={profile?.companyId ?? null} estimateId={estimate?.id ?? null} projectId={projectId} projects={projects} />
         </StepCard>
         <StepCard n={2} title="What" errors={fieldErrors.title ? 1 : 0}>
           <TitleScopeFields title={title} description={description} setTitle={setTitle} setDescription={setDescription} />

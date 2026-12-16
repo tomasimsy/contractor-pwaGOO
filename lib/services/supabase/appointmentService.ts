@@ -39,6 +39,8 @@ interface AppointmentRow {
   project_id: string | null;
   client_id: string | null;
   assigned_employee_id: string | null;
+  /** Added by 20261216120000_field_day; absent before it runs. */
+  assigned_user_id?: string | null;
   notes: string | null;
   created_by: string | null;
   created_at: string;
@@ -61,6 +63,7 @@ function rowToAppointment(row: AppointmentRow): Appointment {
     projectId: row.project_id,
     clientId: row.client_id,
     assignedEmployeeId: row.assigned_employee_id,
+    assignedUserId: row.assigned_user_id ?? null,
     notes: row.notes,
     createdBy: row.created_by,
     createdAt: row.created_at,
@@ -107,6 +110,8 @@ export function createSupabaseAppointmentService(
         project_id: input.projectId ?? null,
         client_id: input.clientId ?? null,
         assigned_employee_id: input.assignedEmployeeId ?? null,
+        // Only sent when set, so events still save before the migration runs.
+        ...(input.assignedUserId ? { assigned_user_id: input.assignedUserId } : {}),
         notes: input.notes ?? null,
       })
       .select()
@@ -128,6 +133,7 @@ export function createSupabaseAppointmentService(
         ...(changes.projectId !== undefined && { project_id: changes.projectId }),
         ...(changes.clientId !== undefined && { client_id: changes.clientId }),
         ...(changes.assignedEmployeeId !== undefined && { assigned_employee_id: changes.assignedEmployeeId }),
+        ...(changes.assignedUserId !== undefined && { assigned_user_id: changes.assignedUserId }),
         ...(changes.notes !== undefined && { notes: changes.notes }),
       })
       .eq("id", appointmentId)

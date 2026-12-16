@@ -2664,6 +2664,7 @@ function createAppointmentService(store: InMemoryStore, validation: ValidationSe
       projectId: input.projectId ?? null,
       clientId: input.clientId ?? null,
       assignedEmployeeId: input.assignedEmployeeId ?? null,
+      assignedUserId: input.assignedUserId ?? null,
       notes: input.notes ?? null,
       createdBy: null,
       createdAt: now(),

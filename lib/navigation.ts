@@ -26,6 +26,7 @@ import {
   Briefcase,
   LayoutTemplate,
   Smartphone,
+  Sun,
 } from "lucide-react";
 import type { Resource, PermissionAction } from "@/lib/services";
 import type { Role } from "@/lib/services/permissions";
@@ -59,7 +60,11 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Overview",
-    items: [{ id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, permission: { resource: "dashboard", action: "view" } }],
+    items: [
+      { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, permission: { resource: "dashboard", action: "view" } },
+      // The field person's own jobs for the day (my_field_jobs returns only theirs).
+      { id: "today", label: "Today", href: "/today", icon: Sun, roles: ["field_lead", "employee"] },
+    ],
   },
   {
     label: "Sales",
