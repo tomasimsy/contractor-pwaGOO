@@ -210,12 +210,17 @@ export default function FieldJobPage() {
           ref={fileRef}
           type="file"
           accept="image/*"
-          capture="environment"
+          multiple
           className="hidden"
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            // No capture attribute: the phone offers camera, photo library or files.
+            const files = Array.from(e.target.files ?? []);
             e.target.value = "";
-            if (file) void run("photo", () => api.addPhoto(estimateId, file));
+            if (files.length) {
+              void run("photo", async () => {
+                for (const file of files) await api.addPhoto(estimateId, file);
+              });
+            }
           }}
         />
       </section>
