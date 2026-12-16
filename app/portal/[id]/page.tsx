@@ -5,6 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { getEstimateTermsTemplate, SHOW_TERMS_ON_CUSTOMER_PROPOSAL } from "@/lib/estimateTerms";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
+import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
@@ -176,16 +177,36 @@ export default async function CustomerPortalPage({
 
   const company = mergeProfileOverrides(mergeCompanyDefaults(payload?.company ?? null), profile);
   const client = payload?.client ?? null;
-  const lineItems = portalItems && portalItems.length > 0 ? portalItems : (payload?.line_items ?? []);
+  const rawLineItems = portalItems && portalItems.length > 0 ? portalItems : (payload?.line_items ?? []);
   const changeOrders = payload?.change_orders ?? [];
   const invoices = payload?.invoices ?? [];
   const today = businessDateString();
 
-  const itemsSubtotal = calculateSubtotal(lineItems.map((i) => ({ total: i.total ?? 0 })));
-  const storedSubtotal = estimate.subtotal ?? itemsSubtotal;
+  const itemsSubtotal = calculateSubtotal(rawLineItems.map((i) => ({ total: i.total ?? 0 })));
+  const rawSubtotal = estimate.subtotal ?? itemsSubtotal;
+  const markupAmount = estimate.markup ?? 0;
   const { total: computedTotal } = calculateDocumentTotal(
-    storedSubtotal, estimate.markup ?? 0, estimate.discount ?? 0, estimate.tax_rate ?? 0
+    rawSubtotal, markupAmount, estimate.discount ?? 0, estimate.tax_rate ?? 0
   );
+  // Same pricing as the estimate PDF (loadEstimateProposalData): profit is
+  // spread across every price the customer sees by one factor, and the
+  // Subtotal shown already includes it, so the portal, the emailed PDF and
+  // the downloaded PDF show the same figures. Roofing scales from its
+  // areas' own sum, standard from the items' subtotal, as the PDF does.
+  const rawRoofSubtotal = portalAreas.reduce((sum, a) => sum + roofAreaSubtotal(a.estimated_repair_cost, a.line_items), 0);
+  const priceBase = portalAreas.length > 0 ? rawRoofSubtotal : rawSubtotal;
+  const priceFactor = priceBase > 0 ? (priceBase + markupAmount) / priceBase : 1;
+  const scale = (n: number | null | undefined) => (Number(n) || 0) * priceFactor;
+  const lineItems = rawLineItems.map((i) => ({ ...i, unit_price: scale(i.unit_price), total: scale(i.total) }));
+  const pricedAreas = portalAreas.map((a) => ({
+    ...a,
+    material_cost: scale(a.material_cost),
+    labor_cost: scale(a.labor_cost),
+    estimated_repair_cost: scale(a.estimated_repair_cost),
+    line_items: a.line_items.map((li) => ({ ...li, unit_price: scale(li.unit_price), total: scale(li.total) })),
+  }));
+  // Shown subtotal = priced items/areas, markup included (the PDF's displaySubtotal).
+  const storedSubtotal = priceBase + markupAmount;
   const estimateTotal = estimate.total ?? computedTotal;
 
   const coShape = changeOrders.map((co) => ({
@@ -254,6 +275,10 @@ export default async function CustomerPortalPage({
   // work as specified" lumped-total fallback below — same parity fix
   // as the PDF's own "Detailed Areas & Scope of Work" section.
   const hasAreas = portalAreas.length > 0;
+  // One subtotal per roof area (repair cost + its line items), shown only
+  // when more than one area is priced — same rule as the estimate PDF.
+  const areaSubtotals = pricedAreas.map((a) => roofAreaSubtotal(a.estimated_repair_cost, a.line_items));
+  const showAreaSubtotals = showsAreaSubtotals(areaSubtotals);
   // A roofing estimate's photos are already shown inline, per area, in
   // the "Detailed Areas & Scope of Work" section above — the generic
   // bottom Photos section would just repeat them (or, for any
@@ -428,7 +453,7 @@ export default async function CustomerPortalPage({
             <div className="mb-6">
               <p className={sectionTitle}>Deficiency</p>
               <div className="space-y-2">
-                {portalAreas.map((area, idx) => {
+                {pricedAreas.map((area, idx) => {
                   const photos = areaPhotosById[area.id] ?? { before: [], after: [] };
                   // Quantity/Location/Measurements are short facts — one
                   // line each, not boxed grid cells. The narrative
@@ -540,6 +565,13 @@ export default async function CustomerPortalPage({
                           </div>
                         );
                       })()}
+
+                      {showAreaSubtotals && isPricedArea(areaSubtotals[idx]) && (
+                        <div className="mt-3 flex items-baseline justify-end gap-3 border-t border-[#dfe2e5] pt-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-gray-600">Area {idx + 1} subtotal</span>
+                          <span className="min-w-[88px] text-right text-[13px] font-bold text-[#1f2429]">{money(areaSubtotals[idx])}</span>
+                        </div>
+                      )}
 
                       {(photos.before.length > 0 || photos.after.length > 0) && (
                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">

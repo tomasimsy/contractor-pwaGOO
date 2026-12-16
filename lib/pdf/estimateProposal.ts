@@ -12,6 +12,7 @@ import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/ser
 import { formatPropertyAddress } from "@/lib/services/propertyService";
 import { escapeHtml } from "@/lib/html";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
+import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
 import {
   getEstimateTermsTemplate, overrideForTemplateKey, renderTermsBodyHtml, DEFAULT_ESTIMATE_TERMS_TEMPLATE,
   SHOW_TERMS_ON_CUSTOMER_PROPOSAL,
@@ -167,9 +168,6 @@ export async function loadEstimateProposalData(
   let estimateItems: any[];
   let rawRoofingAreas: any[];
   let rawRoofingAreaPhotos: any[];
-  // Sum of roof-area line items. Only loaded on the owner path; the
-  // customer-portal RPC bundle does not carry area line items.
-  let roofAreaLineTotal = 0;
   // Every area's line item rows (all categories). Blank rows are filtered
   // out when drawn, not here, so the total above still counts exactly what
   // the estimate counts.
@@ -240,7 +238,6 @@ export async function loadEstimateProposalData(
           .in("estimate_area_id", areaIds)
           .is("deleted_at", null);
         rawAreaLineItems = areaLines || [];
-        roofAreaLineTotal = rawAreaLineItems.reduce((s: number, l: { total?: number | null }) => s + (Number(l.total) || 0), 0);
       }
     }
 
@@ -279,6 +276,10 @@ export async function loadEstimateProposalData(
 
   // Roofing: roof-area line items + each area's estimated repair cost (the
   // two additive sources estimateService uses). Standard: estimate items.
+  // Summed from the loaded rows on both paths: the portal bundle carries
+  // area line items too (20261204100000_portal_pdf_area_line_items.sql),
+  // so the portal-downloaded PDF prices areas the same as the office PDF.
+  const roofAreaLineTotal = rawAreaLineItems.reduce((s: number, l: { total?: number | null }) => s + (Number(l.total) || 0), 0);
   const areaRepairTotal = rawRoofingAreas.reduce((s, a) => s + (Number(a.estimated_repair_cost) || 0), 0);
   const subtotal = estimate.estimate_type === "roofing"
     ? roofAreaLineTotal + areaRepairTotal
@@ -467,8 +468,17 @@ export function renderEstimateProposalHtml(
             <div style="font-size: 14px; font-weight: 800; color: #111827; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; border-bottom: 2px solid #111827; padding-bottom: 6px;">
               Deficiency
             </div>
-            ${roofingAreas
+            ${(() => {
+              // Each area's subtotal (repair cost + its line items, already
+              // carrying the markup factor), shown only when more than one
+              // area is priced.
+              const areaSubtotals = roofingAreas.map((a) =>
+                roofAreaSubtotal(a.estimated_repair_cost, roofingAreaLineItems.filter((li) => li.estimate_area_id === a.id))
+              );
+              const showSubtotals = !options.editableCopy && showsAreaSubtotals(areaSubtotals);
+              return roofingAreas
               .map((area, idx) => {
+                const areaSubtotal = areaSubtotals[idx];
                 const areaPhotos = roofingAreaPhotos.filter((p) => p.estimate_area_id === area.id);
                 const beforePhotos = areaPhotos.filter((p) => p.photo_type === "before");
                 const afterPhotos = areaPhotos.filter((p) => p.photo_type === "after");
@@ -538,10 +548,20 @@ export function renderEstimateProposalHtml(
                     </div>`;
                     })()}
                     ${areaLineItemsTableHtml(roofingAreaLineItems.filter((li) => li.estimate_area_id === area.id && isFilledAreaLineItem(li)))}
+                    ${
+                      showSubtotals && isPricedArea(areaSubtotal)
+                        ? `
+                    <div style="display:flex; justify-content:flex-end; align-items:baseline; gap:12px; border-top:1px solid #d1d5db; padding-top:10px; margin-top:12px;">
+                      <span style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#374151; white-space:nowrap;">Area ${idx + 1} Subtotal</span>
+                      <span style="font-size:13px; font-weight:800; color:#111827; min-width:90px; text-align:right;">${formatCurrency(areaSubtotal)}</span>
+                    </div>`
+                        : ""
+                    }
                   </div>
                 `;
               })
-              .join("")}
+              .join("");
+            })()}
           </div>
         `
         : ""

@@ -1563,6 +1563,8 @@ export function EstimateForm({
    * edits reach the database. */
   const roofAreasRef = useRef<RoofingAreasEditorV2Ref>(null);
   const [saving, setSaving] = useState(false);
+  // Set once a new estimate row exists, cleared when its save finishes.
+  const createdRef = useRef<{ id: string; redirectTo: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
@@ -1868,7 +1870,14 @@ export function EstimateForm({
     // Re-checked here (not just in handleSubmit) because this now runs
     // from the profile-confirmation modal's button too, a separate
     // call stack TypeScript can't narrow `profile` across.
-    if (!profile?.companyId || (!projectId && !manualClientId)) return;
+    if (!profile?.companyId) {
+      setError("Still loading your company details. Try again in a moment.");
+      return;
+    }
+    if (!projectId && !manualClientId) {
+      setError("Pick a client or a project before saving.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -1910,6 +1919,10 @@ export function EstimateForm({
             throw new Error("Roof area editor is not ready — please try again.");
           }
           await roofAreasRef.current.saveAll();
+          // saveAll's own total refresh is fire-and-forget and swallows
+          // errors; wait for the real figure before leaving the page (and
+          // before a signed estimate's invoice sync reads it).
+          await estimateService.recalculateTotal(estimate.id);
         }
         // A signed estimate stays editable (signature kept); its signing
         // invoice follows the edit until a payment is recorded. The
@@ -1931,6 +1944,25 @@ export function EstimateForm({
         }
         router.push(`${basePath}/${estimate.id}`);
       } else {
+        // Roof areas are saved through the editor once the estimate exists;
+        // check it is there BEFORE creating, so areas are never dropped.
+        if (estimateType === "roofing" && roofingAreas.length > 0 && !roofAreasRef.current) {
+          throw new Error("Roof area editor is not ready — please try again.");
+        }
+        // A retry after the estimate was created but its roof areas failed
+        // to save: finish that estimate instead of creating a second one.
+        const already = createdRef.current;
+        if (already) {
+          if (estimateType === "roofing" && roofingAreas.length > 0 && roofAreasRef.current) {
+            await roofAreasRef.current.saveAll(already.id);
+            await estimateService.recalculateTotal(already.id);
+          }
+          clearSavedDraft();
+          createdRef.current = null;
+          router.push(already.redirectTo);
+          router.refresh();
+          return;
+        }
         const clientId = selectedProject?.clientId ?? (manualClientId || null);
         const { redirectTo, projectCreated, project, estimate: createdEstimate } = await createEstimateForClient(
           { projectService, estimateService },
@@ -1960,6 +1992,8 @@ export function EstimateForm({
         // Keep the picker honest for anyone who navigates back: an
         // auto-created project is a real project and belongs in the list.
         if (projectCreated && project) setProjects((prev) => [...prev, project]);
+        // Remembered until the areas below are saved too (see the retry above).
+        createdRef.current = { id: createdEstimate.id, redirectTo };
         // The estimate exists now, so the unsaved draft is no longer needed.
         clearSavedDraft();
 
@@ -1979,6 +2013,7 @@ export function EstimateForm({
           // instead, same call that hook would have made.
           await estimateService.recalculateTotal(createdEstimate.id);
         }
+        createdRef.current = null;
         router.push(redirectTo);
       }
       router.refresh();
@@ -2074,11 +2109,6 @@ export function EstimateForm({
         </div>
       )}
 
-      {error && (
-        <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
-          {error}
-        </div>
-      )}
 
       {/* Compact metadata — Client & Project and Estimate Details are
           document metadata, not the workspace, so they run full-width
@@ -2401,6 +2431,13 @@ export function EstimateForm({
   </div>
 )}
 <div className={`sticky bottom-0 z-30 border-t border-[var(--doc-line)] bg-[color-mix(in_srgb,var(--doc-surface)_95%,transparent)] px-2 py-2 text-[var(--doc-ink)] backdrop-blur supports-[backdrop-filter]:bg-[color-mix(in_srgb,var(--doc-surface)_80%,transparent)] lg:px-4[&_.text-foreground]:text-[var(--doc-ink)] [&_.text-muted-foreground]:text-[var(--doc-muted)] ${layout === "document" ? "lg:col-span-2" : "-mx-4 sm:-mx-6"}`}>
+  {/* A failed save shows here, beside the button that was pressed: at the
+      top of the form it was off screen on phones and on later steps. */}
+  {error && (
+    <div role="alert" aria-live="assertive" className="mx-auto mb-2 max-w-6xl rounded-lg border border-[var(--doc-danger)]/40 bg-[var(--doc-danger)]/10 px-3 py-2 text-[13px] font-medium text-[var(--doc-danger)]">
+      {error}
+    </div>
+  )}
   {showFieldErrors && errorEntries.length > 0 && (
     <div role="alert" aria-live="assertive" className="mx-auto mb-2 max-w-6xl rounded-lg border border-[var(--doc-danger)]/40 bg-[var(--doc-danger)]/10 px-3 py-2 text-[var(--doc-danger)]">
       <div className="text-[13px] font-semibold">

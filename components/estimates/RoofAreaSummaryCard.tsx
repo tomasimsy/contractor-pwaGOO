@@ -56,7 +56,8 @@ function Field({ label, value, emphasize = false }: { label: string; value: stri
 }
 
 export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: { area: RoofingArea; index: number; areaSubtotal: number; items?: EstimateAreaLineItem[] }) {
-  const [open, setOpen] = useState(false);
+  // Open by default so the area detail reads without a tap; each row still collapses.
+  const [open, setOpen] = useState(true);
   const hasImages = (area.beforePhotos?.length ?? 0) > 0 || (area.afterPhotos?.length ?? 0) > 0;
   const hasDetail = area.defect || area.location || area.correctiveAction || area.materialsIncluded;
   const hasQuantity = !!area.quantity;
