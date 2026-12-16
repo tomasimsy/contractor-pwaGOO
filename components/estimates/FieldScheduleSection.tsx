@@ -59,21 +59,21 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   useEffect(() => {
     if (!companyId) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const [agents, employees, assignments] = await Promise.all([
-          loadFieldAgents(),
-          employeeService.list({ companyId }),
-          teamAssignmentService.listAssignments({ companyId }),
-        ]);
-        if (cancelled) return;
-        setAgentOptions(agents);
-        setCrewOptions(employees.filter((e) => e.isActive !== false).map((e) => ({ id: e.id, label: e.name })));
-        setAllAssignments(assignments.map((a) => ({ userId: a.userId, projectId: a.projectId })));
-      } catch (err) {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load people.");
-      }
-    })();
+    // Each list loads on its own, so one failing never empties the others.
+    const fail = (what: string) => (err: unknown) => {
+      if (!cancelled) setLoadError(`Couldn't load ${what}: ${err instanceof Error ? err.message : "unknown error"}`);
+    };
+    loadFieldAgents()
+      .then((agents) => !cancelled && setAgentOptions(agents))
+      .catch(fail("field agents"));
+    employeeService
+      .list({ companyId })
+      .then((employees) => !cancelled && setCrewOptions(employees.filter((e) => e.isActive !== false).map((e) => ({ id: e.id, label: e.name }))))
+      .catch(fail("crew"));
+    teamAssignmentService
+      .listAssignments({ companyId })
+      .then((assignments) => !cancelled && setAllAssignments(assignments.map((a) => ({ userId: a.userId, projectId: a.projectId }))))
+      .catch(() => { /* only feeds the "busy" hint */ });
     return () => { cancelled = true; };
   }, [companyId, employeeService, teamAssignmentService]);
 
@@ -309,9 +309,9 @@ function PeoplePicker({
           type="button"
           onClick={() => setOpen((v) => !v)}
           disabled={unpicked.length === 0}
-          className="px-1 text-[13px] text-[var(--doc-hint)] hover:text-[var(--doc-ink)] disabled:opacity-60"
+          className="min-w-[5rem] flex-1 self-stretch px-1 text-left text-[13px] text-[var(--doc-hint)] hover:text-[var(--doc-ink)] disabled:opacity-60"
         >
-          {unpicked.length === 0 && options.length === 0 ? "No one to choose" : "Choose…"}
+          {options.length === 0 ? "None in the app yet" : unpicked.length === 0 ? "Everyone added" : "Choose…"}
         </button>
       </div>
       {open && unpicked.length > 0 && (
