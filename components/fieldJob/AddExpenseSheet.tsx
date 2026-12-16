@@ -134,7 +134,6 @@ export function AddExpenseSheet({
           ref={fileRef}
           type="file"
           accept="image/*,application/pdf"
-          capture="environment"
           className="hidden"
           onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
         />
