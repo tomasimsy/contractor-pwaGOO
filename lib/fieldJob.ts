@@ -188,6 +188,40 @@ export function fieldJobApi(supabase: SupabaseClient) {
       });
       if (error) fail(error.message);
     },
+
+    /** Change one of the caller's own expenses on this job. A null
+     * category or paidBy keeps the stored value. receipt: a new file
+     * replaces the stored one; removeReceipt clears it. */
+    async updateExpense(input: {
+      estimateId: string;
+      expenseId: string;
+      amount: number;
+      category: ExpenseCategory | null;
+      description: string;
+      paidBy: "company" | "me" | null;
+      receipt: File | null;
+      removeReceipt: boolean;
+    }): Promise<void> {
+      const receipt = input.receipt ? await upload(input.estimateId, "receipt", input.receipt) : null;
+      const { error } = await supabase.rpc("field_job_update_expense", {
+        p_expense_id: input.expenseId,
+        p_amount: input.amount,
+        p_category: input.category,
+        p_description: input.description,
+        p_paid_by: input.paidBy,
+        p_receipt_url: receipt?.url ?? null,
+        p_receipt_path: receipt?.storagePath ?? null,
+        p_receipt_name: receipt?.fileName ?? null,
+        p_remove_receipt: !receipt && input.removeReceipt,
+      });
+      if (error) fail(error.message);
+    },
+
+    /** Delete one of the caller's own expenses (soft delete; the office can restore it). */
+    async deleteExpense(expenseId: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_delete_expense", { p_expense_id: expenseId });
+      if (error) fail(error.message);
+    },
   };
 }
 
