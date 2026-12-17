@@ -61,7 +61,7 @@ import type {
   ExpenseTotals,
   MileageTrip,
 } from "../expenseService";
-import { EXPENSE_TYPES } from "../expenseService";
+import { EXPENSE_TYPES, isReimbursablePayer } from "../expenseService";
 import type { SubcontractorService, Subcontractor, SubcontractorAssignment, SubcontractorPayment, SubcontractorProfile } from "../subcontractorService";
 import type { AgentCommissionService, Agent, AgentAssignment, AgentPayment } from "../agentCommissionService";
 import type { TeamAssignmentService, TeamAssignment, TeamAssignmentWithName } from "../teamAssignmentService";
@@ -1736,12 +1736,13 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
       companyPaid: breakdown.companyPaid,
       outstandingReimbursements: breakdown.outstandingReimbursements,
       unpaid: breakdown.unpaid,
+      customerPaid: breakdown.customerPaid,
     };
   }
 
   async function create(input: ExpenseCreateInput) {
     const paidByType = input.paidByType ?? "company";
-    const reimbursable = input.reimbursable ?? paidByType !== "company";
+    const reimbursable = input.reimbursable ?? isReimbursablePayer(paidByType);
     const expense: Expense = {
       id: id(),
       companyId: input.companyId,
@@ -1828,7 +1829,7 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
       const paidById = changes.paidById !== undefined ? changes.paidById : expense.paidById;
       next.paidByAgentId = paidByType === "agent" ? paidById ?? null : null;
       if (changes.reimbursable === undefined) {
-        const reimbursable = paidByType !== "company";
+        const reimbursable = isReimbursablePayer(paidByType);
         next.reimbursable = reimbursable;
         // Never silently un-settle something already reimbursed.
         if (!reimbursable) next.reimbursementStatus = "not_applicable";

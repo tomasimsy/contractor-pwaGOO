@@ -589,6 +589,10 @@ export interface ExpenseTotalsBreakdown {
   companyPaid: number;
   outstandingReimbursements: number;
   unpaid: number;
+  /** Expenses the CUSTOMER paid directly (paid_by = customer). Pass-
+   * through: shown on the job, never a company cost, never in `total`,
+   * `byType`, profit or the tax figures (owner decision Dec 17 2026). */
+  customerPaid: number;
 }
 
 /**
@@ -619,8 +623,13 @@ export function calculateExpenseTotals(expenses: ExpenseCostLike[]): ExpenseTota
   let companyPaid = 0;
   let outstandingReimbursements = 0;
   let unpaid = 0;
+  let customerPaid = 0;
 
   for (const e of active) {
+    if (e.paidByType === "customer") {
+      customerPaid += e.amount;
+      continue;
+    }
     total += e.amount;
     byType[e.expenseType] = (byType[e.expenseType] ?? 0) + e.amount;
     if (e.paidByType === "company") companyPaid += e.amount;
@@ -628,7 +637,7 @@ export function calculateExpenseTotals(expenses: ExpenseCostLike[]): ExpenseTota
     if (!e.isPaid) unpaid += e.amount;
   }
 
-  return { total, byType, companyPaid, outstandingReimbursements, unpaid };
+  return { total, byType, companyPaid, outstandingReimbursements, unpaid, customerPaid };
 }
 
 

@@ -158,7 +158,20 @@ describe("Who paid: company, agent, subcontractor, employee, customer", () => {
     expect(await services.expenseService.listPendingReimbursements(COMPANY_ID)).toHaveLength(0);
   });
 
-  test.each(["agent", "subcontractor", "employee", "customer"] as const)(
+  test("a customer-paid expense is pass-through: shown on the job, no company cost (owner decision Dec 17)", async () => {
+    const { project } = await seedProject(10000);
+    await spend(project.id, 300, { paidByType: "customer", paidById: "customer-1" });
+
+    const totals = await services.expenseService.getTotalsForProject(project.id);
+    expect(totals.total).toBe(0);
+    expect(totals.customerPaid).toBe(300);
+    expect(totals.outstandingReimbursements).toBe(0);
+    const f = await services.financialEngine.getProjectFinancials(project.id);
+    expect(f.totalExpenses).toBe(0);
+    expect(f.netProfit).toBe(10000);
+  });
+
+  test.each(["agent", "subcontractor", "employee"] as const)(
     "a %s-paid expense costs the project once and is owed back",
     async (payer) => {
       const { project } = await seedProject(10000);

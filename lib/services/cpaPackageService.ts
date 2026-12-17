@@ -204,7 +204,9 @@ export interface ExpenseSummary {
  * Reports 2, 3, and 4-Section-B can never quietly diverge on which
  * rows they're looking at. */
 function paidExpensesInYear(expenses: Expense[], taxYear: number): Expense[] {
-  return expenses.filter((e) => e.isPaid && inTaxYear(e.expenseDate, taxYear));
+  // Customer-paid expenses are pass-through, not the company's cost
+  // (owner decision Dec 17 2026).
+  return expenses.filter((e) => e.isPaid && e.paidByType !== "customer" && inTaxYear(e.expenseDate, taxYear));
 }
 
 async function getExpenseSummary(deps: CpaPackageDeps, companyId: UUID, taxYear: number): Promise<ExpenseSummary> {

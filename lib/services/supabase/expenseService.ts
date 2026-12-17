@@ -51,7 +51,7 @@ import type {
   PayeeType,
   ReimbursementPayment,
 } from "../expenseService";
-import { EXPENSE_TYPES } from "../expenseService";
+import { EXPENSE_TYPES, isReimbursablePayer } from "../expenseService";
 import type { UUID } from "../types";
 import type { ValidationService } from "../validationService";
 import type { EstimateService } from "../estimateService";
@@ -322,6 +322,7 @@ export function createSupabaseExpenseService(
       companyPaid: breakdown.companyPaid,
       outstandingReimbursements: breakdown.outstandingReimbursements,
       unpaid: breakdown.unpaid,
+      customerPaid: breakdown.customerPaid,
     };
   }
 
@@ -369,7 +370,7 @@ export function createSupabaseExpenseService(
       payload.paid_by_agent_id = paidByType === "agent" ? paidById : null;
 
       if (input.reimbursable === undefined) {
-        const reimbursable = paidByType !== "company";
+        const reimbursable = isReimbursablePayer(paidByType);
         payload.reimbursable = reimbursable;
         if (!reimbursable) payload.reimbursement_status = "not_applicable";
         // Never silently un-settle something already marked reimbursed.

@@ -116,6 +116,11 @@ export const ProjectExpensesGroupedPanel = ({
     <div>
       <dt className="text-xs text-muted-foreground">Total Expenses</dt>
       <dd className="font-semibold text-foreground">{money(totals.total)}</dd>
+      {totals.customerPaid > 0 && (
+        <dd className="mt-0.5 text-[11px] text-muted-foreground" title="Paid by the customer directly: shown here, not counted as company cost or in profit">
+          + {money(totals.customerPaid)} customer paid
+        </dd>
+      )}
     </div>
 
     <div>

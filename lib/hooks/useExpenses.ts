@@ -29,6 +29,7 @@ const EMPTY_TOTALS: ExpenseTotals = {
   companyPaid: 0,
   outstandingReimbursements: 0,
   unpaid: 0,
+  customerPaid: 0,
 };
 
 export function useExpenses(companyId: string, projectId: string, estimateId?: string | null) {

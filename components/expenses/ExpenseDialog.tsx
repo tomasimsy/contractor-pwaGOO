@@ -21,6 +21,7 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
+import { isReimbursablePayer } from "@/lib/services/expenseService";
 import {
   EXPENSE_TYPES,
   EXPENSE_TYPE_LABEL,
@@ -140,7 +141,7 @@ export function ExpenseDialog({
   const vendorDir = useMemo(() => createVendorDirectory(expenseService, companyId), [expenseService, companyId]);
 
   const payeeKind = PAYEE_KIND[expenseType];
-  const reimbursable = reimbursableOverride ?? paidByType !== "company";
+  const reimbursable = reimbursableOverride ?? isReimbursablePayer(paidByType);
 
   const payeeDirectory = payeeKind === "subcontractor" ? subcontractorDir : payeeKind === "agent" ? agentDir : vendorDir;
   const payerDirectory =
