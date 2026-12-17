@@ -20,6 +20,8 @@ export interface FieldItem {
   details: string | null;
   crew: string[];
   completed: boolean;
+  /** Who put the signed-in person on it. Null until the field_assigned_by migration runs. */
+  assignedBy?: string | null;
 }
 
 /** Row shape of public.my_field_jobs. */
@@ -40,6 +42,7 @@ export interface FieldItemRow {
   details: string | null;
   crew: string[] | null;
   completed: boolean | null;
+  assigned_by?: string | null;
 }
 
 export function rowToFieldItem(r: FieldItemRow): FieldItem {
@@ -60,6 +63,7 @@ export function rowToFieldItem(r: FieldItemRow): FieldItem {
     details: r.details,
     crew: r.crew ?? [],
     completed: !!r.completed,
+    assignedBy: r.assigned_by?.trim() || null,
   };
 }
 

@@ -87,7 +87,11 @@ export default function TodayPage() {
 
   return (
     <div className="mx-auto max-w-xl text-[var(--doc-ink)]">
-      <div className="text-[13px] text-[var(--doc-muted)]">{longDate(day)}</div>
+      <div className="text-[13px] text-[var(--doc-muted)]">
+        {profile?.fullName?.trim() && <b className="font-semibold text-[var(--doc-ink)]">{profile.fullName.trim()}</b>}
+        {profile?.fullName?.trim() && " · "}
+        {longDate(day)}
+      </div>
       <div className="mb-3 mt-0.5 flex items-end justify-between gap-3">
         <h1 className="text-[28px] font-bold leading-none tracking-[-0.02em]">
           {isToday ? "Today" : new Date(`${day}T00:00:00`).toLocaleDateString("en-US", { weekday: "long" })}
@@ -185,6 +189,7 @@ function JobCard({ item, day, myNames, dim, status }: { item: FieldItem; day: st
         <div className="min-w-0">
           <div className="text-[16px] font-semibold leading-tight">{item.title}</div>
           {place && <div className="mt-0.5 truncate text-[13.5px] text-[var(--doc-muted)]">{place}</div>}
+          {item.assignedBy && <div className="mt-0.5 truncate text-[12.5px] text-[var(--doc-muted)]">Assigned by {item.assignedBy}</div>}
         </div>
         <span className={`h-fit shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tagStyle}`}>
           {tag}

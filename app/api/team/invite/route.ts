@@ -24,7 +24,11 @@ export async function POST(request: NextRequest) {
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
     const role = typeof body?.role === "string" ? body.role : "";
+    const firstName = typeof body?.firstName === "string" ? body.firstName.trim().replace(/\s+/g, " ") : "";
+    const lastName = typeof body?.lastName === "string" ? body.lastName.trim().replace(/\s+/g, " ") : "";
 
+    if (!firstName || !lastName) return NextResponse.json({ ok: false, error: "First and last name are required." }, { status: 400 });
+    if (firstName.length > 60 || lastName.length > 60) return NextResponse.json({ ok: false, error: "Names can be up to 60 characters." }, { status: 400 });
     if (!email) return NextResponse.json({ ok: false, error: "Email is required." }, { status: 400 });
     if (password.length < 8) return NextResponse.json({ ok: false, error: "Password must be at least 8 characters." }, { status: 400 });
     if (!ROLES.includes(role as Role)) return NextResponse.json({ ok: false, error: "Invalid role." }, { status: 400 });
@@ -66,6 +70,9 @@ export async function POST(request: NextRequest) {
       id: created.user.id,
       company_id: companyId,
       role,
+      // One "First Last" value in the existing full_name column, which
+      // every name display (Team, field agent pickers, notes, Today) reads.
+      full_name: `${firstName} ${lastName}`,
     });
     if (profileError) {
       // Same rollback discipline as signup/route.ts — a failed profile

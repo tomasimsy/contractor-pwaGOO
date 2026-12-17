@@ -45,6 +45,8 @@ export interface FieldJob {
   statusAt: string | null;
   statusBy: string | null;
   canAddExpense: boolean;
+  /** Who put the signed-in person on this job. Null until the field_assigned_by migration runs. */
+  assignedBy: string | null;
 }
 
 export interface FieldNote {
@@ -99,6 +101,7 @@ export function fieldJobApi(supabase: SupabaseClient) {
         statusAt: (r.status_at as string) ?? null,
         statusBy: (r.status_by as string) ?? null,
         canAddExpense: !!r.can_add_expense,
+        assignedBy: (r.assigned_by as string) ?? null,
       };
     },
 
