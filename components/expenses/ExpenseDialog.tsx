@@ -180,8 +180,10 @@ export function ExpenseDialog({
     }
   }, [activeTab, agentDir, allAgents.length, agentsLoading]);
 
+  // Commission = percent of CASH COLLECTED on the job, less sales tax
+  // (owner decision Dec 17 2026, R16), not of price or profit.
   const commissionSplit = financialEngine.calculateAgentCommissionSplit(
-    estimateFinancials?.netProfit ?? 0,
+    estimateFinancials?.amountPaidExTax ?? 0,
     commissionPercent,
     selectedAgents.length
   );
@@ -600,8 +602,8 @@ export function ExpenseDialog({
 
                     {selectedAgents.length > 0 && commissionPercent && (
                       <AgentCommissionPreview
-                        estimateRevenue={estimateFinancials.revisedTotal}
-                        estimateExpenses={estimateFinancials.totalExpenses}
+                        cashCollected={estimateFinancials.amountPaidExTax}
+                        jobProfit={estimateFinancials.netProfit}
                         split={{
                           ...commissionSplit,
                           perAgentCommission: effectivePerAgentAmount,

@@ -256,6 +256,10 @@ export interface EstimateFinancials {
   revenueExTax: number;
   /** Sales tax inside that revenue: a liability, not income. */
   salesTax: number;
+  /** Customer payments on this estimate's invoices less the sales tax
+   * inside them. The sales-agent commission base (owner decision Dec 17
+   * 2026: commission = percent of cash collected). */
+  amountPaidExTax: number;
   invoicesTotal: number;
   amountPaid: number;
   remainingBalance: number;

@@ -869,9 +869,8 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     const invoicesTotal = invoicesForEstimate.reduce((sum, inv) => sum + inv.total, 0);
 
     // Batched for the same reason as getProjectFinancials above.
-    const paymentSummaries = Object.values(
-      await paymentService.getSummariesForInvoices(invoicesForEstimate.map((inv) => ({ id: inv.id, total: inv.total })))
-    );
+    const paymentSummaryById = await paymentService.getSummariesForInvoices(invoicesForEstimate.map((inv) => ({ id: inv.id, total: inv.total })));
+    const paymentSummaries = Object.values(paymentSummaryById);
     const amountPaid = paymentSummaries.reduce((sum, p) => sum + p.totalPaid, 0);
     const remainingBalance = calculateRemainingBalance(invoicesTotal, amountPaid);
     const paymentStatus = derivePaymentStatus(invoicesTotal, amountPaid);
@@ -987,6 +986,14 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       salesTax = sumSalesTax(invoicesForEstimate, approvedChangeOrders);
     }
     const revenueExTax = Math.round((grossRevenue - salesTax) * 100) / 100;
+    // Cash collected on this estimate's invoices, less each invoice's
+    // share of sales tax (same split as the company cash view).
+    const amountPaidExTax = Math.round(
+      invoicesForEstimate.reduce((t, inv) => {
+        const paid = paymentSummaryById[inv.id]?.totalPaid ?? 0;
+        return t + paid - salesTaxShareOfPayment(paid, inv.total, Number(inv.tax) || 0);
+      }, 0) * 100
+    ) / 100;
 
     const { totalExpenses, grossProfit, netProfit, profitMargin } = calculateJobProfit(revenueExTax, {
       expenseItems,
@@ -1006,6 +1013,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       revenueBasis,
       revenueExTax,
       salesTax,
+      amountPaidExTax,
       invoicesTotal,
       amountPaid,
       remainingBalance,
