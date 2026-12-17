@@ -729,7 +729,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[#E2E5E0] sm:block" />
           <h1 className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[#1B2430] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</h1>
-          <Badge tone={STATUS_TONE[estimate.status]} className="shrink-0">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</Badge>
+          <Badge tone={STATUS_TONE[estimate.status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</span></Badge>
           <span className="shrink-0 text-sm font-semibold text-[#1B2430] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
@@ -737,7 +737,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               completed/archived describe the JOB). Only shown once the
               project has actually reached one of those two, so it
               doesn't duplicate/clutter the common draft/active states. */}
-          {jobDone && <DocPill tone="done" className="shrink-0">✓ Job complete</DocPill>}
+          {jobDone && <DocPill tone="done" className="shrink-0"><span className="sm:hidden">✓ Complete</span><span className="hidden sm:inline">✓ Job complete</span></DocPill>}
           {project?.status === "archived" && <DocPill tone="neutral" className="shrink-0">Archived</DocPill>}
           <span className="hidden md:inline text-xs text-muted-foreground truncate capitalize">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
         </div>
