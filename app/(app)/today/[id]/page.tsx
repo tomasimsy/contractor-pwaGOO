@@ -32,6 +32,16 @@ import { dayOfLabel, toLocalDate } from "@/lib/fieldDay";
 const CARD = "mb-2.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3.5 py-3";
 const CARD_TITLE = "mb-2 flex items-baseline justify-between text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]";
 
+/** Owner's wording (Dec 17 2026), shown at the bottom of a field agent's job page. */
+const EXPENSE_RULES = [
+  { label: "Field agent", text: "can edit or delete only their own expenses, and only on jobs they're assigned to." },
+  { label: "Paid back", text: "locked. Only the office can change it." },
+  { label: "Job finished", text: "locked once the office marks the job complete or closes it out. The field agent tapping Done doesn't lock it." },
+  { label: "Delete", text: "a soft delete that records who removed it, so the office can restore it." },
+  { label: "Field lead and crew", text: "no direct access to expenses. Crew can't add, edit or delete." },
+  { label: "Office and admin", text: "unchanged. Deleting a paid-back expense is blocked only in the app, not the database." },
+];
+
 function directionsUrl(address: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
 }
@@ -318,6 +328,21 @@ export default function FieldJobPage() {
               </button>
             ))
           )}
+        </section>
+      )}
+
+      {job.canAddExpense && (
+        <section aria-labelledby="expense-rules" className="mt-4 border-t border-[var(--doc-line)] px-1 pb-2 pt-3 text-[12.5px] leading-[1.45] text-[var(--doc-muted)]">
+          <h2 id="expense-rules" className="mb-1.5 font-semibold text-[var(--doc-label)]">
+            How it behaves now, all enforced in the database:
+          </h2>
+          <ul className="list-disc space-y-1 pl-4">
+            {EXPENSE_RULES.map((r) => (
+              <li key={r.label}>
+                <b className="font-semibold text-[var(--doc-label)]">{r.label}:</b> {r.text}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
