@@ -69,7 +69,13 @@ export default function FieldJobPage() {
   const [note, setNote] = useState("");
   const [viewer, setViewer] = useState<number | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<FieldExpense | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Stable, so the sheet's open/reset effect doesn't re-run each render.
+  const closeExpense = useCallback(() => {
+    setExpenseOpen(false);
+    setEditingExpense(null);
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -274,7 +280,13 @@ export default function FieldJobPage() {
         <section className={CARD}>
           <h2 className={CARD_TITLE}>
             Expenses
-            <button type="button" onClick={() => setExpenseOpen(true)} className="min-h-9 text-[13px] font-semibold normal-case tracking-normal text-[var(--doc-accent-strong)]">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingExpense(null);
+                setExpenseOpen(true);
+              }}
+              className="min-h-9 text-[13px] font-semibold normal-case tracking-normal text-[var(--doc-accent-strong)]">
               + Add expense
             </button>
           </h2>
@@ -282,7 +294,16 @@ export default function FieldJobPage() {
             <p className="text-[13px] text-[var(--doc-muted)]">Materials, fuel or dump fees you pay for go here, with the receipt.</p>
           ) : (
             expenses.map((x) => (
-              <div key={x.id} className="flex items-baseline justify-between gap-3 border-t border-[var(--doc-line)] py-2 first:border-t-0">
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => {
+                  setEditingExpense(x);
+                  setExpenseOpen(true);
+                }}
+                aria-label={`Edit expense: ${x.description || x.category || "Expense"}, ${money(x.amount)}`}
+                className="flex min-h-11 w-full items-baseline justify-between gap-3 border-t border-[var(--doc-line)] py-2 text-left first:border-t-0"
+              >
                 <div className="min-w-0">
                   <div className="truncate text-[14px]">{x.description || x.category || "Expense"}</div>
                   <div className="text-[12px] text-[var(--doc-muted)]">
@@ -290,8 +311,11 @@ export default function FieldJobPage() {
                     {x.receiptUrl ? " · receipt" : ""}
                   </div>
                 </div>
-                <b className="shrink-0 text-[14px] font-semibold tabular-nums">{money(x.amount)}</b>
-              </div>
+                <span className="flex shrink-0 items-baseline gap-2.5">
+                  <b className="text-[14px] font-semibold tabular-nums">{money(x.amount)}</b>
+                  <span className="text-[13px] font-medium text-[var(--doc-accent-strong)]">Edit</span>
+                </span>
+              </button>
             ))
           )}
         </section>
@@ -303,10 +327,21 @@ export default function FieldJobPage() {
       <AddExpenseSheet
         open={expenseOpen}
         jobName={job.projectName ?? job.title}
-        onClose={() => setExpenseOpen(false)}
+        expense={editingExpense}
+        onClose={closeExpense}
         onSave={async (input) => {
-          await api.addExpense({ estimateId, ...input });
+          if (editingExpense) {
+            await api.updateExpense({ estimateId, expenseId: editingExpense.id, ...input });
+          } else {
+            await api.addExpense({
+              estimateId,
+              ...input,
+              category: input.category ?? "other",
+              paidBy: input.paidBy ?? "company",
+            });
+          }
           setExpenseOpen(false);
+          setEditingExpense(null);
           await load();
         }}
       />
