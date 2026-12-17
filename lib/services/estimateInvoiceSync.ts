@@ -10,7 +10,9 @@
  *   the same choice changeOrderInvoiceSync makes, so both always edit the
  *   same document.
  * - Draft or sent: updated. Once any payment is recorded the invoice is
- *   fixed and left alone; the caller tells staff to bill the difference.
+ *   fixed and left alone, and the difference is billed on a linked
+ *   supplemental invoice (owner decision Dec 17 2026, R8:
+ *   supplementalInvoice.ts).
  * - Approved change-order lines already on the invoice are kept verbatim;
  *   only the estimate's own scope, Markup/Discount line and tax change.
  * - Never touches payments. The balance re-derives from the new total.
@@ -23,10 +25,22 @@ import type { Invoice, InvoiceLineItem, InvoiceService } from "./invoiceService"
 import { changeOrderIdFromLine } from "./changeOrderInvoiceSync";
 import { buildEstimateInvoiceLines, type EstimateInvoiceLine } from "./estimateInvoiceLines";
 import { formatMoney } from "@/lib/format";
+import type { PaymentService } from "./paymentService";
+import { billEstimatePriceChange, loadLiveInvoiceSet, usesSupplementalBilling, type LiveInvoiceSet } from "./supplementalInvoice";
 
 export interface EstimateInvoiceSyncDeps {
   estimateService: EstimateService;
   invoiceService: InvoiceService;
+  /** Optional: lets the sync see payments on every invoice of the
+   * estimate. Without it only the first invoice's payments are seen
+   * (through replaceEstimateLines' has-payments refusal). */
+  paymentService?: Pick<PaymentService, "getSummariesForInvoices">;
+}
+
+async function paidInvoiceIds(deps: EstimateInvoiceSyncDeps, invoices: Invoice[]): Promise<Set<UUID>> {
+  if (!deps.paymentService || invoices.length === 0) return new Set();
+  const summaries = await deps.paymentService.getSummariesForInvoices(invoices.map((inv) => ({ id: inv.id, total: inv.total })));
+  return new Set(Object.entries(summaries).filter(([, v]) => v.totalPaid > 0).map(([id]) => id));
 }
 
 export interface EstimateInvoiceSyncResult {
@@ -69,6 +83,17 @@ export async function syncInvoiceWithEstimate(
 
   const scopeLines = await estimateService.getScopeLines(estimateId);
   const { scope, adjustment, tax } = buildEstimateInvoiceLines(estimate, scopeLines);
+  const desiredBase = [...scope, ...(adjustment ? [adjustment] : [])].reduce((t, li) => t + li.quantity * li.unitPrice, 0);
+
+  // Once paid (or once a price-change invoice exists), the first invoice
+  // is fixed and differences go on a supplemental invoice (R8).
+  const set: LiveInvoiceSet = await loadLiveInvoiceSet(
+    invoiceService,
+    async () => paidInvoiceIds(deps, active),
+    estimate.projectId,
+    estimateId
+  );
+  if (usesSupplementalBilling(set)) return supplemental(deps, set, estimate, desiredBase, tax, invoice);
   const changeOrderLines: EstimateInvoiceLine[] = invoice.lineItems
     .filter((li) => changeOrderIdFromLine(li) !== null)
     .map((li) => ({ category: li.category ?? null, name: li.name, description: li.description, quantity: li.quantity, unitPrice: li.unitPrice }));
@@ -80,12 +105,8 @@ export async function syncInvoiceWithEstimate(
 
   const result = await invoiceService.replaceEstimateLines(invoice.id, nextLines, tax);
   if (!result.valid && result.issues?.[0]?.code === "has-payments") {
-    return {
-      ok: true,
-      invoice,
-      skipped: "has-payments",
-      message: `Invoice ${invoice.invoiceNumber} already has payments, so it was not changed. Bill any difference on a new invoice.`,
-    };
+    set.paidIds.add(invoice.id);
+    return supplemental(deps, set, estimate, desiredBase, tax, invoice);
   }
   if (!result.valid || !result.invoice) {
     return { ok: false, invoice, message: result.issues?.[0]?.message ?? `Invoice ${invoice.invoiceNumber} could not be updated.` };
@@ -100,6 +121,23 @@ export async function syncInvoiceWithEstimate(
       ? `Invoice ${invoice.invoiceNumber} updated to ${formatMoney(result.invoice.total)}. It was already sent, so send it again.`
       : `Invoice ${invoice.invoiceNumber} updated to ${formatMoney(result.invoice.total)}.`,
   };
+}
+
+async function supplemental(
+  deps: EstimateInvoiceSyncDeps,
+  set: LiveInvoiceSet,
+  estimate: { id: UUID; estimateNumber: string | null },
+  desiredBase: number,
+  desiredTax: number,
+  first: Invoice
+): Promise<EstimateInvoiceSyncResult> {
+  try {
+    const r = await billEstimatePriceChange(deps.invoiceService, set, estimate, desiredBase, desiredTax, formatMoney);
+    if (!r.message) return { ok: true, invoice: first, skipped: "has-payments" };
+    return { ok: true, invoice: r.invoice ?? first, updated: !!r.invoice, skipped: r.invoice ? undefined : "has-payments", message: r.message };
+  } catch (err) {
+    return { ok: false, invoice: first, message: `The price change could not be billed: ${err instanceof Error ? err.message : "unknown error"}` };
+  }
 }
 
 function cents(n: number | null | undefined): number {

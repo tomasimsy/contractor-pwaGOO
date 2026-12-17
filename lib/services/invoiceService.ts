@@ -217,6 +217,18 @@ export interface InvoiceService {
    * completely separate ledger row — see PaymentService). */
   createFromEstimate(estimateId: UUID, input: { issueDate: string; dueDate: string }): Promise<Invoice>;
 
+  /** A SUPPLEMENTAL invoice for an estimate whose first invoice already
+   * has payments (owner decision Dec 17 2026, R8): a price change or a
+   * change order approved after the customer paid is billed here,
+   * linked to the estimate, and the paid invoice is left untouched.
+   * Carries its own tax. A draft, issued today, due in 30 days. */
+  createSupplementalForEstimate(estimateId: UUID, input: {
+    lineItems: Omit<InvoiceLineItem, "id" | "total">[];
+    tax: number;
+    issueDate: string;
+    dueDate: string;
+  }): Promise<Invoice>;
+
   /** A standalone invoice not generated from a specific estimate
    * (progress billing against approved change-order work, e.g.) —
    * still requires a projectId, never estimateId-only. Also appends

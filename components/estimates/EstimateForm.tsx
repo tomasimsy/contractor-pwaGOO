@@ -1370,7 +1370,7 @@ export function EstimateForm({
   // route it is on or it floats above (or under) the wrong thing.
   const navHidden = hidesMobileBottomNav(usePathname());
   const searchParams = useSearchParams();
-  const { estimateService, invoiceService, projectService, clientService, propertyService, roofingAreaService, roofingAreaTemplateService, estimatePhotoService, companyProfileService } = useServices();
+  const { estimateService, invoiceService, paymentService, projectService, clientService, propertyService, roofingAreaService, roofingAreaTemplateService, estimatePhotoService, companyProfileService } = useServices();
   const { profile } = useAuth();
 
   // Collapsible sections — the form is long and dense, so let users hide what they don't need to see.
@@ -1955,7 +1955,7 @@ export function EstimateForm({
           try {
             // Total changed: the customer approves it on their link first,
             // and the invoice follows then. Otherwise the invoice follows now.
-            const after = await afterSignedEstimateSave({ estimateService, invoiceService }, estimate.id);
+            const after = await afterSignedEstimateSave({ estimateService, invoiceService, paymentService }, estimate.id);
             syncNotice = after.message;
           } catch (err) {
             syncNotice = `Estimate saved, but its invoice was not updated: ${err instanceof Error ? err.message : "unknown error"}`;

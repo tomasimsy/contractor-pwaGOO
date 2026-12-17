@@ -129,7 +129,7 @@ export function createServerAppServices(
 
   const pushSubscriptionService = createSupabasePushSubscriptionService(supabase);
   const estimateWorkflow = createEstimateWorkflow({ estimateService, invoiceService, paymentService, projectService });
-  const changeOrderWorkflow = createChangeOrderWorkflow({ changeOrderService, estimateService, invoiceService });
+  const changeOrderWorkflow = createChangeOrderWorkflow({ changeOrderService, estimateService, invoiceService, paymentService });
   // Cash-basis only — see cpaPackageService.ts's header for why this is
   // never given financialEngine.
   const cpaPackageService = createCpaPackageService({

@@ -14,6 +14,7 @@
 import type { UUID } from "./types";
 import type { EstimateService } from "./estimateService";
 import type { InvoiceService } from "./invoiceService";
+import type { PaymentService } from "./paymentService";
 import { syncInvoiceWithEstimate, type EstimateInvoiceSyncResult } from "./estimateInvoiceSync";
 import { agreedTotal, approvedTotalsOf, cents, pendingTotalOf } from "./totalApproval";
 import { formatMoney } from "@/lib/format";
@@ -22,6 +23,8 @@ import { ensureInvoiceForEstimate } from "./ensureEstimateInvoice";
 export interface TotalApprovalDeps {
   estimateService: EstimateService;
   invoiceService: InvoiceService;
+  /** Optional: lets the invoice sync see payments on every invoice. */
+  paymentService?: Pick<PaymentService, "getSummariesForInvoices">;
 }
 
 export interface AfterSaveResult {
