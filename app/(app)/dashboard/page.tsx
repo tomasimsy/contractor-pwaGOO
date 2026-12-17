@@ -39,6 +39,9 @@ import type { Expense } from "@/lib/services/expenseService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { useRouter } from "next/navigation";
+import { useCurrentRole } from "@/lib/hooks/usePermission";
+import { isFieldHomeRole } from "@/lib/navigation";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -536,6 +539,16 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     }
 
 export default function DashboardPage() {
+  // Field agents' home is Today. The installed app opens /dashboard, and
+  // so do the landing page's link and a signed-in visit to /login, so
+  // forward them instead of showing "Access Denied".
+  const role = useCurrentRole();
+  const router = useRouter();
+  const goToday = isFieldHomeRole(role);
+  useEffect(() => {
+    if (goToday) router.replace("/today");
+  }, [goToday, router]);
+  if (goToday) return null;
   return (
     <RequirePermission resource="dashboard" action="view">
       <DashboardContent />

@@ -29,7 +29,7 @@ import {
   Sun,
 } from "lucide-react";
 import type { Resource, PermissionAction } from "@/lib/services";
-import type { Role } from "@/lib/services/permissions";
+import { hasPermission, type Role } from "@/lib/services/permissions";
 
 export interface NavItem {
   id: string;
@@ -130,3 +130,31 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+
+/** Field roles start their day on Today (their own jobs for the day),
+ * never on the office pages. */
+const FIELD_HOME_ROLES: Role[] = ["field_lead", "employee"];
+
+/** The page a role lands on after signing in. A field agent (field_lead)
+ * or an employee goes straight to Today. Every other role lands on the
+ * first sidebar page it can see, the same check the sidebar filters
+ * with, so "can they see it in the sidebar" and "can they land here"
+ * never disagree. Unknown role: /dashboard. */
+export function landingPageForRole(role: Role | null | undefined): string {
+  if (!role) return "/dashboard";
+  if (FIELD_HOME_ROLES.includes(role)) return "/today";
+  for (const item of ALL_NAV_ITEMS) {
+    if (item.roles && !item.roles.includes(role)) continue;
+    if (!item.permission || hasPermission(role, item.permission.resource, item.permission.action)) {
+      return item.href;
+    }
+  }
+  return "/dashboard";
+}
+
+/** True for roles whose home is Today: a visit to /dashboard (the
+ * installed app's start page, the landing page's "Dashboard" link, an
+ * already-signed-in visit to /login) forwards them there. */
+export function isFieldHomeRole(role: Role | null | undefined): boolean {
+  return !!role && FIELD_HOME_ROLES.includes(role);
+}
