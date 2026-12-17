@@ -1,4 +1,5 @@
 import { businessDateString } from "@/lib/businessDate";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
@@ -63,7 +64,8 @@ function estimatePhotoUrl(storagePath: string): string {
   return `/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
 }
 
-const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+// One money format with the PDF and the office pages (lib/format.ts).
+const money = formatMoney;
 
 export default async function CustomerPortalPage({
   params,
@@ -267,8 +269,11 @@ export default async function CustomerPortalPage({
   const lineItemsAreAuthoritative =
     lineItems.length > 0 && Math.abs(lineItemsTotal - storedSubtotal) <= 0.005;
 
-  const adjustments = estimateTotal - storedSubtotal;
-  const hasAdjustments = Math.abs(adjustments) > 0.005;
+  // Summary rows: the PDF's own (Subtotal, Discount, Tax, Approved Change
+  // Orders, Total), same figures and the same formula for tax.
+  const discountAmount = estimate.discount ?? 0;
+  const taxAmount = calculateDocumentTotal(priceBase, markupAmount, discountAmount, estimate.tax_rate ?? 0).tax;
+  const hasAdjustments = Math.abs(discountAmount) > 0.005 || Math.abs(taxAmount) > 0.005 || Math.abs(approvedChangeOrderRevenue) > 0.005;
 
   // Roofing estimate: areas ARE the scope (estimate_items is always
   // empty for these), so they take priority over the generic "Quoted
@@ -698,28 +703,40 @@ export default async function CustomerPortalPage({
                 <span className="font-medium text-[#1f2429]">{money(storedSubtotal)}</span>
               </div>
             )}
-            {hasAdjustments && (
+            {Math.abs(discountAmount) > 0.005 && (
               <div className="flex justify-between py-1 text-gray-600">
-                <span>Adjustments &amp; tax</span>
-                <span className="font-medium text-[#1f2429]">{adjustments < 0 ? `−${money(Math.abs(adjustments))}` : money(adjustments)}</span>
+                <span>Discount</span>
+                <span className="font-medium text-[#1f2429]">-{money(discountAmount)}</span>
+              </div>
+            )}
+            {Math.abs(taxAmount) > 0.005 && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Tax ({estimate.tax_rate}%)</span>
+                <span className="font-medium text-[#1f2429]">{money(taxAmount)}</span>
+              </div>
+            )}
+            {Math.abs(approvedChangeOrderRevenue) > 0.005 && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Approved Change Orders</span>
+                <span className="font-medium text-[#1f2429]">{money(approvedChangeOrderRevenue)}</span>
+              </div>
+            )}
+            {hasAreas && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Payment Terms</span>
+                <span className="font-medium text-[#1f2429]">Due within 30 days</span>
+              </div>
+            )}
+            {!hasAreas && !!estimate.deposit_amount && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Deposit due at signing</span>
+                <span className="font-medium text-[#1f2429]">{money(estimate.deposit_amount)}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-[#dfe2e5] mt-1.5 pt-2.5 text-[13px] font-bold text-[#1f2429]">
               <span>Total</span>
               <span>{money(contractTotal)}</span>
             </div>
-            {hasAreas && (
-              <div className="flex justify-between py-1 mt-1 text-gray-600">
-                <span>Payment Terms</span>
-                <span className="font-medium text-[#1f2429]">Due within 30 days</span>
-              </div>
-            )}
-            {!hasAreas && !!estimate.deposit_amount && (
-              <div className="flex justify-between py-1 mt-1 text-gray-600">
-                <span>Deposit due at signing</span>
-                <span className="font-medium text-emerald-700">{money(estimate.deposit_amount)}</span>
-              </div>
-            )}
             {(() => {
               const totalPaid = invoices.reduce((sum, inv) => {
                 const pays = inv.payments ?? [];

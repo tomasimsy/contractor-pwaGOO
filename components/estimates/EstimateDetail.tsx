@@ -63,7 +63,7 @@ import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
 import { completeJob, reopenJob } from "@/lib/services/jobCompletion";
 import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
-import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal, calculateDocumentTotal } from "@/lib/services/financialCalculations";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
@@ -665,6 +665,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           {estimate.taxRate !== 0 && (
             <div className="flex justify-between text-[#1B2430]">
               <span>Tax ({estimate.taxRate}%)</span>
+              {/* Same tax figure the PDF and portal print (one formula). */}
+              <span className="text-[#1B2430]">{formatMoney(calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate).tax)}</span>
             </div>
           )}
           <div className="flex justify-between bg-[#1B2430] px-2.5 py-2 font-semibold text-sm text-white">

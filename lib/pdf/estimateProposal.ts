@@ -305,8 +305,9 @@ export async function loadEstimateProposalData(
   // Contract total = estimate total + approved change orders. Same figure
   // the detail page's "revised total" and the customer portal show.
   const contractTotal = total + approvedChangeOrderTotal;
-  const depositPct = company.default_deposit_percentage / 100;
-  const depositAmount = estimate.deposit_amount || total * depositPct;
+  // The deposit staff set on the estimate, as the estimate page and the
+  // portal show it. None set = no deposit line (no invented default %).
+  const depositAmount = Number(estimate.deposit_amount) || 0;
 
   const totalMaterialCost = roofingAreas.reduce((sum, a) => sum + (Number(a.material_cost) || 0), 0);
   const totalLaborCost = roofingAreas.reduce((sum, a) => sum + (Number(a.labor_cost) || 0), 0);
@@ -666,7 +667,9 @@ export function renderEstimateProposalHtml(
         ${
           estimate.estimate_type === "roofing"
             ? (options.editableCopy ? "" : `<div class="summary-row muted"><span>Payment Terms</span><span>Due within 30 days</span></div>`)
-            : `<div class="summary-row"><span>Deposit due at signing (${escapeHtml(company.default_deposit_percentage)}%)</span><span>${formatCurrency(depositAmount)}</span></div>`
+            : depositAmount > 0
+              ? `<div class="summary-row"><span>Deposit due at signing</span><span>${formatCurrency(depositAmount)}</span></div>`
+              : ""
         }
         <div class="summary-row balance"><span>Total</span><span>${formatCurrency(contractTotal)}</span></div>
       </div>
