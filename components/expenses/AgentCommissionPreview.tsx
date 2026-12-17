@@ -11,12 +11,11 @@
  * inline while ExpenseDialog derived them AGAIN before submitting —
  * two copies of the same formula that could disagree.
  *
- * The revenue basis is the ESTIMATE, not the project: a commission is
- * earned on the job that was sold, and a project can carry several
- * estimates (see EstimateService's header). `EstimateFinancials.netProfit`
- * is already "revised revenue − every cost recorded against this
- * estimate (materials, labor, subcontractors, change orders …)", which
- * is precisely the commissionable base — so it is read, never rebuilt.
+ * The commission base is CASH COLLECTED on this estimate, less sales tax
+ * (EstimateFinancials.amountPaidExTax): owner decision Dec 17 2026,
+ * commission = percent of cash collected, not price or profit. Job
+ * profit is shown beside it so a commission that would put the job at a
+ * loss is still flagged.
  */
 import { AlertCircle, Trash2 } from "lucide-react";
 import type { AgentCommissionSplit } from "@/lib/services/financialCalculations";
@@ -24,17 +23,17 @@ import type { AgentCommissionSplit } from "@/lib/services/financialCalculations"
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 export function AgentCommissionPreview({
-  estimateRevenue,
-  estimateExpenses,
+  cashCollected,
+  jobProfit,
   split,
   selectedAgents,
   commissionPercent,
   onRemoveAgent,
 }: {
-  /** EstimateFinancials.revisedTotal — shown for context only. */
-  estimateRevenue: number;
-  /** EstimateFinancials.totalExpenses — shown for context only. */
-  estimateExpenses: number;
+  /** EstimateFinancials.amountPaidExTax — the commission base. */
+  cashCollected: number;
+  /** EstimateFinancials.netProfit — shown for context. */
+  jobProfit: number;
   /** The one computed result, from FinancialEngine. */
   split: AgentCommissionSplit;
   selectedAgents: Array<{ id: string; label: string }>;
@@ -51,16 +50,16 @@ export function AgentCommissionPreview({
       {/* Revenue breakdown */}
       <div className="space-y-1 text-sm">
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Estimate Revenue</span>
-          <span className="font-medium text-foreground">{money(estimateRevenue)}</span>
+          <span className="text-muted-foreground">Cash collected, less sales tax</span>
+          <span className="font-medium text-foreground">{money(cashCollected)}</span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Estimate Expenses</span>
-          <span className="font-medium text-foreground">−{money(estimateExpenses)}</span>
+          <span className="text-muted-foreground">Job profit before commission</span>
+          <span className="font-medium text-foreground">{money(jobProfit)}</span>
         </div>
         <div className="border-t border-border pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">Remaining Profit</span>
+            <span className="text-muted-foreground">Job profit after commission</span>
             <span className={`font-semibold ${remainingProfit >= 0 ? "text-success" : "text-danger"}`}>
               {money(remainingProfit)}
             </span>
@@ -72,7 +71,7 @@ export function AgentCommissionPreview({
       {commissionPercent !== null && selectedAgents.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs text-muted-foreground">
-            {commissionPercent}% commission ÷ {selectedAgents.length} agent{selectedAgents.length > 1 ? "s" : ""}
+            {commissionPercent}% of cash collected ÷ {selectedAgents.length} agent{selectedAgents.length > 1 ? "s" : ""}
           </div>
 
           <div className="space-y-1">
@@ -102,7 +101,7 @@ export function AgentCommissionPreview({
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">Company Remaining</span>
+              <span className="text-xs text-muted-foreground">Cash left after commission</span>
               <span className={`text-xs font-semibold ${companyRemaining >= 0 ? "text-foreground" : "text-danger"}`}>
                 {money(companyRemaining)}
               </span>
@@ -112,7 +111,7 @@ export function AgentCommissionPreview({
           {isExceeded && (
             <div className="flex gap-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
               <AlertCircle className="size-4 shrink-0" />
-              <span>Commission exceeds remaining profit. Company will lose money on this project.</span>
+              <span>Commission is more than the job&apos;s profit. The company loses money on this job.</span>
             </div>
           )}
         </div>

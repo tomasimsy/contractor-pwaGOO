@@ -229,6 +229,13 @@ export type ExpenseUpdateInput = Partial<Omit<ExpenseCreateInput, "companyId">>;
 /** What a project's costs add up to, broken out the way the Project and
  * Estimate pages display them. Returned by ONE service call so no page
  * ever reduces an expense array itself. */
+/** Does an expense paid by this payer need paying back? Company: no,
+ * it was the company's money. Customer: no, it is pass-through (owner
+ * decision Dec 17 2026). Everyone else fronted company money. */
+export function isReimbursablePayer(paidByType: string): boolean {
+  return paidByType !== "company" && paidByType !== "customer";
+}
+
 export interface ExpenseTotals {
   /** Every active expense, regardless of who paid or type. */
   total: number;
@@ -240,6 +247,8 @@ export interface ExpenseTotals {
   outstandingReimbursements: number;
   /** Owed to the PAYEE (bills entered but not yet paid). */
   unpaid: number;
+  /** Paid by the customer directly: pass-through, not in `total`. */
+  customerPaid: number;
 }
 
 export interface ExpenseService {

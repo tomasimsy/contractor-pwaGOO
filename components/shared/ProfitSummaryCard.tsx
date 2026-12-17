@@ -59,6 +59,7 @@ export function ProfitSummaryCard({ financials, laborLines = [] }: { financials:
           <Row label="Contract amount" value={f.invoicesTotal} />
           <Row label="Approved change orders" value={f.approvedChangeOrderTotal} />
           <Row label="Revenue (revised contract)" value={f.revisedTotal} strong />
+          {f.salesTax > 0 && <Row label="Less sales tax (owed to NC)" value={-f.salesTax} />}
         </div>
 
         <div className="py-2">

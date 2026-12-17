@@ -1,0 +1,212 @@
+/**
+ * The field job page's data: thin wrappers over the field_job_* RPCs
+ * (supabase/migrations/20261217090000_field_jobs_stage2.sql). Every RPC
+ * checks that the caller is on the job and returns no prices.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export type FieldStatus = "on_the_way" | "started" | "done";
+
+export const FIELD_STATUSES: Array<{ key: FieldStatus; label: string }> = [
+  { key: "on_the_way", label: "On the way" },
+  { key: "started", label: "Started" },
+  { key: "done", label: "Done" },
+];
+
+export const FIELD_STATUS_LABEL: Record<FieldStatus, string> = {
+  on_the_way: "On the way",
+  started: "Started",
+  done: "Done",
+};
+
+export const EXPENSE_CATEGORIES = [
+  { key: "materials", label: "Materials" },
+  { key: "fuel", label: "Fuel" },
+  { key: "dump_fee", label: "Dump fee" },
+  { key: "tools", label: "Tools" },
+  { key: "other", label: "Other" },
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["key"];
+
+export interface FieldJob {
+  estimateId: string;
+  projectId: string | null;
+  title: string;
+  projectName: string | null;
+  clientName: string | null;
+  clientPhone: string | null;
+  address: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  details: string | null;
+  crew: string[];
+  status: FieldStatus | null;
+  statusAt: string | null;
+  statusBy: string | null;
+  canAddExpense: boolean;
+}
+
+export interface FieldNote {
+  id: string;
+  body: string;
+  author: string;
+  createdAt: string;
+  mine: boolean;
+}
+
+export interface FieldPhoto {
+  id: string;
+  storagePath: string;
+  photoType: "before" | "after";
+  createdAt: string;
+}
+
+export interface FieldExpense {
+  id: string;
+  description: string | null;
+  category: string | null;
+  amount: number;
+  paidBy: string;
+  receiptUrl: string | null;
+  createdAt: string;
+}
+
+function fail(message: string): never {
+  throw new Error(message.includes("field_job") ? "This needs the latest database update. Ask the office." : message);
+}
+
+export function fieldJobApi(supabase: SupabaseClient) {
+  return {
+    async job(estimateId: string, day: string): Promise<FieldJob | null> {
+      const { data, error } = await supabase.rpc("field_job", { p_estimate_id: estimateId, p_day: day });
+      if (error) fail(error.message);
+      const r = (data as Array<Record<string, unknown>> | null)?.[0];
+      if (!r) return null;
+      return {
+        estimateId: r.estimate_id as string,
+        projectId: (r.project_id as string) ?? null,
+        title: (r.title as string) || "Job",
+        projectName: (r.project_name as string) ?? null,
+        clientName: (r.client_name as string) ?? null,
+        clientPhone: (r.client_phone as string) ?? null,
+        address: (r.address as string) ?? null,
+        startDate: (r.start_date as string) ?? null,
+        endDate: (r.end_date as string) ?? null,
+        details: (r.details as string) ?? null,
+        crew: (r.crew as string[]) ?? [],
+        status: (r.status as FieldStatus) ?? null,
+        statusAt: (r.status_at as string) ?? null,
+        statusBy: (r.status_by as string) ?? null,
+        canAddExpense: !!r.can_add_expense,
+      };
+    },
+
+    async setStatus(estimateId: string, day: string, status: FieldStatus): Promise<void> {
+      const { error } = await supabase.rpc("field_job_set_status", { p_estimate_id: estimateId, p_day: day, p_status: status });
+      if (error) fail(error.message);
+    },
+
+    async dayStatuses(from: string, to: string): Promise<Map<string, FieldStatus>> {
+      const { data, error } = await supabase.rpc("my_field_day_status", { p_from: from, p_to: to });
+      // Older databases: no statuses yet, not an error for the Today screen.
+      if (error) return new Map();
+      return new Map(
+        ((data ?? []) as Array<{ estimate_id: string; work_date: string; status: FieldStatus }>).map((r) => [`${r.estimate_id}:${r.work_date}`, r.status])
+      );
+    },
+
+    async notes(estimateId: string): Promise<FieldNote[]> {
+      const { data, error } = await supabase.rpc("field_job_notes", { p_estimate_id: estimateId });
+      if (error) fail(error.message);
+      return ((data ?? []) as Array<{ id: string; body: string; author: string | null; created_at: string; mine: boolean | null }>).map((r) => ({
+        id: r.id,
+        body: r.body,
+        author: r.author ?? "Someone",
+        createdAt: r.created_at,
+        mine: !!r.mine,
+      }));
+    },
+
+    async addNote(estimateId: string, body: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_add_note", { p_estimate_id: estimateId, p_body: body });
+      if (error) fail(error.message);
+    },
+
+    async photos(estimateId: string): Promise<FieldPhoto[]> {
+      const { data, error } = await supabase.rpc("field_job_photos", { p_estimate_id: estimateId });
+      if (error) fail(error.message);
+      return ((data ?? []) as Array<{ id: string; storage_path: string; photo_type: "before" | "after"; created_at: string }>).map((r) => ({
+        id: r.id,
+        storagePath: r.storage_path,
+        photoType: r.photo_type,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async addPhoto(estimateId: string, file: File): Promise<void> {
+      const { storagePath } = await upload(estimateId, "photo", file);
+      const { error } = await supabase.rpc("field_job_add_photo", { p_estimate_id: estimateId, p_storage_path: storagePath });
+      if (error) fail(error.message);
+    },
+
+    async expenses(estimateId: string): Promise<FieldExpense[]> {
+      const { data, error } = await supabase.rpc("field_job_expenses", { p_estimate_id: estimateId });
+      if (error) fail(error.message);
+      return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        description: (r.description as string) ?? null,
+        category: (r.category as string) ?? null,
+        amount: Number(r.amount),
+        paidBy: (r.paid_by as string) ?? "company",
+        receiptUrl: (r.receipt_url as string) ?? null,
+        createdAt: r.created_at as string,
+      }));
+    },
+
+    async addExpense(input: {
+      estimateId: string;
+      amount: number;
+      category: ExpenseCategory;
+      description: string;
+      paidBy: "company" | "me";
+      receipt: File | null;
+    }): Promise<void> {
+      const receipt = input.receipt ? await upload(input.estimateId, "receipt", input.receipt) : null;
+      const { error } = await supabase.rpc("field_job_add_expense", {
+        p_estimate_id: input.estimateId,
+        p_amount: input.amount,
+        p_category: input.category,
+        p_description: input.description,
+        p_paid_by: input.paidBy,
+        p_receipt_url: receipt?.url ?? null,
+        p_receipt_path: receipt?.storagePath ?? null,
+        p_receipt_name: receipt?.fileName ?? null,
+      });
+      if (error) fail(error.message);
+    },
+  };
+}
+
+async function upload(estimateId: string, kind: "photo" | "receipt", file: File): Promise<{ storagePath: string; url?: string; fileName?: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("estimateId", estimateId);
+  form.append("kind", kind);
+  const res = await fetch("/api/field-jobs/upload", { method: "POST", body: form });
+  const body = (await res.json().catch(() => ({}))) as { storagePath?: string; url?: string; fileName?: string; error?: string };
+  if (!res.ok || !body.storagePath) throw new Error(body.error ?? "Upload failed.");
+  return { storagePath: body.storagePath, url: body.url, fileName: body.fileName };
+}
+
+export function fieldPhotoUrl(estimateId: string, storagePath: string): string {
+  return `/api/field-jobs/photo?estimateId=${encodeURIComponent(estimateId)}&path=${encodeURIComponent(storagePath)}`;
+}
+
+/** Parses "86.40", "$86.40", "86,40" into a positive amount, or null. */
+export function parseAmount(text: string): number | null {
+  const cleaned = text.replace(/[$\s]/g, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return n > 0 ? Math.round(n * 100) / 100 : null;
+}

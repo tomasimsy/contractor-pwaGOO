@@ -118,7 +118,14 @@ export interface ProjectFinancials {
   projectId: UUID;
   originalEstimateTotal: number;
   approvedChangeOrderTotal: number;
+  /** Billed + unbilled approved change orders, sales tax INCLUDED (what the customer owes). */
   revisedTotal: number;
+  /** Sales tax inside revisedTotal: a liability, not income. */
+  salesTax: number;
+  /** revisedTotal less sales tax: the revenue profit is measured against. */
+  revenueExTax: number;
+  /** amountPaid less the sales tax inside it: cash that is income. */
+  amountPaidExTax: number;
   subcontractorCosts: CommittedCost; // max(assigned, paid) per assignment
   agentCosts: CommittedCost; // max(assigned, paid) per assignment
   expenseItems: number;
@@ -236,7 +243,23 @@ export interface EstimateFinancials {
   projectId: UUID;
   estimateTotal: number;
   approvedChangeOrderTotal: number;
+  /** Estimate price + approved change orders (the contract), tax included. */
   revisedTotal: number;
+  /** Which revenue profit is measured against (owner decision Dec 17:
+   * final profit = the project page's basis, invoices and cash):
+   *   billed    = this estimate's invoices + approved change orders not
+   *               yet on an invoice, same rule as getProjectFinancials;
+   *   projected = nothing invoiced yet, so the contract price stands in
+   *               until it is. */
+  revenueBasis: "billed" | "projected";
+  /** Revenue profit is measured against, sales tax EXCLUDED. */
+  revenueExTax: number;
+  /** Sales tax inside that revenue: a liability, not income. */
+  salesTax: number;
+  /** Customer payments on this estimate's invoices less the sales tax
+   * inside them. The sales-agent commission base (owner decision Dec 17
+   * 2026: commission = percent of cash collected). */
+  amountPaidExTax: number;
   invoicesTotal: number;
   amountPaid: number;
   remainingBalance: number;
@@ -301,7 +324,12 @@ export interface EstimateFinancials {
 export interface CompanyFinancials {
   companyId: UUID;
   range: DateRange;
+  /** Customer payments received in the period LESS the sales tax inside
+   * them (sales tax is owed to the state, never income). */
   totalRevenue: RealizedCost;
+  /** Sales tax collected in the period: a liability, kept out of
+   * revenue, profit and the tax estimate (owner decision Dec 17). */
+  salesTaxCollected: number;
   subcontractorPaid: RealizedCost;
   /** ALL cash paid to agents in the period — commission plus settled
    * reimbursements. Correct for "how much did agents receive," but
@@ -322,6 +350,8 @@ export interface CompanyFinancials {
   netProfit: number;
   profitMargin: number;
   totalInvoiced: number;
+  /** Every customer payment received in the period, sales tax included
+   * (cash in the bank). */
   totalPaid: number;
   totalOutstanding: number;
   // Lifetime, not period-scoped (see FinancialEngine doc) — still
@@ -584,7 +614,11 @@ export interface ProfitSummary {
  */
 export interface TaxSummary {
   scope: QueryScope;
-  taxableRevenue: RealizedCost; // payments received in range
+  taxableRevenue: RealizedCost; // payments received in range, less the sales tax inside them
+  /** Sales tax collected in range: owed to the state, not income. */
+  salesTaxCollected: number;
+  /** The rate the estimate used (company setting the CPA controls). */
+  taxRate: number;
   deductibleExpenses: number; // materials/labor/other + mileage
   approvedCosts: CommittedCost; // subcontractor + agent commission/reimbursement, committed
   netTaxableIncome: number; // taxableRevenue - deductibleExpenses - approvedCosts

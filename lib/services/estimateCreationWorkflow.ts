@@ -10,9 +10,13 @@
  * meant creating a project first, by hand, purely to satisfy a foreign
  * key. This workflow makes the project follow from the CLIENT instead:
  *
- *   1. Reuse the client's first open project if they have one.
- *   2. Otherwise create ONE named "<Client> Project" and reuse it from
- *      then on.
+ *   1. Reuse an open project of the client's that has NO estimate yet
+ *      (one made by hand for this job).
+ *   2. Otherwise create a new project for this estimate.
+ *
+ * One project per estimate (owner decision Dec 17 2026): a project used
+ * to collect every estimate a client ever had, so completing one job
+ * completed them all (master spec R2). Now each job gets its own.
  *
  * Written as a workflow (same shape as estimateWorkflow.ts) rather than
  * inline in EstimateForm so the rule is testable without a DOM and can
@@ -64,8 +68,9 @@ export function isOpenProject(project: Project): boolean {
 
 /** The name an auto-created project gets. Exported so tests and any
  * future caller assert against the rule rather than a copied string. */
-export function defaultProjectName(clientName: string): string {
-  return `${clientName} Project`;
+export function defaultProjectName(clientName: string, jobTitle?: string | null): string {
+  const title = jobTitle?.trim();
+  return title ? `${clientName} – ${title}` : `${clientName} Project`;
 }
 
 /**
@@ -87,12 +92,23 @@ export function defaultProjectName(clientName: string): string {
  */
 export async function resolveProjectForClient(
   projectService: ProjectService,
-  input: { companyId: UUID; clientId: UUID; clientName: string; property?: Property | null }
+  input: { companyId: UUID; clientId: UUID; clientName: string; property?: Property | null; jobTitle?: string | null },
+  /** When given, only a project with no live estimate is reused (one
+   * project per job). createEstimateForClient always passes it. */
+  estimateService?: Pick<EstimateService, "listForProject">
 ): Promise<{ project: Project; created: boolean }> {
   const projects = await projectService.list({ companyId: input.companyId });
-  const clientOpen = projects
+  let clientOpen = projects
     .filter((p) => p.clientId === input.clientId && isOpenProject(p))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (estimateService) {
+    const empty: Project[] = [];
+    for (const p of clientOpen) {
+      const estimates = await estimateService.listForProject(p.id);
+      if (!estimates.some((e) => !e.deletedAt)) empty.push(p);
+    }
+    clientOpen = empty;
+  }
 
   // With a property chosen, only a job at that same house will do. An
   // estimate for House B must never land on a job for House A.
@@ -107,7 +123,7 @@ export async function resolveProjectForClient(
   const project = await projectService.create({
     companyId: input.companyId,
     clientId: input.clientId,
-    name: defaultProjectName(input.clientName),
+    name: defaultProjectName(input.clientName, input.jobTitle),
     ...(input.property
       ? { propertyId: input.property.id, address: formatPropertyAddress(input.property) }
       : {}),
@@ -171,7 +187,8 @@ export async function createEstimateForClient(
       clientId: estimateInput.clientId,
       clientName: clientName?.trim() || "Client",
       property: property ?? null,
-    });
+      jobTitle: estimateInput.title ?? null,
+    }, deps.estimateService);
     project = resolved.project;
     projectCreated = resolved.created;
     resolvedProjectId = resolved.project.id;

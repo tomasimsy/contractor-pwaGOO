@@ -60,7 +60,8 @@ export function EstimateProfitSummaryCard({ financials, laborLines = [] }: { fin
   return (
     <section>
       <p className="mb-3 text-xs text-zinc-500">
-        Scoped to this estimate only (not the whole project). Every figure comes from the shared financial engine.
+        Scoped to this estimate only. Once it is invoiced, profit uses the same basis as the project page (invoices,
+        then cash), with sales tax left out.
       </p>
 
       <div className="divide-y divide-zinc-200">
@@ -69,6 +70,11 @@ export function EstimateProfitSummaryCard({ financials, laborLines = [] }: { fin
           <Row label="Estimate total" value={f.estimateTotal} />
           <Row label="Approved change orders" value={f.approvedChangeOrderTotal} />
           <Row label="Revised contract total" value={f.revisedTotal} strong />
+          {f.revenueBasis === "billed" && Math.abs(f.revenueExTax + f.salesTax - f.revisedTotal) > 0.005 && (
+            <Row label="Billed (invoices + unbilled change orders)" value={f.revenueExTax + f.salesTax} />
+          )}
+          {f.salesTax > 0 && <Row label="Less sales tax (owed to NC)" value={-f.salesTax} />}
+          <Row label={f.revenueBasis === "billed" ? "Revenue for profit" : "Revenue for profit (projected, not invoiced yet)"} value={f.revenueExTax} strong />
         </div>
 
         <div className="py-3">

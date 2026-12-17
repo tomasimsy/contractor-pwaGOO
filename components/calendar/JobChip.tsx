@@ -15,6 +15,7 @@ export function JobChip({
   job,
   compact = false,
   showCrew = true,
+  showFieldStatus = false,
   draggable = false,
   onDragStart,
   onDragEnd,
@@ -23,6 +24,8 @@ export function JobChip({
   job: CalendarJob;
   compact?: boolean;
   showCrew?: boolean;
+  /** Show today's field status on the chip (only in today's cell). */
+  showFieldStatus?: boolean;
   draggable?: boolean;
   onDragStart?: (job: CalendarJob) => void;
   onDragEnd?: () => void;
@@ -47,7 +50,7 @@ export function JobChip({
       }}
       onDragEnd={() => onDragEnd?.()}
       {...pointerHandlers}
-      title={`${job.name} — ${meta.label}${crewTitle}`}
+      title={`${job.name} — ${meta.label}${job.fieldStatusToday ? ` · ${job.fieldStatusToday} today` : ""}${crewTitle}`}
       style={chipStyle(job.status)}
       className={cn(
         "group flex items-center gap-1.5 rounded-md font-medium transition-[filter]",
@@ -63,6 +66,12 @@ export function JobChip({
         aria-hidden="true"
       />
       <span className="truncate">{job.name}</span>
+      {showFieldStatus && job.fieldStatusToday && (
+        <span className="sr-only">{` ${job.fieldStatusToday} today`}</span>
+      )}
+      {showFieldStatus && job.fieldStatusToday && !compact && (
+        <span aria-hidden="true" className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.04em] opacity-75">{job.fieldStatusToday}</span>
+      )}
       {showCrew && job.crewInitials.length > 0 && (
         <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1">
           {job.crewInitials.slice(0, 3).map((initials, i) => (

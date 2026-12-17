@@ -59,4 +59,4 @@ export function useEstimateExtras(estimate: Pick<Estimate, "id" | "estimateType"
 }
 
 /** Same download route the main app's photo editor uses for its thumbnails. */
-export const photoUrl = (p: EstimatePhoto) => `/api/estimate-photos/download?path=${encodeURIComponent(p.storagePath)}`;
+export const photoUrl = (p: Pick<EstimatePhoto, "storagePath">) => `/api/estimate-photos/download?path=${encodeURIComponent(p.storagePath)}`;

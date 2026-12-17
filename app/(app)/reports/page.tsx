@@ -123,13 +123,14 @@ function CpaPackageContent() {
       {pkg && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <SummaryCard label="Cash Collected (taxable)" value={formatCurrency(pkg.income.totalCashCollected)} />
+            <SummaryCard label="Taxable income (cash, less sales tax)" value={formatCurrency(pkg.income.taxableIncome)} />
             <SummaryCard label="Paid Expenses" value={formatCurrency(pkg.expenses.grandTotal)} />
             <SummaryCard label="Total Paid to Payees" value={formatCurrency(pkg.payees.grandTotal)} muted />
             <SummaryCard label="Net Profit/Loss (cash basis)" value={formatCurrency(pkg.netProfitLoss)} />
           </div>
           <p className="-mt-3 text-[11px] text-muted-foreground">
-            Net Profit/Loss = cash collected − paid expenses. Not the same as the app&apos;s project-level net profit, which
+            Cash collected {formatCurrency(pkg.income.totalCashCollected)}, of which {formatCurrency(pkg.income.salesTaxCollected)} is NC sales
+            tax owed to the state and not income. Net Profit/Loss = taxable income − paid expenses. Not the same as the app&apos;s project-level net profit, which
             also counts committed-but-unpaid subcontractor/agent/team-labor costs.
           </p>
 

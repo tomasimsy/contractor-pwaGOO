@@ -22,6 +22,8 @@ export interface CalendarJob {
   crewInitials: string[];
   /** Full crew names, for the chip tooltip. */
   crewNames: string[];
+  /** What the field tapped on this job today ("Started"), if anything. */
+  fieldStatusToday?: string | null;
 }
 
 /**

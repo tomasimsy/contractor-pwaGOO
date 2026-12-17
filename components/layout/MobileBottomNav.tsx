@@ -7,13 +7,28 @@ import {
   FileText,
   Receipt,
   Wallet,
+  Sun,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hidesMobileBottomNav } from "@/lib/layout/mobileBottomNav";
 import { useCurrentRole } from "@/lib/hooks/usePermission";
-import { hasPermission, type Resource, type PermissionAction } from "@/lib/services/permissions";
+import { hasPermission, type Resource, type PermissionAction, type Role } from "@/lib/services/permissions";
 
-const items: { label: string; href: string; icon: typeof LayoutDashboard; permission?: { resource: Resource; action: PermissionAction } }[] = [
+const items: { label: string; href: string; icon: typeof LayoutDashboard; permission?: { resource: Resource; action: PermissionAction }; roles?: Role[] }[] = [
+  {
+    label: "Today",
+    href: "/today",
+    icon: Sun,
+    roles: ["field_lead", "employee"],
+  },
+  {
+    label: "Timesheet",
+    href: "/timesheets",
+    icon: Clock,
+    roles: ["field_lead", "employee"],
+    permission: { resource: "time_entry", action: "view" },
+  },
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -49,7 +64,11 @@ export function MobileBottomNav() {
   // then the pure hasPermission() function per item — not a hook
   // itself, so calling it inside .filter() is fine.
   const role = useCurrentRole();
-  const visibleItems = items.filter((item) => !item.permission || (role && hasPermission(role, item.permission.resource, item.permission.action)));
+  const visibleItems = items.filter(
+    (item) =>
+      (!item.roles || (role && item.roles.includes(role))) &&
+      (!item.permission || (role && hasPermission(role, item.permission.resource, item.permission.action)))
+  );
 
   // Edit screens run full-bleed with their own sticky action bar.
   // Returning null (rather than hiding with a class) also drops the

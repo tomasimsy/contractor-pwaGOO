@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EmployeeWagePayment, ListEmployeeWages, PayeePaymentService, RecordPaymentInput } from "../payeePaymentService";
+import { isJobComplete } from "../financialCalculations";
 import { computePayees, type PayeeRow, type PaymentAllocation, type PaymentRecord, type PendingReimbursement } from "../payeeOwed";
 import type { EmployeeService } from "../employeeService";
 import type { TimeEntryService } from "../timeEntryService";
@@ -49,12 +50,11 @@ export function createSupabasePayeePaymentService(
   companyId: UUID
 ): PayeePaymentService {
   async function gather(throughDate?: string) {
-    const [people, entries, jobPays, estimates, projects, teamRes, payRes, membersRes, expenses] = await Promise.all([
+    const [people, entries, jobPays, estimates, teamRes, payRes, membersRes, expenses] = await Promise.all([
       services.employeeService.list({ companyId }),
       services.timeEntryService.listForCompany({ companyId }),
       services.employeeService.listJobPays(companyId),
       services.estimateService.list({ companyId }),
-      services.projectService.list({ companyId }),
       supabase.from("estimate_team_members").select("user_id, estimate_id, amount").eq("company_id", companyId).is("deleted_at", null),
       supabase.from("payee_payments").select("*").eq("company_id", companyId).order("paid_on", { ascending: false }),
       supabase.rpc("list_company_members"),
@@ -63,11 +63,11 @@ export function createSupabasePayeePaymentService(
     if (teamRes.error) throw new Error(`Failed to load team assignments: ${teamRes.error.message}`);
     if (payRes.error) throw new Error(`Failed to load payments: ${payRes.error.message}`);
 
-    const projectStatus = new Map(projects.map((p) => [p.id, p.status]));
     const estimateById = new Map(
       estimates.map((e) => [e.id, { projectId: e.projectId, label: [e.estimateNumber, e.title].filter(Boolean).join(" · ") || "Untitled job" }])
     );
-    const completed = new Set(estimates.filter((e) => projectStatus.get(e.projectId) === "completed").map((e) => e.id));
+    // Earned once the JOB is complete (per estimate; archiving the project keeps it earned).
+    const completed = new Set(estimates.filter((e) => isJobComplete(e)).map((e) => e.id));
     const nameByProfile = new Map(
       ((membersRes.data ?? []) as Array<{ id: string; email: string | null; full_name?: string | null }>).map((m) => [m.id, m.full_name?.trim() || m.email || "Team member"])
     );

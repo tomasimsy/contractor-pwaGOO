@@ -29,6 +29,7 @@ import type { ChangeOrderService, ChangeOrderSignature } from "./changeOrderServ
 import type { EstimateService } from "./estimateService";
 import type { InvoiceService } from "./invoiceService";
 import { syncInvoiceWithApprovedChangeOrders } from "./changeOrderInvoiceSync";
+import type { PaymentService } from "./paymentService";
 
 export interface ChangeOrderWorkflowResult {
   ok: boolean;
@@ -39,6 +40,9 @@ export interface ChangeOrderWorkflowDeps {
   changeOrderService: ChangeOrderService;
   estimateService: EstimateService;
   invoiceService: InvoiceService;
+  /** Optional: a change order approved after payment is billed on a new
+   * linked invoice (changeOrderInvoiceSync). */
+  paymentService?: Pick<PaymentService, "getSummariesForInvoices">;
 }
 
 /**

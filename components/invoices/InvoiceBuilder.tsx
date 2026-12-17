@@ -19,6 +19,7 @@ import { businessDateString } from "@/lib/businessDate";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { calculateLineItemTotal, calculateSubtotal, calculateInvoiceTotal } from "@/lib/services/financialCalculations";
@@ -94,7 +95,20 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
       } else if (sourceEstimateId) {
         // Conversion path — the service snapshots line items and
         // approved change orders; this form doesn't assemble them.
+        // Same ensure-invoice rule as signing (R7): never a second live
+        // invoice for one estimate, and the estimate moves to
+        // converted_to_invoice. The dates chosen here are kept.
+        const live = liveInvoicesForEstimate(await invoiceService.listForProject(projectId), sourceEstimateId);
+        if (live.length > 0) {
+          router.push(`/invoices/${live[0].id}`);
+          return;
+        }
         const created = await invoiceService.createFromEstimate(sourceEstimateId, { issueDate, dueDate });
+        try {
+          await estimateService.changeStatus(sourceEstimateId, "converted_to_invoice");
+        } catch {
+          // Invoice exists; only the label failed.
+        }
         router.push(`/invoices/${created.id}`);
       } else {
         const project = projects.find((p) => p.id === projectId);

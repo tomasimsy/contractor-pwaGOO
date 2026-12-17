@@ -126,3 +126,38 @@ describe("changed total after signing", () => {
     expect(await afterSignedEstimateSave(deps(), e.id)).toEqual({ ok: true });
   });
 });
+
+describe("one ensure-invoice rule (R6, R7)", () => {
+  test("signed with no price: approving the price creates the draft invoice (owner decision Dec 17)", async () => {
+    const { estimate } = await seedSigned(0);
+    expect(await services.invoiceService.listForProject(estimate.projectId)).toHaveLength(0);
+
+    await price(estimate.id, 8_000);
+    const saved = await afterSignedEstimateSave(deps(), estimate.id);
+    if (saved.pendingApproval) {
+      const r = await approvePendingTotal(deps(), estimate.id, 8_000);
+      expect(r.ok).toBe(true);
+      expect(r.invoiceSync?.message).toMatch(/created as a draft/);
+    }
+    const invoices = await services.invoiceService.listForProject(estimate.projectId);
+    expect(invoices).toHaveLength(1);
+    expect(invoices[0].total).toBe(8_000);
+    expect(invoices[0].lifecycleStatus).toBe("draft");
+    expect((await est(estimate.id)).status).toBe("converted_to_invoice");
+  });
+
+  test("a voided invoice does not block a new one, and un-signing leaves it alone", async () => {
+    const { estimate, invoice } = await seedSigned(5_000);
+    await services.invoiceService.changeStatus(invoice.id, "sent");
+    await services.invoiceService.changeStatus(invoice.id, "void");
+
+    expect((await unsignEstimate(wfDeps(), estimate.id)).ok).toBe(true);
+    expect((await inv(invoice.id)).deletedAt ?? null).toBeNull();
+
+    await services.estimateService.changeStatus(estimate.id, "sent");
+    expect((await signEstimate(wfDeps(), estimate.id, SIGNATURE)).ok).toBe(true);
+    const live = (await services.invoiceService.listForProject(estimate.projectId)).filter((i) => i.lifecycleStatus !== "void");
+    expect(live).toHaveLength(1);
+    expect(live[0].id).not.toBe(invoice.id);
+  });
+});

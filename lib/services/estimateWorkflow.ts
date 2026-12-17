@@ -1,4 +1,3 @@
-import { businessDateString } from "@/lib/businessDate";
 /**
  * THE canonical estimate-signing workflow — the single implementation
  * of "what happens when an estimate gets signed / loses its signature."
@@ -61,6 +60,7 @@ import type { EstimateService, Estimate } from "./estimateService";
 import type { InvoiceService, Invoice } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
 import type { ProjectService } from "./projectService";
+import { ensureInvoiceForEstimate, liveInvoicesForEstimate } from "./ensureEstimateInvoice";
 export interface EstimateWorkflowResult {
   ok: boolean;
   message?: string;
@@ -109,10 +109,6 @@ async function advanceProjectTowardInProgress(projectService: ProjectService, pr
   }
 }
 
-/** Days from issue to due date for an auto-generated invoice — matches
- * the default already used by the manual "New Invoice" form's date math
- * elsewhere in the app (issue today, due in 30). */
-const AUTO_INVOICE_DUE_DAYS = 30;
 
 async function findActiveInvoicesForEstimate(
   deps: EstimateWorkflowDeps,
@@ -122,8 +118,11 @@ async function findActiveInvoicesForEstimate(
   // InvoiceService.listForEstimate exists, so both callers apply this
   // one-line filter to listForProject() rather than each inventing
   // their own "which invoices belong to this estimate" logic.
+  // Void/cancelled/deleted invoices are not "active" (R7): voiding the
+  // only invoice lets a re-sign make a new one, and un-signing leaves a
+  // void invoice alone.
   const projectInvoices = await deps.invoiceService.listForProject(estimate.projectId);
-  return projectInvoices.filter((inv) => inv.estimateId === estimate.id);
+  return liveInvoicesForEstimate(projectInvoices, estimate.id);
 }
 
 /**
@@ -215,24 +214,17 @@ export async function signEstimate(
     };
   }
   if (activeInvoices.length === 0) {
-    const today = new Date();
-    const dueDate = new Date(today);
-    dueDate.setDate(dueDate.getDate() + AUTO_INVOICE_DUE_DAYS);
-
     try {
-      await invoiceService.createFromEstimate(estimateId, {
-        issueDate: businessDateString(today),
-        dueDate: businessDateString(dueDate),
-      });
+      // THE one ensure-invoice rule (ensureEstimateInvoice.ts): creates
+      // the draft invoice and moves the estimate to converted_to_invoice.
+      await ensureInvoiceForEstimate({ estimateService, invoiceService }, estimateId);
+      const refreshed = await estimateService.getById(estimateId);
+      if (refreshed) estimate = refreshed;
     } catch (err) {
       // The signature and approval above ALREADY succeeded and are not
       // rolled back — losing a customer's real signature over an
-      // unrelated data problem (e.g. an invalid line item elsewhere on
-      // the estimate) would be worse than leaving it approved-but-not-
-      // yet-invoiced. Reported as ok:true with a distinct message so
-      // the caller can tell "signing worked, invoicing needs a fix"
-      // apart from "signing itself failed" — the two look identical to
-      // a user if collapsed into one error.
+      // unrelated data problem would be worse than leaving it
+      // approved-but-not-yet-invoiced.
       return {
         ok: true,
         estimate,
@@ -241,22 +233,6 @@ export async function signEstimate(
         }. Fix the issue, then check the estimate's invoice.`,
       };
     }
-
-    try {
-      const result = await estimateService.changeStatus(estimateId, "converted_to_invoice");
-      if (result.valid && result.estimate) {
-        estimate = result.estimate;
-      }
-    } catch {
-      // The invoice exists; only the status label failed to update. Ignored
-      // here so the signature still reports success.
-    }
-    // If this particular transition is somehow invalid (e.g. a
-    // concurrent change), the invoice still exists and the signature
-    // is still recorded — leaving status at "approved" rather than
-    // failing the whole signing action, since the signature itself
-    // (the thing the customer actually did) must not be lost over a
-    // status-label mismatch.
   }
 
   return { ok: true, estimate };
@@ -285,12 +261,17 @@ export async function unsignEstimate(
   if (!estimate) return { ok: false, message: "Estimate not found." };
 
   const activeInvoices = await findActiveInvoicesForEstimate(deps, estimate);
+  // Payments on a voided invoice still count as money received, so the
+  // payment check covers every non-deleted invoice of the estimate.
+  const paymentCheckInvoices = (await invoiceService.listForProject(estimate.projectId)).filter(
+    (inv) => inv.estimateId === estimate.id && !inv.deletedAt
+  );
 
   // Batched — one query for every active invoice's payments rather
   // than two round-trips each. Same figures; this only decides whether
   // ANY payment exists.
   const paymentSummaries = Object.values(
-    await paymentService.getSummariesForInvoices(activeInvoices.map((inv) => ({ id: inv.id, total: inv.total })))
+    await paymentService.getSummariesForInvoices(paymentCheckInvoices.map((inv) => ({ id: inv.id, total: inv.total })))
   );
   const hasAnyPayment = paymentSummaries.some((s) => s.totalPaid > 0);
 

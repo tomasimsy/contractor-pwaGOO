@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
 
     const services = createServerAppServices(supabase, async () => null);
     const result = await approvePendingTotal(
-      { estimateService: services.estimateService, invoiceService: services.invoiceService },
+      { estimateService: services.estimateService, invoiceService: services.invoiceService, paymentService: services.paymentService },
       estimateRow.id,
       total
     );

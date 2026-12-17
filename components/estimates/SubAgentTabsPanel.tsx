@@ -41,8 +41,8 @@ type TabKey = "subcontractors" | "agents" | "team" | "employees";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "subcontractors", label: "Subs" },
-  { key: "agents", label: "Agents" },
-  { key: "team", label: "Team" },
+  { key: "agents", label: "Sales agents" },
+  { key: "team", label: "Field agents" },
   { key: "employees", label: "Employees" },
 ];
 
@@ -106,7 +106,8 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
                 onClick={() => setTab(t.key)}
                 className={`${TAB_BASE} ${active ? TAB_ACTIVE : TAB_IDLE}`}
               >
-                <span className="truncate">{t.label}</span>
+                {/* Two-word names wrap to two lines rather than cut off in a narrow card. */}
+                <span className={t.label.includes(" ") ? "min-w-0 whitespace-normal text-center leading-[1.1]" : "truncate"}>{t.label}</span>
                 <span className={active ? COUNT_BADGE_ACTIVE : COUNT_BADGE}>{summary[t.key].count}</span>
               </button>
             );

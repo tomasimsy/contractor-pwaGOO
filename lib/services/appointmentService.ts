@@ -44,6 +44,9 @@ export interface Appointment extends AuditedEntity {
   clientId: UUID | null;
   /** Optional crew member the event is assigned to (see EmployeeService). */
   assignedEmployeeId: UUID | null;
+  /** Optional field agent (a login) the event is assigned to. Shows on
+   * their Today screen. Null until the field-day migration has run. */
+  assignedUserId: UUID | null;
   notes: string | null;
 }
 
@@ -57,6 +60,7 @@ export interface CreateAppointmentInput {
   projectId?: UUID | null;
   clientId?: UUID | null;
   assignedEmployeeId?: UUID | null;
+  assignedUserId?: UUID | null;
   notes?: string | null;
 }
 
@@ -72,6 +76,7 @@ export type AppointmentChanges = Partial<
     | "projectId"
     | "clientId"
     | "assignedEmployeeId"
+    | "assignedUserId"
     | "notes"
   >
 >;

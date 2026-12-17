@@ -20,6 +20,7 @@ async function resolveLandingPage(userId: string): Promise<string> {
   if (!role) return "/dashboard";
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
+      if (item.roles && !item.roles.includes(role)) continue;
       if (!item.permission || hasPermission(role, item.permission.resource, item.permission.action)) {
         return item.href;
       }

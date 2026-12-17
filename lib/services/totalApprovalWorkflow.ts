@@ -14,13 +14,17 @@
 import type { UUID } from "./types";
 import type { EstimateService } from "./estimateService";
 import type { InvoiceService } from "./invoiceService";
+import type { PaymentService } from "./paymentService";
 import { syncInvoiceWithEstimate, type EstimateInvoiceSyncResult } from "./estimateInvoiceSync";
 import { agreedTotal, approvedTotalsOf, cents, pendingTotalOf } from "./totalApproval";
 import { formatMoney } from "@/lib/format";
+import { ensureInvoiceForEstimate } from "./ensureEstimateInvoice";
 
 export interface TotalApprovalDeps {
   estimateService: EstimateService;
   invoiceService: InvoiceService;
+  /** Optional: lets the invoice sync see payments on every invoice. */
+  paymentService?: Pick<PaymentService, "getSummariesForInvoices">;
 }
 
 export interface AfterSaveResult {
@@ -57,7 +61,10 @@ export async function afterSignedEstimateSave(deps: TotalApprovalDeps, estimateI
   }
 
   if (pending) await estimateService.updateSignatureApproval(estimateId, { pendingTotal: null });
-  const invoiceSync = await syncInvoiceWithEstimate(deps, estimateId);
+  let invoiceSync = await syncInvoiceWithEstimate(deps, estimateId);
+  // Signed, the agreed total stands, and still no invoice (signing could
+  // not make one): make it now, the same way signing would.
+  if (invoiceSync.ok && invoiceSync.skipped === "no-invoice") invoiceSync = await createMissingInvoice(deps, estimateId, invoiceSync);
   return {
     ok: invoiceSync.ok,
     invoiceSync,
@@ -97,6 +104,29 @@ export async function approvePendingTotal(
     pendingTotal: null,
     approvedTotals: [...approvedTotalsOf(estimate.signature), { total: estimate.total, at: new Date().toISOString() }],
   });
-  const invoiceSync = await syncInvoiceWithEstimate(deps, estimateId);
+  let invoiceSync = await syncInvoiceWithEstimate(deps, estimateId);
+  // Signed with no price, price approved now (owner decision Dec 17,
+  // R6): there was no invoice to follow, so create it. A draft, so the
+  // office confirms and sends it with one click; the caller notifies them.
+  if (invoiceSync.ok && invoiceSync.skipped === "no-invoice") invoiceSync = await createMissingInvoice(deps, estimateId, invoiceSync);
   return { ok: true, invoiceSync };
+}
+
+async function createMissingInvoice(
+  deps: TotalApprovalDeps,
+  estimateId: UUID,
+  fallback: EstimateInvoiceSyncResult
+): Promise<EstimateInvoiceSyncResult> {
+  try {
+    const ensured = await ensureInvoiceForEstimate(deps, estimateId);
+    if (ensured.status !== "created") return fallback;
+    return {
+      ok: true,
+      invoice: ensured.invoice,
+      updated: true,
+      message: `Invoice ${ensured.invoice.invoiceNumber} for ${formatMoney(ensured.invoice.total)} was created as a draft. Open it to send.`,
+    };
+  } catch (err) {
+    return { ok: false, message: `The invoice could not be created: ${err instanceof Error ? err.message : "unknown error"}` };
+  }
 }

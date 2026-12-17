@@ -61,7 +61,7 @@ import type {
   ExpenseTotals,
   MileageTrip,
 } from "../expenseService";
-import { EXPENSE_TYPES } from "../expenseService";
+import { EXPENSE_TYPES, isReimbursablePayer } from "../expenseService";
 import type { SubcontractorService, Subcontractor, SubcontractorAssignment, SubcontractorPayment, SubcontractorProfile } from "../subcontractorService";
 import type { AgentCommissionService, Agent, AgentAssignment, AgentPayment } from "../agentCommissionService";
 import type { TeamAssignmentService, TeamAssignment, TeamAssignmentWithName } from "../teamAssignmentService";
@@ -832,6 +832,23 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return updated;
   }
 
+  async function markJobComplete(estimateId: UUID): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    if (estimate.jobCompletedAt) return estimate;
+    const updated = { ...estimate, jobCompletedAt: now(), jobCompletedBy: null };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
+  async function undoJobComplete(estimateId: UUID): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    const updated = { ...estimate, jobCompletedAt: null, jobCompletedBy: null };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
   /** Mirrors the Supabase implementation's rules exactly — roofing =
    * area line items PLUS each area's estimatedRepairCost; standard =
    * estimate_items. If these two drift, the tests stop proving
@@ -907,7 +924,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
       case "invoiced": rows = rows.filter((e) => e.status === "converted_to_invoice" && activeExcluded(e)); break;
       case "rejected": rows = rows.filter((e) => e.status === "rejected" && activeExcluded(e)); break;
-      case "completed": rows = rows.filter((e) => projectFor(e)?.status === "completed"); break;
+      case "completed": rows = rows.filter((e) => !!e.jobCompletedAt); break;
       case "archived": rows = rows.filter((e) => projectFor(e)?.status === "archived"); break;
       case "all": default: break;
     }
@@ -953,7 +970,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     }
     return out;
   }
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion
@@ -1378,6 +1395,15 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     const lineItems: InvoiceLineItem[] = input.lineItems.map((li) => ({ id: id(), ...li, total: calculateLineItemTotal(li) }));
     return issueInvoice(input.companyId, input.projectId, null, input.clientId, lineItems, input.issueDate, input.dueDate);
   }
+  async function createSupplementalForEstimate(estimateId: UUID, input: { lineItems: Omit<InvoiceLineItem, "id" | "total">[]; tax: number; issueDate: string; dueDate: string }) {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    const lineItems: InvoiceLineItem[] = input.lineItems.map((li) => ({ id: id(), ...li, total: calculateLineItemTotal(li) }));
+    const subtotal = calculateSubtotal(lineItems);
+    const tax = Math.round((input.tax || 0) * 100) / 100;
+    return issueInvoice(estimate.companyId, estimate.projectId, estimateId, estimate.clientId, lineItems, input.issueDate, input.dueDate,
+      { subtotal, tax, total: calculateInvoiceTotal(subtotal, tax) }, estimate.profileId ?? null);
+  }
   async function updateLineItems(invoiceId: UUID, lineItems: Omit<InvoiceLineItem, "id" | "total">[]): Promise<ValidationResult & { invoice?: Invoice }> {
     const invoice = store.invoices.get(invoiceId);
     if (!invoice) throw new Error("Invoice not found");
@@ -1508,7 +1534,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     return byInvoice;
   }
 
-  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, updateLineItems, appendChangeOrderLines, replaceEstimateLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore, closeOut, reopen };
+  return { getById, listForProject, listForProjects, listForCompany, listPage, listSummary, listLineItemsForInvoices, createFromEstimate, createStandalone, createSupplementalForEstimate, updateLineItems, appendChangeOrderLines, replaceEstimateLines, lock, recordSignature, refreshStatus, changeStatus, softDelete, restore, closeOut, reopen };
 }
 
 function createPaymentService(store: InMemoryStore, validation: ValidationService, transactionService: TransactionService): PaymentService {
@@ -1719,12 +1745,13 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
       companyPaid: breakdown.companyPaid,
       outstandingReimbursements: breakdown.outstandingReimbursements,
       unpaid: breakdown.unpaid,
+      customerPaid: breakdown.customerPaid,
     };
   }
 
   async function create(input: ExpenseCreateInput) {
     const paidByType = input.paidByType ?? "company";
-    const reimbursable = input.reimbursable ?? paidByType !== "company";
+    const reimbursable = input.reimbursable ?? isReimbursablePayer(paidByType);
     const expense: Expense = {
       id: id(),
       companyId: input.companyId,
@@ -1811,7 +1838,7 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
       const paidById = changes.paidById !== undefined ? changes.paidById : expense.paidById;
       next.paidByAgentId = paidByType === "agent" ? paidById ?? null : null;
       if (changes.reimbursable === undefined) {
-        const reimbursable = paidByType !== "company";
+        const reimbursable = isReimbursablePayer(paidByType);
         next.reimbursable = reimbursable;
         // Never silently un-settle something already reimbursed.
         if (!reimbursable) next.reimbursementStatus = "not_applicable";
@@ -2664,6 +2691,7 @@ function createAppointmentService(store: InMemoryStore, validation: ValidationSe
       projectId: input.projectId ?? null,
       clientId: input.clientId ?? null,
       assignedEmployeeId: input.assignedEmployeeId ?? null,
+      assignedUserId: input.assignedUserId ?? null,
       notes: input.notes ?? null,
       createdBy: null,
       createdAt: now(),
