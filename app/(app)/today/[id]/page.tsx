@@ -124,6 +124,8 @@ export default function FieldJobPage() {
 
   const dayLabel = dayOfLabel({ startDate: job.startDate ?? day, endDate: job.endDate }, day);
   const sub = [job.address, job.clientName].filter(Boolean).join(" · ");
+  const myName = profile?.fullName?.trim() || null;
+  const others = job.crew.filter((n) => n !== myName);
 
   return (
     <div className="mx-auto max-w-xl text-[var(--doc-ink)]">
@@ -133,6 +135,14 @@ export default function FieldJobPage() {
       <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em]">{job.title}</h1>
       {sub && <div className="mt-1 text-[14px] text-[var(--doc-muted)]">{sub}</div>}
       {dayLabel && <div className="mt-0.5 text-[13px] text-[var(--doc-muted)]">{dayLabel}</div>}
+      {(myName || job.assignedBy) && (
+        <div className="mt-2 border-t border-[var(--doc-line)] pt-2 text-[13px] text-[var(--doc-muted)]">
+          {myName && <b className="font-semibold text-[var(--doc-ink)]">{myName}</b>}
+          {myName && job.assignedBy && " · "}
+          {job.assignedBy && <>assigned by <b className="font-semibold text-[var(--doc-ink)]">{job.assignedBy}</b></>}
+          {others.length > 0 && <div className="mt-0.5">Also on this job: {others.join(", ")}</div>}
+        </div>
+      )}
 
       {(job.address || job.clientPhone) && (
         <div className="mt-2.5 flex gap-2">
@@ -172,14 +182,6 @@ export default function FieldJobPage() {
       </div>
 
       {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-
-      {job.details && (
-        <section className={CARD}>
-          <h2 className={CARD_TITLE}>Job details</h2>
-          <p className="whitespace-pre-line text-[14px] leading-[1.45]">{job.details}</p>
-          {job.crew.length > 0 && <p className="mt-2 text-[13px] text-[var(--doc-muted)]">On this job: {job.crew.join(", ")}</p>}
-        </section>
-      )}
 
       <section className={CARD}>
         <h2 className={CARD_TITLE}>
@@ -250,6 +252,14 @@ export default function FieldJobPage() {
             {busy === "note" ? "…" : "Post"}
           </button>
         </form>
+        {job.details && (
+          <div className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
+            <div className="text-[12.5px] text-[var(--doc-muted)]">
+              <b className="font-semibold text-[var(--doc-ink)]">Job details</b> · from the office{job.assignedBy ? `, ${job.assignedBy}` : ""}
+            </div>
+            <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{job.details}</p>
+          </div>
+        )}
         {notes.map((n) => (
           <div key={n.id} className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
             <div className="text-[12.5px] text-[var(--doc-muted)]">

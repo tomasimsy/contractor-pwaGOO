@@ -10,7 +10,8 @@ export function UserMenu() {
   const { user, profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
 
-  const initial = (user?.email ?? "?").charAt(0).toUpperCase();
+  const name = profile?.fullName?.trim() || null;
+  const initial = (name ?? user?.email ?? "?").charAt(0).toUpperCase();
 
   return (
     <div className="relative">
@@ -25,7 +26,7 @@ export function UserMenu() {
           {initial}
         </span>
         <span className="hidden text-left text-xs sm:block">
-          <span className="block font-medium text-foreground">{user?.email}</span>
+          <span className="block font-medium text-foreground">{name ?? user?.email}</span>
           {profile?.role && <span className="block text-muted-foreground capitalize">{roleLabel(profile.role)}</span>}
         </span>
         <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
@@ -34,7 +35,12 @@ export function UserMenu() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div role="menu" className="absolute right-0 z-50 mt-1.5 w-48 rounded-xl border border-border bg-popover p-1 shadow-lg">
+          <div role="menu" className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-border bg-popover p-1 shadow-lg">
+            <div className="border-b border-border px-3 pb-2 pt-1.5 text-xs">
+              <span className="block truncate font-semibold text-popover-foreground">{name ?? user?.email}</span>
+              {name && user?.email && <span className="block truncate text-muted-foreground">{user.email}</span>}
+              {profile?.role && <span className="block text-muted-foreground sm:hidden">{roleLabel(profile.role)}</span>}
+            </div>
             <Link
               href="/settings"
               role="menuitem"
