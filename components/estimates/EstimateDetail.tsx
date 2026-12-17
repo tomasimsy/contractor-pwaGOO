@@ -61,7 +61,9 @@ import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estim
 import { FieldStatusLine } from "@/components/estimates/FieldStatusLine";
 import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
-import { sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { completeJob, reopenJob } from "@/lib/services/jobCompletion";
+import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
+import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
@@ -70,7 +72,6 @@ import type { Client } from "@/lib/services/clientService";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
-import { isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
 import type { RoofingArea } from "@/lib/services/roofingAreaService";
 import type { EstimatePhoto } from "@/lib/services/estimatePhotoService";
 import { ROOFING_LINE_ITEMS_ENABLED } from "@/lib/featureFlags";
@@ -219,6 +220,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [showUndoConfirm, setShowUndoConfirm] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
+  /** Latest field status tap (On the way / Started / Done): a Done tap
+   * is what the office confirms with Mark job complete. */
+  const [fieldTap, setFieldTap] = useState<FieldStatusTap | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    latestTapsForEstimate(supabase, estimateId, 1).then(([t]) => { if (!cancelled) setFieldTap(t ?? null); });
+    return () => { cancelled = true; };
+  }, [estimateId]);
   /** Signature-specific feedback, rendered INSIDE the signature card.
    * The page-level `error` banner sits at the very top of a long page:
    * refusing to remove a signature put its explanation ~2,600px above
@@ -263,13 +272,13 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           nameById: new Map(people.map((p) => [p.id, p.name])),
           estimateIds: new Set([estimateId]),
           jobPays,
-          completedEstimateIds: project?.status === "completed" ? new Set([estimateId]) : new Set(),
+          completedEstimateIds: isJobComplete(estimate) ? new Set([estimateId]) : new Set(),
         })
       );
     } catch {
       setLaborLines([]);
     }
-  }, [financialEngine, timeEntryService, employeeService, estimateId, estimate, project]);
+  }, [financialEngine, timeEntryService, employeeService, estimateId, estimate]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -530,61 +539,44 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     }
   }
 
-  /** A job cannot be marked complete while money is still owed on it —
-   * "complete" with an unpaid/never-invoiced balance previously slipped
-   * through silently. Reuses the exact same isOutstandingInvoiceStatus
-   * the Invoices list's red "Unpaid" badges and the Dashboard's
-   * Outstanding Invoices tile already use, so this gate can never
-   * disagree with what those surfaces call unpaid. Requires at least
-   * one PAID invoice too — a project with zero invoices has by
-   * definition not had payment collected either. */
-  const unpaidInvoices = invoices.filter((inv) => isOutstandingInvoiceStatus(inv.status));
-  const hasPaidInvoice = invoices.some((inv) => inv.status === "paid");
-  const completeBlockedReason =
-    unpaidInvoices.length > 0
-      ? `${unpaidInvoices.length} invoice${unpaidInvoices.length === 1 ? "" : "s"} still unpaid — collect payment before marking this job complete.`
-      : !hasPaidInvoice
-      ? "No invoice has been paid for this job yet — collect payment before marking it complete."
-      : null;
-  const canMarkComplete = !completeBlockedReason;
+  /** Job completion (owner decision Dec 17 2026): the field taps Done,
+   * the office confirms here. Pay is earned from that moment and the
+   * invoice follows separately, so there is no "invoice paid" gate.
+   * Stored on THIS estimate only; the project follows once every job in
+   * it is complete (lib/services/jobCompletion.ts). */
+  const jobDone = isJobComplete(estimate);
+  const canMarkComplete = !!estimate && !jobDone && (estimate.status === "approved" || estimate.status === "converted_to_invoice");
+  const fieldSaysDone = fieldTap?.status === "done";
 
   async function handleMarkProjectComplete() {
-    if (!project) return;
-    if (completeBlockedReason) {
-      setCompleteError(completeBlockedReason);
-      return;
-    }
+    if (!estimate) return;
     setCompleteBusy(true);
     setCompleteError(null);
     try {
-      const result = await projectService.changeStatus(project.id, "completed");
-      if (!result.valid) {
-        setCompleteError(result.issues.map((i) => i.message).join("; "));
-        return;
-      }
-      if (result.project) setProject(result.project);
+      const result = await completeJob({ estimateService, projectService }, estimate.id);
+      setEstimate({ ...estimate, ...result.estimate });
+      const refreshed = await projectService.getById(estimate.projectId, true);
+      if (refreshed) setProject(refreshed);
       setShowCompleteConfirm(false);
     } catch (err) {
-      setCompleteError(err instanceof Error ? err.message : "Could not mark this project complete.");
+      setCompleteError(err instanceof Error ? err.message : "Could not mark this job complete.");
     } finally {
       setCompleteBusy(false);
     }
   }
 
   async function handleUndoComplete() {
-    if (!project) return;
+    if (!estimate) return;
     setUndoBusy(true);
     setUndoError(null);
     try {
-      const result = await projectService.changeStatus(project.id, "in_progress");
-      if (!result.valid) {
-        setUndoError(result.issues.map((i) => i.message).join("; "));
-        return;
-      }
-      if (result.project) setProject(result.project);
+      const result = await reopenJob({ estimateService, projectService }, estimate.id);
+      setEstimate({ ...estimate, ...result.estimate });
+      const refreshed = await projectService.getById(estimate.projectId, true);
+      if (refreshed) setProject(refreshed);
       setShowUndoConfirm(false);
     } catch (err) {
-      setUndoError(err instanceof Error ? err.message : "Could not undo completion for this project.");
+      setUndoError(err instanceof Error ? err.message : "Could not reopen this job.");
     } finally {
       setUndoBusy(false);
     }
@@ -737,7 +729,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[#E2E5E0] sm:block" />
           <h1 className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[#1B2430] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</h1>
-          <Badge tone={STATUS_TONE[estimate.status]} className="shrink-0">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</Badge>
+          <Badge tone={STATUS_TONE[estimate.status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</span></Badge>
           <span className="shrink-0 text-sm font-semibold text-[#1B2430] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
@@ -745,7 +737,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               completed/archived describe the JOB). Only shown once the
               project has actually reached one of those two, so it
               doesn't duplicate/clutter the common draft/active states. */}
-          {project?.status === "completed" && <DocPill tone="done" className="shrink-0">✓ Completed</DocPill>}
+          {jobDone && <DocPill tone="done" className="shrink-0"><span className="sm:hidden">✓ Complete</span><span className="hidden sm:inline">✓ Job complete</span></DocPill>}
           {project?.status === "archived" && <DocPill tone="neutral" className="shrink-0">Archived</DocPill>}
           <span className="hidden md:inline text-xs text-muted-foreground truncate capitalize">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
         </div>
@@ -849,16 +841,15 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               automatic now — see signEstimate's advanceProjectTowardInProgress).
               Sits with Edit/Delete since it's a page-level action on the
               job, not something scoped to one card. */}
-          {project?.status === "in_progress" && (
+          {canMarkComplete && (
             <button
               type="button"
               onClick={() => { setCompleteError(null); setShowCompleteConfirm(true); }}
-              disabled={!canMarkComplete}
-              className={DOC_BUTTON_TEAL}
-              title={completeBlockedReason ?? "Mark Project Complete"}
+              className={fieldSaysDone ? DOC_BUTTON_TEAL : DOC_BUTTON}
+              title={fieldSaysDone ? "The field tapped Done. Confirm the job is complete." : "Mark this job complete"}
             >
               <CheckCircle2 className="size-3.5" />
-              <span className="hidden sm:inline">Mark Complete</span>
+              <span className="hidden sm:inline">{fieldSaysDone ? "Confirm complete" : "Mark complete"}</span>
             </button>
           )}
 
@@ -867,12 +858,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               marked done by mistake or reopened for more work. No
               payment gate here — going BACK to in_progress is always
               safe regardless of invoice status. */}
-          {project?.status === "completed" && (
+          {jobDone && (
             <button
               type="button"
               onClick={() => { setUndoError(null); setShowUndoConfirm(true); }}
               className={DOC_BUTTON}
-              title="Undo Complete — move this job back to In Progress"
+              title="Undo complete: reopen this job"
             >
               <RotateCcw className="size-3.5" />
               <span className="hidden sm:inline">Undo Complete</span>
@@ -955,9 +946,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     </div>
   </div>
 
-  {project?.status === "completed" && (
+  {jobDone && estimate.jobCompletedAt && (
     <div className="mt-3">
-      <CompletedBanner text={`Completed${project.endDate ? ` on ${project.endDate}` : ""}. Use Undo Complete to reopen this job.`} />
+      <CompletedBanner text={`Job complete on ${new Date(estimate.jobCompletedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Pay for this job is earned. Use Undo complete to reopen it.`} />
     </div>
   )}
 
@@ -1771,16 +1762,16 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         messageTemplate={emailMessageTemplate}
       />
 
-      <Modal open={showCompleteConfirm} onClose={() => { if (!completeBusy) setShowCompleteConfirm(false); }} title="Mark Project Complete?">
+      <Modal open={showCompleteConfirm} onClose={() => { if (!completeBusy) setShowCompleteConfirm(false); }} title="Mark this job complete?">
         <div className="space-y-3 text-sm">
           <p className="text-foreground">
-            This marks <span className="font-semibold">{project?.name}</span> as completed and moves it out of the
-            active workflow (Drafts/Sent/Signed/Invoiced). This does not delete anything, and the project can still
-            be reviewed later.
+            {fieldSaysDone && fieldTap
+              ? <>The field tapped <span className="font-semibold">Done</span> on {new Date(fieldTap.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. </>
+              : <>The field hasn&apos;t tapped Done on this job yet. </>}
+            Completing <span className="font-semibold">{estimate?.estimateNumber ?? "this job"}</span> makes its job pay
+            and field agent amounts due on Payroll. Other jobs in {project?.name ?? "the project"} are not changed, and
+            the invoice is not affected.
           </p>
-          {completeBlockedReason && (
-            <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{completeBlockedReason}</div>
-          )}
           {completeError && (
             <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{completeError}</div>
           )}
@@ -1796,7 +1787,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={handleMarkProjectComplete}
-              disabled={completeBusy || !canMarkComplete}
+              disabled={completeBusy}
               className="rounded-lg bg-[#0B5F5E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5F5E] disabled:opacity-60"
             >
               {completeBusy ? "Marking Complete…" : "Mark Complete"}
@@ -1805,11 +1796,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         </div>
       </Modal>
 
-      <Modal open={showUndoConfirm} onClose={() => { if (!undoBusy) setShowUndoConfirm(false); }} title="Undo Complete?">
+      <Modal open={showUndoConfirm} onClose={() => { if (!undoBusy) setShowUndoConfirm(false); }} title="Reopen this job?">
         <div className="space-y-3 text-sm">
           <p className="text-foreground">
-            This moves <span className="font-semibold">{project?.name}</span> back to In Progress. Use this if the
-            job was marked complete by mistake, or needs more work before it&apos;s really done.
+            This reopens <span className="font-semibold">{estimate?.estimateNumber ?? "this job"}</span>. Its job pay and
+            field agent amounts stop being due on Payroll until it is completed again. Use this if the job was marked
+            complete by mistake or needs more work.
           </p>
           {undoError && (
             <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{undoError}</div>

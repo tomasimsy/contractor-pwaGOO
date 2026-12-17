@@ -237,20 +237,22 @@ export function derivePaymentStatus(totalAmount: number, amountPaid: number): Pa
 // Payable state — is somebody assigned to a job still owed money?
 // ============================================================
 
-/** Which estimate/project statuses mean "the work is done, so the
- * people who worked it should be paid".
+/** THE rule for "is this job done, so the people who worked it have
+ * earned their pay" (owner decision Dec 17 2026: the field taps Done and
+ * the office confirms; that sets estimates.job_completed_at).
  *
- * Deliberately a single exported constant, because the live data has
- * drifted: `converted` (3 rows) and `converted_to_invoice` (17) both
- * exist alongside `completed` (6). Any set that omits one of those
- * silently never prompts for those jobs. One list, one place to fix. */
-export const JOB_COMPLETE_ESTIMATE_STATUSES = [
-  "completed",
-  "converted",
-  "converted_to_invoice",
-] as const;
-
-export const JOB_COMPLETE_PROJECT_STATUSES = ["completed"] as const;
+ * Per ESTIMATE, never per project: a project can hold several jobs, and
+ * completing or archiving one must never touch another (R2). Project
+ * status plays no part, so archiving a finished project keeps its pay
+ * earned (R1). The job_completion migration backfilled this marker for
+ * every estimate whose project was completed or archived, and for the
+ * legacy `completed`/`converted` estimate statuses.
+ *
+ * Every screen that asks "complete?" (Payroll, labor cost, payables,
+ * Expenses filter, estimate and project pages) calls this one function. */
+export function isJobComplete(estimate: { jobCompletedAt?: string | null } | null | undefined): boolean {
+  return !!estimate?.jobCompletedAt;
+}
 
 export type PayableState =
   /** Work isn't finished — nothing is owed yet, so stay silent. */
@@ -587,6 +589,10 @@ export interface ExpenseTotalsBreakdown {
   companyPaid: number;
   outstandingReimbursements: number;
   unpaid: number;
+  /** Expenses the CUSTOMER paid directly (paid_by = customer). Pass-
+   * through: shown on the job, never a company cost, never in `total`,
+   * `byType`, profit or the tax figures (owner decision Dec 17 2026). */
+  customerPaid: number;
 }
 
 /**
@@ -617,8 +623,13 @@ export function calculateExpenseTotals(expenses: ExpenseCostLike[]): ExpenseTota
   let companyPaid = 0;
   let outstandingReimbursements = 0;
   let unpaid = 0;
+  let customerPaid = 0;
 
   for (const e of active) {
+    if (e.paidByType === "customer") {
+      customerPaid += e.amount;
+      continue;
+    }
     total += e.amount;
     byType[e.expenseType] = (byType[e.expenseType] ?? 0) + e.amount;
     if (e.paidByType === "company") companyPaid += e.amount;
@@ -626,5 +637,36 @@ export function calculateExpenseTotals(expenses: ExpenseCostLike[]): ExpenseTota
     if (!e.isPaid) unpaid += e.amount;
   }
 
-  return { total, byType, companyPaid, outstandingReimbursements, unpaid };
+  return { total, byType, companyPaid, outstandingReimbursements, unpaid, customerPaid };
+}
+
+
+// ============================================================
+// Sales tax (owner decision Dec 17 2026: North Carolina only; collected
+// sales tax is a LIABILITY owed to the state, never income, and never in
+// profit or the income-tax estimate). Master spec R4.
+// ============================================================
+
+/** Sales tax inside a set of revenue documents: each invoice's own tax
+ * plus the tax of every approved change order (a change order's tax is
+ * in its revenue whether it is still unbilled or already folded into an
+ * invoice line, so counting it once here always matches revenue). */
+export function sumSalesTax(
+  invoices: Array<{ tax?: number | null }>,
+  approvedChangeOrders: Array<{ status?: string; tax?: number | null }>
+): number {
+  const inv = invoices.reduce((s, i) => s + (Number(i.tax) || 0), 0);
+  const cos = approvedChangeOrders
+    .filter((c) => c.status === undefined || c.status === "approved")
+    .reduce((s, c) => s + (Number(c.tax) || 0), 0);
+  return Math.round((inv + cos) * 100) / 100;
+}
+
+/** The sales-tax part of one customer payment, cash basis: the payment
+ * is split in the same proportion as the invoice it pays (tax / total).
+ * Never more than the payment, never negative. */
+export function salesTaxShareOfPayment(paymentAmount: number, invoiceTotal: number, invoiceSalesTax: number): number {
+  if (!(invoiceTotal > 0) || !(invoiceSalesTax > 0) || !(paymentAmount > 0)) return 0;
+  const share = paymentAmount * Math.min(1, invoiceSalesTax / invoiceTotal);
+  return Math.round(share * 100) / 100;
 }

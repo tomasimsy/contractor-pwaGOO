@@ -91,10 +91,12 @@ export interface PayablesWorklistDeps {
 
 /** Which jobs count as finished. Imported rather than restated so the
  * tile, the page and the classifier can never drift apart. */
-import {
-  JOB_COMPLETE_ESTIMATE_STATUSES,
-  JOB_COMPLETE_PROJECT_STATUSES,
-} from "./financialCalculations";
+import { isJobComplete } from "./financialCalculations";
+
+/** An assignment with no estimate has no job marker of its own; its
+ * project being finished (completed, or archived after that) is the
+ * only signal. Archived counts: archiving never un-earns pay (R1). */
+const FINISHED_PROJECT_STATUSES = new Set(["completed", "archived"]);
 
 export async function getActionablePayables(
   deps: PayablesWorklistDeps,
@@ -122,13 +124,12 @@ export async function getActionablePayables(
       deps.projectService.list(scope),
     ]);
 
-  const estStatus = new Map(estimates.map((e) => [e.id, e.status as string]));
+  const estimateById = new Map(estimates.map((e) => [e.id, e]));
   const projStatus = new Map(projects.map((p) => [p.id, p.status as string]));
   const isDone = (estimateId: string | null, projectId: string | null): boolean => {
-    const e = estimateId ? estStatus.get(estimateId) : undefined;
-    if (e && (JOB_COMPLETE_ESTIMATE_STATUSES as readonly string[]).includes(e)) return true;
+    if (estimateId) return isJobComplete(estimateById.get(estimateId));
     const p = projectId ? projStatus.get(projectId) : undefined;
-    return !!p && (JOB_COMPLETE_PROJECT_STATUSES as readonly string[]).includes(p);
+    return !!p && FINISHED_PROJECT_STATUSES.has(p);
   };
 
   /** Does this payee have ANY completed job? Assignments carry the job;
@@ -208,12 +209,12 @@ export async function getActionablePayables(
   };
 
   // Payroll's team rule (payeePaymentService: completedEstimateIds):
-  // owed per assignment, once its project is completed.
-  const teamProject = new Map(teamAssign.map((a) => [a.id, a.projectId] as const));
+  // owed per assignment, once its JOB is complete (isJobComplete).
+  const teamJob = new Map(teamAssign.map((a) => [a.id, a.estimateId] as const));
   const teamOwedOnCompleted = payablesSummary.teamLines.reduce((sum, l) => {
-    const projectId = teamProject.get(l.assignmentId);
+    const estimateId = teamJob.get(l.assignmentId);
     const outstanding = l.outstanding as number;
-    return projectId && projStatus.get(projectId) === "completed" && outstanding > 0 ? sum + outstanding : sum;
+    return estimateId && isJobComplete(estimateById.get(estimateId)) && outstanding > 0 ? sum + outstanding : sum;
   }, 0);
 
   return {

@@ -188,6 +188,14 @@ export interface Estimate extends AuditedEntity {
    * absent and null both mean open. */
   closedOutAt?: string | null;
   closedOutReason?: CloseOutReason | null;
+  /** Set when the office confirms the JOB is done (normally after the
+   * field taps Done). Job pay and field agent amounts are earned from
+   * this moment (isJobComplete). Per estimate, never per project: one
+   * job's completion must not touch another (owner decision Dec 17).
+   * Optional so older fixtures need no change; absent and null both
+   * mean not complete. */
+  jobCompletedAt?: string | null;
+  jobCompletedBy?: UUID | null;
 }
 
 /**
@@ -386,6 +394,14 @@ export interface EstimateService {
 
   /** Clears closed_out_at/closed_out_reason. No-op when open. */
   reopen(estimateId: UUID): Promise<Estimate>;
+
+  /** Marks the JOB done (sets job_completed_at). No-op when already
+   * complete. Use jobCompletion.completeJob, which also keeps the
+   * project status in step. */
+  markJobComplete(estimateId: UUID): Promise<Estimate>;
+
+  /** Clears job_completed_at. No-op when not complete. */
+  undoJobComplete(estimateId: UUID): Promise<Estimate>;
 
   /**
    * Server-side-filtered/sorted/paginated read for the Estimates list

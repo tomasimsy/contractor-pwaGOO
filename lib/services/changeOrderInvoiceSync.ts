@@ -61,6 +61,8 @@
  *   calculateChangeOrderRevenue, totals from InvoiceService's own
  *   recompute, the estimate total from EstimateService.recalculateTotal.
  */
+import type { PaymentService } from "./paymentService";
+import { billChangeOrdersSeparately } from "./supplementalInvoice";
 import type { UUID } from "./types";
 import type { ChangeOrder, ChangeOrderService } from "./changeOrderService";
 import type { EstimateService } from "./estimateService";
@@ -106,6 +108,10 @@ export interface ChangeOrderSyncDeps {
   estimateService: EstimateService;
   invoiceService: InvoiceService;
   changeOrderService: ChangeOrderService;
+  /** Lets the sync see payments: a change order approved after the
+   * customer paid goes on a linked supplemental invoice instead of the
+   * paid one (owner decision Dec 17 2026, R8). */
+  paymentService?: Pick<PaymentService, "getSummariesForInvoices">;
 }
 
 export interface ChangeOrderSyncResult {
@@ -167,9 +173,37 @@ export async function syncInvoiceWithApprovedChangeOrders(
   const invoice = await invoiceService.getById(target.id);
   if (!invoice) return { ok: false, message: "Invoice not found." };
 
-  const approved = (await changeOrderService.listForEstimate(estimateId)).filter(
+  const approvedAll = (await changeOrderService.listForEstimate(estimateId)).filter(
     (co) => co.status === "approved" && !co.deletedAt
   );
+
+  // Change orders already on ANOTHER live invoice (a supplemental one)
+  // stay there: never billed twice.
+  const others = (await Promise.all(
+    [...syncable].filter((inv) => inv.id !== invoice.id).map((inv) => invoiceService.getById(inv.id))
+  )).filter((x): x is NonNullable<typeof x> => !!x);
+  const billedElsewhere = billedChangeOrderIds(others.map((o) => o.lineItems));
+  const approved = approvedAll.filter((co) => !billedElsewhere.has(co.id));
+
+  // Paid already (R8): leave the paid invoice exactly as it is and bill
+  // the change orders it doesn't carry on a new linked draft invoice.
+  if (deps.paymentService) {
+    const summaries = await deps.paymentService.getSummariesForInvoices([{ id: invoice.id, total: invoice.total }]);
+    if ((summaries[invoice.id]?.totalPaid ?? 0) > 0) {
+      const onTarget = billedChangeOrderIds([invoice.lineItems]);
+      const toBill = approved.filter((co) => !onTarget.has(co.id));
+      if (toBill.length === 0) return { ok: true, invoice };
+      const created = await billChangeOrdersSeparately(invoiceService, estimateId, toBill.map((co) => toLineItem(co)));
+      return {
+        ok: true,
+        invoice: created ?? invoice,
+        skipped: "locked",
+        message: created
+          ? `Invoice ${invoice.invoiceNumber} already has payments, so the change order was billed on new draft invoice ${created.invoiceNumber}. Open it to send.`
+          : undefined,
+      };
+    }
+  }
 
   // 3. Build the new line-item set: every ORIGINAL scope line kept
   //    verbatim, then one line per approved change order. Rebuilding

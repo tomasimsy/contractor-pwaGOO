@@ -24,7 +24,7 @@ import { RequirePermission } from "@/components/layout/RequirePermission";
 import { ExpenseFormV2, type ExpenseFormSubmitInput } from "@/components/expenses/ExpenseFormV2";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
+import { calculateExpenseTotals, isJobComplete as isJobCompleteRule } from "@/lib/services/financialCalculations";
 
 import type {
   ExpenseCreateInput,
@@ -207,13 +207,8 @@ function ExpenseV2Content() {
   // comment for the same rule applied on the Estimates list's
   // lifecycle tabs).
   const [jobFilter, setJobFilter] = useState<"active" | "completed" | "all">("active");
-  const isJobComplete = useCallback(
-    (e: Estimate) => {
-      const project = projectsById[e.projectId];
-      return project?.status === "completed" || project?.status === "archived";
-    },
-    [projectsById]
-  );
+  // The one job-complete rule (financialCalculations.isJobComplete), per estimate.
+  const isJobComplete = useCallback((e: Estimate) => isJobCompleteRule(e), []);
 
   const recentJobs = useMemo(
     () =>

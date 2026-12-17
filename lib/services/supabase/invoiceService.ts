@@ -715,6 +715,27 @@ export function createSupabaseInvoiceService(
     });
   }
 
+  async function createSupplementalForEstimate(estimateId: UUID, input: {
+    lineItems: Omit<InvoiceLineItem, "id" | "total">[];
+    tax: number;
+    issueDate: string;
+    dueDate: string;
+  }): Promise<Invoice> {
+    const estimate = await estimateService.getById(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    return insertInvoice({
+      companyId: estimate.companyId,
+      projectId: estimate.projectId,
+      estimateId,
+      clientId: estimate.clientId,
+      lineItems: input.lineItems,
+      tax: Math.round((input.tax || 0) * 100) / 100,
+      issueDate: input.issueDate,
+      dueDate: input.dueDate,
+      profileId: estimate.profileId,
+    });
+  }
+
   async function createStandalone(input: {
     companyId: UUID;
     projectId: UUID;
@@ -982,6 +1003,7 @@ export function createSupabaseInvoiceService(
     listLineItemsForInvoices,
     createFromEstimate,
     createStandalone,
+    createSupplementalForEstimate,
     appendChangeOrderLines,
     replaceEstimateLines,
     updateLineItems,

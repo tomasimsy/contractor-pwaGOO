@@ -86,16 +86,44 @@ describe("signed estimate edit updates its invoice", () => {
     expect((await services.invoiceService.getById(invoice.id))?.total).toBe(9_000);
   });
 
-  test("an invoice with a payment is left alone", async () => {
-    const { estimate, invoice } = await seedSigned(10_000);
+  test("after a payment the paid invoice is left alone and the increase goes on a linked invoice (R8)", async () => {
+    const { project, estimate, invoice } = await seedSigned(10_000);
     await services.paymentService.record({ companyId: COMPANY_ID, invoiceId: invoice.id, amount: 1_000, method: "check", paymentDate: "2026-01-10" });
     await editPrice(estimate.id, 12_000);
 
-    const result = await syncInvoiceWithEstimate(deps(), estimate.id);
-    expect(result).toMatchObject({ ok: true, skipped: "has-payments" });
-    expect(result.message).toContain("new invoice");
+    const result = await syncInvoiceWithEstimate({ ...deps(), paymentService: services.paymentService }, estimate.id);
+    expect(result.ok).toBe(true);
+    expect(result.message).toContain("new draft invoice");
     expect((await services.invoiceService.getById(invoice.id))?.total).toBe(10_000);
     expect(await services.paymentService.listForInvoice(invoice.id)).toHaveLength(1);
+
+    const live = (await services.invoiceService.listForProject(project.id)).filter((i) => i.estimateId === estimate.id);
+    expect(live).toHaveLength(2);
+    const extra = live.find((i) => i.id !== invoice.id)!;
+    expect(extra.total).toBe(2_000);
+
+    // A second edit updates that same unpaid supplemental invoice.
+    await editPrice(estimate.id, 12_500);
+    await syncInvoiceWithEstimate({ ...deps(), paymentService: services.paymentService }, estimate.id);
+    expect((await services.invoiceService.getById(extra.id))?.total).toBe(2_500);
+    expect((await services.invoiceService.listForProject(project.id)).filter((i) => i.estimateId === estimate.id)).toHaveLength(2);
+
+    // Project revenue = both invoices, counted once.
+    const f = await services.financialEngine.getProjectFinancials(project.id);
+    expect(f.revisedTotal).toBe(12_500);
+  });
+
+  test("a change order approved after payment is billed on a linked invoice (R8)", async () => {
+    const { project, estimate, invoice } = await seedSigned(10_000);
+    await services.paymentService.record({ companyId: COMPANY_ID, invoiceId: invoice.id, amount: 1_000, method: "check", paymentDate: "2026-01-10" });
+    const co = await services.changeOrderService.createChangeOrder({
+      companyId: COMPANY_ID, projectId: project.id, estimateId: estimate.id, changeOrderNumber: "CO-1", title: "Extra", totalAmount: 2_000, tax: 0,
+    });
+    const r = await approveChangeOrder({ ...deps(), changeOrderService: services.changeOrderService, paymentService: services.paymentService }, co.id);
+    expect(r.message).toContain("new draft invoice");
+    expect((await services.invoiceService.getById(invoice.id))?.total).toBe(10_000);
+    const f = await services.financialEngine.getProjectFinancials(project.id);
+    expect(f.revisedTotal).toBe(12_000);
   });
 
   test("approved change-order lines on the invoice are kept", async () => {

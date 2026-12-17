@@ -21,6 +21,7 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
+import { isReimbursablePayer } from "@/lib/services/expenseService";
 import {
   EXPENSE_TYPES,
   EXPENSE_TYPE_LABEL,
@@ -140,7 +141,7 @@ export function ExpenseDialog({
   const vendorDir = useMemo(() => createVendorDirectory(expenseService, companyId), [expenseService, companyId]);
 
   const payeeKind = PAYEE_KIND[expenseType];
-  const reimbursable = reimbursableOverride ?? paidByType !== "company";
+  const reimbursable = reimbursableOverride ?? isReimbursablePayer(paidByType);
 
   const payeeDirectory = payeeKind === "subcontractor" ? subcontractorDir : payeeKind === "agent" ? agentDir : vendorDir;
   const payerDirectory =
@@ -179,8 +180,10 @@ export function ExpenseDialog({
     }
   }, [activeTab, agentDir, allAgents.length, agentsLoading]);
 
+  // Commission = percent of CASH COLLECTED on the job, less sales tax
+  // (owner decision Dec 17 2026, R16), not of price or profit.
   const commissionSplit = financialEngine.calculateAgentCommissionSplit(
-    estimateFinancials?.netProfit ?? 0,
+    estimateFinancials?.amountPaidExTax ?? 0,
     commissionPercent,
     selectedAgents.length
   );
@@ -599,8 +602,8 @@ export function ExpenseDialog({
 
                     {selectedAgents.length > 0 && commissionPercent && (
                       <AgentCommissionPreview
-                        estimateRevenue={estimateFinancials.revisedTotal}
-                        estimateExpenses={estimateFinancials.totalExpenses}
+                        cashCollected={estimateFinancials.amountPaidExTax}
+                        jobProfit={estimateFinancials.netProfit}
                         split={{
                           ...commissionSplit,
                           perAgentCommission: effectivePerAgentAmount,
