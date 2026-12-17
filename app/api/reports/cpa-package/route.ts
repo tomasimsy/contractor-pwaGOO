@@ -123,7 +123,9 @@ function incomeToCSV(income: IncomeSummary): string {
   const summary = [
     "",
     "Summary",
-    `Total Cash Collected (taxable),${income.totalCashCollected}`,
+    `Total Cash Collected,${income.totalCashCollected}`,
+    `Less Sales Tax Collected (NC, owed to the state),${income.salesTaxCollected}`,
+    `Taxable Income,${income.taxableIncome}`,
     `Total Invoiced (accrual, informational),${income.totalInvoiced}`,
     `Outstanding Receivables at year-end (informational),${income.outstandingReceivables}`,
   ].join("\n");
@@ -195,6 +197,8 @@ function profitAndLossToCSV(income: IncomeSummary, expenses: ExpenseSummary, net
     "INCOME (cash basis)",
     exportToCSV(income.byMonth, incomeColumns),
     `Total Cash Collected,${income.totalCashCollected}`,
+    `Less Sales Tax Collected,${income.salesTaxCollected}`,
+    `Income,${income.taxableIncome}`,
     "",
     "EXPENSES (paid, cash basis)",
     exportToCSV(expenses.categories, expenseColumns),
@@ -261,7 +265,9 @@ function renderPackageHtml(
     <div class="section">
       <div class="section-title">Income Summary (cash basis)</div>
       <div class="summary-box">
-        <div class="summary-row total"><span>Total Cash Collected (taxable)</span><span>${formatCurrency(income.totalCashCollected)}</span></div>
+        <div class="summary-row"><span>Total Cash Collected</span><span>${formatCurrency(income.totalCashCollected)}</span></div>
+        <div class="summary-row"><span>Less sales tax collected (NC, owed to the state)</span><span>${formatCurrency(-income.salesTaxCollected)}</span></div>
+        <div class="summary-row total"><span>Taxable income</span><span>${formatCurrency(income.taxableIncome)}</span></div>
         <div class="summary-row muted"><span>Total Invoiced (accrual, informational)</span><span>${formatCurrency(income.totalInvoiced)}</span></div>
         <div class="summary-row muted"><span>Outstanding Receivables at year-end (informational)</span><span>${formatCurrency(income.outstandingReceivables)}</span></div>
       </div>
@@ -333,7 +339,9 @@ function renderProfitAndLossHtml(
     <div class="section">
       <div class="section-title">Income (cash basis)</div>
       <div class="summary-box">
-        <div class="summary-row total"><span>Total Cash Collected (taxable)</span><span>${formatCurrency(income.totalCashCollected)}</span></div>
+        <div class="summary-row"><span>Total Cash Collected</span><span>${formatCurrency(income.totalCashCollected)}</span></div>
+        <div class="summary-row"><span>Less sales tax collected (NC, owed to the state)</span><span>${formatCurrency(-income.salesTaxCollected)}</span></div>
+        <div class="summary-row total"><span>Taxable income</span><span>${formatCurrency(income.taxableIncome)}</span></div>
         <div class="summary-row muted"><span>Total Invoiced (accrual, informational)</span><span>${formatCurrency(income.totalInvoiced)}</span></div>
         <div class="summary-row muted"><span>Outstanding Receivables at year-end (informational)</span><span>${formatCurrency(income.outstandingReceivables)}</span></div>
       </div>

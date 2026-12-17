@@ -630,3 +630,34 @@ export function calculateExpenseTotals(expenses: ExpenseCostLike[]): ExpenseTota
 
   return { total, byType, companyPaid, outstandingReimbursements, unpaid };
 }
+
+
+// ============================================================
+// Sales tax (owner decision Dec 17 2026: North Carolina only; collected
+// sales tax is a LIABILITY owed to the state, never income, and never in
+// profit or the income-tax estimate). Master spec R4.
+// ============================================================
+
+/** Sales tax inside a set of revenue documents: each invoice's own tax
+ * plus the tax of every approved change order (a change order's tax is
+ * in its revenue whether it is still unbilled or already folded into an
+ * invoice line, so counting it once here always matches revenue). */
+export function sumSalesTax(
+  invoices: Array<{ tax?: number | null }>,
+  approvedChangeOrders: Array<{ status?: string; tax?: number | null }>
+): number {
+  const inv = invoices.reduce((s, i) => s + (Number(i.tax) || 0), 0);
+  const cos = approvedChangeOrders
+    .filter((c) => c.status === undefined || c.status === "approved")
+    .reduce((s, c) => s + (Number(c.tax) || 0), 0);
+  return Math.round((inv + cos) * 100) / 100;
+}
+
+/** The sales-tax part of one customer payment, cash basis: the payment
+ * is split in the same proportion as the invoice it pays (tax / total).
+ * Never more than the payment, never negative. */
+export function salesTaxShareOfPayment(paymentAmount: number, invoiceTotal: number, invoiceSalesTax: number): number {
+  if (!(invoiceTotal > 0) || !(invoiceSalesTax > 0) || !(paymentAmount > 0)) return 0;
+  const share = paymentAmount * Math.min(1, invoiceSalesTax / invoiceTotal);
+  return Math.round(share * 100) / 100;
+}

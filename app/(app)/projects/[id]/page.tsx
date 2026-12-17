@@ -539,12 +539,13 @@ function ProjectDetailContent() {
             {f ? (
               <dl className="divide-y divide-border">
                 <DetailRow name="Revenue (revised contract)" value={money(f.revisedTotal)} />
+                {f.salesTax > 0 && <DetailRow name="Less sales tax (owed to NC)" value={money(-f.salesTax)} />}
                 <DetailRow name="Labor (approved time)" value={money(f.laborCost)} />
                 {laborLines.length > 0 && <div className="py-1"><LaborByPerson lines={laborLines} /></div>}
                 <DetailRow name="Total costs" value={money(f.totalExpenses)} />
                 {f.outstandingTotal > 0 && <DetailRow name="Still owed to subs and agents" value={money(f.outstandingTotal)} tone="text-warning" />}
                 <DetailRow name="Estimated profit" value={money(f.netProfit)} tone={f.netProfit >= 0 ? "text-success" : "text-danger"} strong />
-                <DetailRow name="Actual profit (cash in − costs)" value={money(f.amountPaid - f.totalExpenses)} tone={f.amountPaid - f.totalExpenses >= 0 ? "text-success" : "text-danger"} strong />
+                <DetailRow name="Actual profit (cash in − costs)" value={money(f.amountPaidExTax - f.totalExpenses)} tone={f.amountPaidExTax - f.totalExpenses >= 0 ? "text-success" : "text-danger"} strong />
               </dl>
             ) : (
               <div className="text-muted-foreground">Not available.</div>

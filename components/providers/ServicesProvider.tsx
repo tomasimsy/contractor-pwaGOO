@@ -22,6 +22,7 @@ import { createAccountsPayableService } from "@/lib/services/accountsPayableServ
 import { createSupabaseCompanyDocumentService } from "@/lib/services/supabase/companyDocumentService";
 import { createSupabaseSubcontractorDocumentService } from "@/lib/services/supabase/subcontractorDocumentService";
 import { createSupabaseEmployeeWageReader } from "@/lib/services/supabase/payeePaymentService";
+import { getCompanyTaxSettings } from "@/lib/services/supabase/taxSettings";
 import { createSupabaseCompanyProfileService } from "@/lib/services/supabase/companyProfileService";
 import { createSupabaseEmailAutomationService } from "@/lib/services/supabase/emailAutomationService";
 import { createCpaPackageService } from "@/lib/services/cpaPackageService";
@@ -253,6 +254,8 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       teamAssignmentService,
       // Employee wages count when Payroll pays them, like every other cost.
       listEmployeeWages,
+      // Income-tax estimate rate the CPA sets (Tax Center).
+      getIncomeTaxRate: async (companyId) => (await getCompanyTaxSettings(supabase, companyId)).incomeTaxRate,
     });
     // After financialEngine — AP is a re-shape of getPayablesSummary.
     const accountsPayableService = createAccountsPayableService({ financialEngine });
@@ -260,7 +263,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     // header: the CPA package is cash-basis only and must never blend
     // FinancialEngine's committed-cost model into a report a CPA relies
     // on for what was actually paid.
-    const cpaPackageService = createCpaPackageService({ expenseService, paymentService, invoiceService, projectService, clientService, listEmployeeWages });
+    const cpaPackageService = createCpaPackageService({ expenseService, paymentService, invoiceService, projectService, clientService, listEmployeeWages, changeOrderService });
     const reconciliationCashFlowAdapter = createReconciliationCashFlowAdapter({ paymentService, expenseService });
     const bankReconciliationService = createBankReconciliationService({ financialStatementsService: reconciliationCashFlowAdapter });
 

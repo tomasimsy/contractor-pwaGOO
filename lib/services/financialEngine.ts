@@ -120,6 +120,8 @@ import {
   calculateExpenseTotals,
   calculateJobProfit,
   isJobComplete,
+  sumSalesTax,
+  salesTaxShareOfPayment,
   type DocumentTotal,
   type DepositValidation,
   type LineItemLike,
@@ -128,6 +130,7 @@ import {
   type ChangeOrderRevenueLike,
 } from "./financialCalculations";
 import { billedChangeOrderIds } from "./changeOrderInvoiceSync";
+import { salesTaxByInvoice } from "./salesTax";
 import type { ProjectService } from "./projectService";
 import type { EstimateService } from "./estimateService";
 import type { ChangeOrderService } from "./changeOrderService";
@@ -346,6 +349,10 @@ export interface FinancialEngineDeps {
    * approved hours. Job costing (project/estimate financials) always uses
    * hours worked, which is the right measure for one job. */
   listEmployeeWages?: ListEmployeeWages;
+  /** The income-tax estimate rate (0..1) the CPA set for the company
+   * (company_settings.income_tax_rate). Absent or unset = 0: no figure
+   * is invented. Owner decision Dec 17 2026. */
+  getIncomeTaxRate?: (companyId: UUID) => Promise<number>;
 }
 
 /** Inclusive date-range test on a plain YYYY-MM-DD string. Expense dates
@@ -732,11 +739,20 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     for (const [estimateId, amount] of laborByEstimate) if (projectEstimateIds.has(estimateId)) laborCost += amount;
 
     // ---------- COST + PROFIT ----------
+    // Sales tax is owed to the state, never income (owner decision Dec
+    // 17, R4): profit is measured against revenue WITHOUT it.
+    const salesTax = sumSalesTax(revenueInvoices, approvedChangeOrders);
+    const revenueExTax = Math.round((revisedTotal - salesTax) * 100) / 100;
+    // Cash received less its sales-tax share (same proportion as billed).
+    const amountPaidExTax = revisedTotal > 0
+      ? Math.round(amountPaid * Math.max(0, 1 - salesTax / revisedTotal) * 100) / 100
+      : amountPaid;
+
     // THE shared definition — the identical call getEstimateFinancials
     // makes, so a project and its estimates can never disagree about
     // what "total cost" or "net profit" mean. See
     // financialCalculations.calculateJobProfit.
-    const { totalExpenses, grossProfit, netProfit, profitMargin } = calculateJobProfit(revisedTotal, {
+    const { totalExpenses, grossProfit, netProfit, profitMargin } = calculateJobProfit(revenueExTax, {
       expenseItems,
       mileageCosts,
       subcontractorCosts,
@@ -759,6 +775,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       originalEstimateTotal,
       approvedChangeOrderTotal,
       revisedTotal,
+      salesTax,
+      revenueExTax,
+      amountPaidExTax,
       subcontractorCosts,
       agentCosts,
       expenseItems,
@@ -947,7 +966,29 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     // expense rows into `totalExpenses`, so an estimate's cost and
     // profit silently ignored mileage/subcontractor/agent cost and read
     // higher than its own project's. See calculateJobProfit.
-    const { totalExpenses, grossProfit, netProfit, profitMargin } = calculateJobProfit(revisedTotal, {
+    /* REVENUE BASIS (owner decision Dec 17, R5): final profit is the
+     * project page's basis, invoices and cash. Once this estimate has an
+     * invoice, revenue = its invoices + approved change orders not yet
+     * billed, exactly as getProjectFinancials counts them, so a
+     * one-estimate project shows the same profit on both pages. Before
+     * any invoice exists the contract price stands in ("projected").
+     * Either way sales tax is taken out (R4). */
+    const approvedChangeOrders = changeOrders.filter((co) => co.status === "approved");
+    let revenueBasis: "billed" | "projected" = "projected";
+    let grossRevenue = revisedTotal;
+    let salesTax = Math.round((calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate).tax
+      + approvedChangeOrders.reduce((t, co) => t + (Number(co.tax) || 0), 0)) * 100) / 100;
+    if (invoicesForEstimate.length > 0) {
+      revenueBasis = "billed";
+      const billed = approvedChangeOrders.length > 0
+        ? billedChangeOrderIds(await revenueInvoiceLines(estimate.companyId, invoicesForEstimate.map((inv) => inv.id)))
+        : new Set<UUID>();
+      grossRevenue = invoicesTotal + sumApprovedChangeOrderRevenue(approvedChangeOrders.filter((co) => !billed.has(co.id)));
+      salesTax = sumSalesTax(invoicesForEstimate, approvedChangeOrders);
+    }
+    const revenueExTax = Math.round((grossRevenue - salesTax) * 100) / 100;
+
+    const { totalExpenses, grossProfit, netProfit, profitMargin } = calculateJobProfit(revenueExTax, {
       expenseItems,
       mileageCosts,
       subcontractorCosts,
@@ -962,6 +1003,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       estimateTotal: estimate.total,
       approvedChangeOrderTotal,
       revisedTotal,
+      revenueBasis,
+      revenueExTax,
+      salesTax,
       invoicesTotal,
       amountPaid,
       remainingBalance,
@@ -1241,7 +1285,24 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       (p) => withinRange(p.paymentDate, scope.dateRange) && inScope(invoiceProjectId.get(p.invoiceId))
     );
 
-    return { invoicesAll, projectIds, companyExpenses, customerPayments };
+    // Sales tax inside those payments (R4): each payment carries the
+    // same share of tax as the invoice it pays.
+    const taxByInvoice = await coalesce(`salesTaxByInvoice:${co}:${scope.includeDeleted ?? false}`, () =>
+      salesTaxByInvoice(
+        invoicesAll,
+        (ids) => changeOrderService.listForProjects(ids),
+        (ids) => revenueInvoiceLines(co, ids)
+      )
+    );
+    const invoiceTotal = new Map(invoicesAll.map((inv) => [inv.id, inv.total] as const));
+    const salesTaxCollected = Math.round(
+      customerPayments.reduce(
+        (t, p) => t + salesTaxShareOfPayment(p.amount, invoiceTotal.get(p.invoiceId) ?? 0, taxByInvoice.get(p.invoiceId) ?? 0),
+        0
+      ) * 100
+    ) / 100;
+
+    return { invoicesAll, projectIds, companyExpenses, customerPayments, salesTaxCollected };
   }
 
   /** Real, persisted mileage cost for a scoped set of projects —
@@ -1264,7 +1325,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       coalesce(`projects:${scope.companyId}`, () => projectService.list({ companyId: scope.companyId })),
       getRealizedCashFlows(scope, filter),
     ]);
-    const { invoicesAll, projectIds, companyExpenses, customerPayments } = cashFlows;
+    const { invoicesAll, projectIds, companyExpenses, customerPayments, salesTaxCollected } = cashFlows;
 
     // A Filter narrows to a project subset — already applied identically
     // to every cash-flow source inside getRealizedCashFlows, so no
@@ -1276,7 +1337,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
 
     // Cash-basis, period-scoped — see file header for why this is a
     // DIFFERENT model than getProjectFinancials' committed-cost figures.
-    const totalRevenue = asRealizedCost(customerPayments.reduce((sum, p) => sum + p.amount, 0));
+    // Sales tax collected is owed to the state, never income (R4).
+    const cashReceived = Math.round(customerPayments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+    const totalRevenue = asRealizedCost(Math.round((cashReceived - salesTaxCollected) * 100) / 100);
 
     // CASH BASIS, like revenue: an expense counts once it is PAID, in the
     // period of its date. An unpaid vendor bill is not yet money out — it
@@ -1365,7 +1428,8 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       (inv) => isBilledInvoice(inv) && withinRange((inv.issueDate ?? inv.createdAt).slice(0, 10), scope.dateRange)
     );
     const totalInvoiced = periodInvoices.reduce((sum, inv) => sum + inv.total, 0);
-    const totalPaid = totalRevenue; // same normalized source (real payments), not invoice.amount_paid
+    // Every dollar received, tax included: invoices are billed with tax.
+    const totalPaid = cashReceived; // same normalized source (real payments), not invoice.amount_paid
     const totalOutstanding = totalInvoiced - totalPaid;
 
     // Lifetime outstanding payables — not period-scoped, matches
@@ -1387,6 +1451,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       companyId: scope.companyId,
       range: scope.dateRange,
       totalRevenue,
+      salesTaxCollected,
       subcontractorPaid,
       agentPaid,
       agentCommissionPaid,
@@ -1613,14 +1678,20 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     };
   }
 
-  async function getTaxSummary(scope: QueryScope & { dateRange: DateRange }, taxRate = 0.25, filter?: Filter): Promise<TaxSummary> {
-    const { projectIds, companyExpenses, customerPayments } = await getRealizedCashFlows(scope, filter);
+  async function getTaxSummary(scope: QueryScope & { dateRange: DateRange }, taxRate?: number, filter?: Filter): Promise<TaxSummary> {
+    const { projectIds, companyExpenses, customerPayments, salesTaxCollected } = await getRealizedCashFlows(scope, filter);
+    // The rate is a company setting the CPA controls (owner decision
+    // Dec 17); no hard-coded default. A caller may still pass one.
+    const rate = taxRate ?? (deps.getIncomeTaxRate ? await deps.getIncomeTaxRate(scope.companyId) : 0);
 
     // Taxable revenue = payments actually RECEIVED, cash-basis — an
     // unpaid invoice is not taxable income, so this deliberately does
     // NOT use invoicesTotal (billed) the way revisedTotal does at the
     // project level.
-    const taxableRevenue = asRealizedCost(customerPayments.reduce((sum, p) => sum + p.amount, 0));
+    // Sales tax inside those payments is the state's money, not income (R4).
+    const taxableRevenue = asRealizedCost(
+      Math.round((customerPayments.reduce((sum, p) => sum + p.amount, 0) - salesTaxCollected) * 100) / 100
+    );
 
     // Same cash-basis, period-scoped expense set getCompanyFinancials
     // uses — one rule, so "deductible expenses" on the tax report and
@@ -1661,7 +1732,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       deductibleExpenses,
       approvedCosts,
       netTaxableIncome,
-      estimatedTaxLiability: netTaxableIncome > 0 ? netTaxableIncome * taxRate : 0,
+      salesTaxCollected,
+      taxRate: rate,
+      estimatedTaxLiability: netTaxableIncome > 0 ? Math.round(netTaxableIncome * rate * 100) / 100 : 0,
     };
   }
 

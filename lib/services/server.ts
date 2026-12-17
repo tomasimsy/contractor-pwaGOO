@@ -133,7 +133,7 @@ export function createServerAppServices(
   // Cash-basis only — see cpaPackageService.ts's header for why this is
   // never given financialEngine.
   const cpaPackageService = createCpaPackageService({
-    expenseService, paymentService, invoiceService, projectService, clientService,
+    expenseService, paymentService, invoiceService, projectService, clientService, changeOrderService,
     // W-2 wages paid through Payroll — not expense rows, so passed in.
     listEmployeeWages: createSupabaseEmployeeWageReader(supabase),
   });

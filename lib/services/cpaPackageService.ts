@@ -25,6 +25,9 @@ import type { PaymentService, CustomerPayment } from "./paymentService";
 import type { InvoiceService, Invoice } from "./invoiceService";
 import type { ProjectService } from "./projectService";
 import type { ClientService } from "./clientService";
+import type { ChangeOrderService } from "./changeOrderService";
+import { salesTaxByInvoice } from "./salesTax";
+import { salesTaxShareOfPayment } from "./financialCalculations";
 import { isBilledInvoice, isRevenueInvoice } from "./financialEngine";
 
 export interface CpaPackageDeps {
@@ -37,6 +40,9 @@ export interface CpaPackageDeps {
    * without this the package would leave W-2 wages out of expenses and
    * profit entirely. Optional so existing callers keep working. */
   listEmployeeWages?: ListEmployeeWages;
+  /** Lets the package find sales tax folded into change-order invoice
+   * lines. Optional: without it only invoice.tax is split out. */
+  changeOrderService?: Pick<ChangeOrderService, "listForProjects">;
 }
 
 /** Every cost row the package reports on: the expense rows, plus one paid
@@ -110,6 +116,12 @@ export interface IncomeSummary {
    * (a payment against a later-voided invoice still counts: the cash
    * moved — see docs/CPA_YEAR_END_PACKAGE.md §5, v1 decision 2). */
   totalCashCollected: number;
+  /** Sales tax inside totalCashCollected: owed to the state (NC), not
+   * income (owner decision Dec 17 2026). */
+  salesTaxCollected: number;
+  /** totalCashCollected less salesTaxCollected: the income figure net
+   * profit is measured from. */
+  taxableIncome: number;
   /** Snapshot as of Dec 31 of the tax year — informational, not part
    * of taxable income. */
   outstandingReceivables: number;
@@ -135,6 +147,23 @@ async function getIncomeSummary(deps: CpaPackageDeps, companyId: UUID, taxYear: 
   const yearPayments = payments.filter((p) => inTaxYear(p.paymentDate, taxYear));
   const totalCashCollected = money(yearPayments.reduce((sum, p) => sum + p.amount, 0));
 
+  // Each payment carries the same share of sales tax as its invoice.
+  const taxByInvoice = deps.changeOrderService
+    ? await salesTaxByInvoice(
+        invoices,
+        (ids) => deps.changeOrderService!.listForProjects(ids),
+        async (ids) => {
+          const m = await deps.invoiceService.listLineItemsForInvoices(ids);
+          return ids.map((id) => m.get(id) ?? []);
+        }
+      )
+    : new Map(invoices.map((inv) => [inv.id, Number(inv.tax) || 0] as const));
+  const invoiceTotal = new Map(invoices.map((inv) => [inv.id, inv.total] as const));
+  const salesTaxCollected = money(
+    yearPayments.reduce((t, p) => t + salesTaxShareOfPayment(p.amount, invoiceTotal.get(p.invoiceId) ?? 0, taxByInvoice.get(p.invoiceId) ?? 0), 0)
+  );
+  const taxableIncome = money(totalCashCollected - salesTaxCollected);
+
   const paidByInvoice = new Map<UUID, number>();
   for (const p of payments) paidByInvoice.set(p.invoiceId, (paidByInvoice.get(p.invoiceId) ?? 0) + p.amount);
   const outstandingReceivables = money(
@@ -150,7 +179,7 @@ async function getIncomeSummary(deps: CpaPackageDeps, companyId: UUID, taxYear: 
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, amount]) => ({ month, amount: money(amount) }));
 
-  return { taxYear, totalInvoiced, totalCashCollected, outstandingReceivables, byMonth };
+  return { taxYear, totalInvoiced, totalCashCollected, salesTaxCollected, taxableIncome, outstandingReceivables, byMonth };
 }
 
 // ============================================================
@@ -479,7 +508,7 @@ export interface CpaYearEndPackage {
   expenses: ExpenseSummary;
   payees: PayeeReport;
   transactions: DetailedTransactionReport;
-  /** Simple cash-basis Net Profit/Loss — income.totalCashCollected minus
+  /** Simple cash-basis Net Profit/Loss — income.taxableIncome (cash collected less sales tax) minus
    * expenses.grandTotal. Not a new calculation: both operands are
    * already-computed totals from the two reports above, straight
    * subtraction, no separate report/data source. Deliberately NOT the
@@ -514,7 +543,8 @@ export function createCpaPackageService(deps: CpaPackageDeps): CpaPackageService
       getPayeeReport(deps, companyId, taxYear),
       getDetailedTransactionReport(deps, companyId, taxYear),
     ]);
-    const netProfitLoss = money(income.totalCashCollected - expenses.grandTotal);
+    // Sales tax collected is not income (owner decision Dec 17 2026).
+    const netProfitLoss = money(income.taxableIncome - expenses.grandTotal);
     return { companyId, taxYear, income, expenses, payees, transactions, netProfitLoss };
   }
 
