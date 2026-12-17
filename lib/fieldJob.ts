@@ -216,6 +216,12 @@ export function fieldJobApi(supabase: SupabaseClient) {
       });
       if (error) fail(error.message);
     },
+
+    /** Delete one of the caller's own expenses (soft delete; the office can restore it). */
+    async deleteExpense(expenseId: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_delete_expense", { p_expense_id: expenseId });
+      if (error) fail(error.message);
+    },
   };
 }
 

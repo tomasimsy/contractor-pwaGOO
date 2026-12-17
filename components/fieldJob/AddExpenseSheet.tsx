@@ -43,6 +43,7 @@ export function AddExpenseSheet({
   expense,
   onClose,
   onSave,
+  onDelete,
 }: {
   open: boolean;
   jobName: string;
@@ -50,6 +51,8 @@ export function AddExpenseSheet({
   expense?: FieldExpense | null;
   onClose: () => void;
   onSave: (input: ExpenseSheetInput) => Promise<void>;
+  /** Shown only when editing. */
+  onDelete?: () => Promise<void>;
 }) {
   const editing = !!expense;
   const [amountText, setAmountText] = useState("");
@@ -62,6 +65,7 @@ export function AddExpenseSheet({
   const [scanning, setScanning] = useState<Parameters<ReceiptScanProgress>[0] | null>(null);
   const [filledFromScan, setFilledFromScan] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const scanToken = useRef(0);
@@ -87,6 +91,7 @@ export function AddExpenseSheet({
     setFilledFromScan(false);
     setError(null);
     setSaving(false);
+    setConfirmDelete(false);
     if (fileRef.current) fileRef.current.value = "";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -167,6 +172,19 @@ export function AddExpenseSheet({
     } catch (err) {
       setError(err instanceof Error ? err.message : "The expense was not saved.");
       setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!onDelete) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onDelete();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The expense was not deleted.");
+      setSaving(false);
+      setConfirmDelete(false);
     }
   }
 
@@ -317,6 +335,26 @@ export function AddExpenseSheet({
         >
           {saving ? "Saving…" : scanning ? "Reading receipt…" : editing ? "Save changes" : "Save expense"}
         </button>
+
+        {editing && onDelete && (
+          <div className="mt-2 flex min-h-11 items-center justify-center gap-4 text-[14px]">
+            {confirmDelete ? (
+              <>
+                <span className="text-[var(--doc-muted)]">Delete this expense?</span>
+                <button type="button" onClick={remove} disabled={saving} className="min-h-10 px-1 font-semibold text-[var(--doc-danger)] disabled:opacity-60">
+                  Delete
+                </button>
+                <button type="button" onClick={() => setConfirmDelete(false)} disabled={saving} className="min-h-10 px-1 font-medium text-[var(--doc-muted)]">
+                  Keep
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirmDelete(true)} disabled={saving} className="min-h-10 px-2 font-medium text-[var(--doc-danger)]">
+                Delete expense
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

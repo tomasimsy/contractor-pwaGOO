@@ -329,6 +329,15 @@ export default function FieldJobPage() {
         jobName={job.projectName ?? job.title}
         expense={editingExpense}
         onClose={closeExpense}
+        onDelete={
+          editingExpense
+            ? async () => {
+                await api.deleteExpense(editingExpense.id);
+                closeExpense();
+                await load();
+              }
+            : undefined
+        }
         onSave={async (input) => {
           if (editingExpense) {
             await api.updateExpense({ estimateId, expenseId: editingExpense.id, ...input });
