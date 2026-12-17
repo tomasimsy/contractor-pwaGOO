@@ -21,7 +21,7 @@ import type { Invoice } from "@/lib/services/invoiceService";
 import type { CustomerPayment } from "@/lib/services/paymentService";
 import type { SubcontractorAssignment } from "@/lib/services/subcontractorService";
 import type { AgentAssignment } from "@/lib/services/agentCommissionService";
-import { calculateChangeOrderRevenue } from "@/lib/services/financialCalculations";
+import { calculateChangeOrderRevenue, isJobComplete } from "@/lib/services/financialCalculations";
 import { EXPENSE_TYPE_LABEL, type Expense } from "@/lib/services";
 import type { AuditLogEntry, ProjectStatus, EstimateStatus, ChangeOrderStatus, ProjectFinancials } from "@/lib/services";
 import { HowItWorks } from "@/components/ui/HowItWorks";
@@ -154,7 +154,7 @@ function ProjectDetailContent() {
           nameById: new Map(people.map((p) => [p.id, p.name])),
           estimateIds,
           jobPays,
-          completedEstimateIds: project?.status === "completed" ? estimateIds : new Set(),
+          completedEstimateIds: new Set(estimateList.filter((e) => isJobComplete(e)).map((e) => e.id)),
         })
       );
     } catch {

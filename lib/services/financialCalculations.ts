@@ -237,20 +237,22 @@ export function derivePaymentStatus(totalAmount: number, amountPaid: number): Pa
 // Payable state — is somebody assigned to a job still owed money?
 // ============================================================
 
-/** Which estimate/project statuses mean "the work is done, so the
- * people who worked it should be paid".
+/** THE rule for "is this job done, so the people who worked it have
+ * earned their pay" (owner decision Dec 17 2026: the field taps Done and
+ * the office confirms; that sets estimates.job_completed_at).
  *
- * Deliberately a single exported constant, because the live data has
- * drifted: `converted` (3 rows) and `converted_to_invoice` (17) both
- * exist alongside `completed` (6). Any set that omits one of those
- * silently never prompts for those jobs. One list, one place to fix. */
-export const JOB_COMPLETE_ESTIMATE_STATUSES = [
-  "completed",
-  "converted",
-  "converted_to_invoice",
-] as const;
-
-export const JOB_COMPLETE_PROJECT_STATUSES = ["completed"] as const;
+ * Per ESTIMATE, never per project: a project can hold several jobs, and
+ * completing or archiving one must never touch another (R2). Project
+ * status plays no part, so archiving a finished project keeps its pay
+ * earned (R1). The job_completion migration backfilled this marker for
+ * every estimate whose project was completed or archived, and for the
+ * legacy `completed`/`converted` estimate statuses.
+ *
+ * Every screen that asks "complete?" (Payroll, labor cost, payables,
+ * Expenses filter, estimate and project pages) calls this one function. */
+export function isJobComplete(estimate: { jobCompletedAt?: string | null } | null | undefined): boolean {
+  return !!estimate?.jobCompletedAt;
+}
 
 export type PayableState =
   /** Work isn't finished — nothing is owed yet, so stay silent. */

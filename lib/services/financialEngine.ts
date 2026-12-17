@@ -119,6 +119,7 @@ import {
   calculateAgentCommissionSplit,
   calculateExpenseTotals,
   calculateJobProfit,
+  isJobComplete,
   type DocumentTotal,
   type DepositValidation,
   type LineItemLike,
@@ -508,7 +509,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       const project = projectById.get(est.projectId);
       estimateProjectId.set(est.id, est.projectId);
       endDateByEstimate.set(est.id, project?.endDate ?? null);
-      if (project?.status === "completed") completed.add(est.id);
+      if (isJobComplete(est)) completed.add(est.id);
     }
     return { entries, applied: applyJobPay(entries, jobPays, completed), estimateProjectId, endDateByEstimate };
   }

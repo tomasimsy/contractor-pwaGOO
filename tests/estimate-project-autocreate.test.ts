@@ -3,8 +3,9 @@
  * lib/services/estimateCreationWorkflow.ts.
  *
  * Creating an estimate no longer requires picking a project by hand.
- * The project follows from the CLIENT: reuse their first open project,
- * or create exactly one "<Client> Project" and reuse it from then on.
+ * One project per job (owner decision Dec 17 2026): an open project of
+ * the client's is reused only while it has no estimate; otherwise each
+ * new estimate gets its own project, named "<Client> – <title>".
  *
  * These tests run against the in-memory service stack, so they exercise
  * the real ProjectService/EstimateService contracts and the real
@@ -43,7 +44,7 @@ const estimateInput = (unitPrice = 5000) => ({
 });
 
 describe("Estimate create: existing client WITH a project", () => {
-  test("reuses the client's project instead of creating another", async () => {
+  test("reuses the client's EMPTY project instead of creating another", async () => {
     const existing = await services.projectService.create({
       companyId: COMPANY_ID, clientId: CLIENT_ID, name: "Acme — Warehouse Reroof",
     });
@@ -97,7 +98,7 @@ describe("Estimate create: existing client WITHOUT a project", () => {
     const result = await createEstimateForClient(deps(), estimateInput());
 
     expect(result.projectCreated).toBe(true);
-    expect(result.project?.name).toBe("Acme Roofing Project");
+    expect(result.project?.name).toBe("Acme Roofing – Roof replacement quote");
     expect(defaultProjectName(CLIENT_NAME)).toBe("Acme Roofing Project");
 
     // Populated exactly like a manual creation: company, client, name,
@@ -113,22 +114,14 @@ describe("Estimate create: existing client WITHOUT a project", () => {
     expect(result.estimate.title).toBe("Roof replacement quote");
   });
 
-  test("only ONE default project is auto-created per client, however many estimates follow", async () => {
+  test("each new estimate gets its OWN project: one job never shares with another", async () => {
     const first = await createEstimateForClient(deps(), estimateInput(1000));
     const second = await createEstimateForClient(deps(), estimateInput(2000));
-    const third = await createEstimateForClient(deps(), estimateInput(3000));
 
     expect(first.projectCreated).toBe(true);
-    expect(second.projectCreated).toBe(false);
-    expect(third.projectCreated).toBe(false);
-
-    // All three estimates share the one project.
-    expect(second.estimate.projectId).toBe(first.estimate.projectId);
-    expect(third.estimate.projectId).toBe(first.estimate.projectId);
-
-    const projects = await services.projectService.list({ companyId: COMPANY_ID });
-    expect(projects).toHaveLength(1);
-    expect(projects[0].name).toBe("Acme Roofing Project");
+    expect(second.projectCreated).toBe(true);
+    expect(second.estimate.projectId).not.toBe(first.estimate.projectId);
+    expect(await services.projectService.list({ companyId: COMPANY_ID })).toHaveLength(2);
   });
 
   test("two different clients each get their own project", async () => {
@@ -136,7 +129,7 @@ describe("Estimate create: existing client WITHOUT a project", () => {
     await createEstimateForClient(deps(), { ...estimateInput(), clientId: "client-beta", clientName: "Beta Builders" });
 
     const projects = await services.projectService.list({ companyId: COMPANY_ID });
-    expect(projects.map((p) => p.name).sort()).toEqual(["Acme Roofing Project", "Beta Builders Project"]);
+    expect(projects.map((p) => p.name).sort()).toEqual(["Acme Roofing – Roof replacement quote", "Beta Builders – Roof replacement quote"]);
   });
 
   test("resolveProjectForClient is stable: it returns the same project every time", async () => {

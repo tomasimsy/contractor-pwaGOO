@@ -832,6 +832,23 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return updated;
   }
 
+  async function markJobComplete(estimateId: UUID): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    if (estimate.jobCompletedAt) return estimate;
+    const updated = { ...estimate, jobCompletedAt: now(), jobCompletedBy: null };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
+  async function undoJobComplete(estimateId: UUID): Promise<Estimate> {
+    const estimate = store.estimates.get(estimateId);
+    if (!estimate) throw new Error("Estimate not found.");
+    const updated = { ...estimate, jobCompletedAt: null, jobCompletedBy: null };
+    store.estimates.set(estimateId, updated);
+    return updated;
+  }
+
   /** Mirrors the Supabase implementation's rules exactly — roofing =
    * area line items PLUS each area's estimatedRepairCost; standard =
    * estimate_items. If these two drift, the tests stop proving
@@ -907,7 +924,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
       case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
       case "invoiced": rows = rows.filter((e) => e.status === "converted_to_invoice" && activeExcluded(e)); break;
       case "rejected": rows = rows.filter((e) => e.status === "rejected" && activeExcluded(e)); break;
-      case "completed": rows = rows.filter((e) => projectFor(e)?.status === "completed"); break;
+      case "completed": rows = rows.filter((e) => !!e.jobCompletedAt); break;
       case "archived": rows = rows.filter((e) => projectFor(e)?.status === "archived"); break;
       case "all": default: break;
     }
@@ -953,7 +970,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     }
     return out;
   }
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion

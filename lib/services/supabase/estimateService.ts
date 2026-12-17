@@ -103,6 +103,8 @@ interface EstimateRow {
   profile_id: string | null;
   closed_out_at?: string | null;
   closed_out_reason?: string | null;
+  job_completed_at?: string | null;
+  job_completed_by?: string | null;
 }
 
 /** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
@@ -168,6 +170,8 @@ function rowToEstimate(row: EstimateRow): Estimate {
     deleteReason: row.delete_reason,
     closedOutAt: row.closed_out_at ?? null,
     closedOutReason: (row.closed_out_reason as CloseOutReason | null | undefined) ?? null,
+    jobCompletedAt: row.job_completed_at ?? null,
+    jobCompletedBy: row.job_completed_by ?? null,
   };
 }
 
@@ -1082,6 +1086,34 @@ export function createSupabaseEstimateService(
     return rowToEstimate(data as EstimateRow);
   }
 
+  async function markJobComplete(estimateId: UUID): Promise<Estimate> {
+    const current = await getById(estimateId);
+    if (!current) throw new Error("Estimate not found.");
+    if (current.jobCompletedAt) return current;
+    const actorId = await currentUserId();
+    const { data, error } = await supabase
+      .from("estimates")
+      .update({ job_completed_at: new Date().toISOString(), job_completed_by: actorId })
+      .eq("id", estimateId)
+      .is("job_completed_at", null)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to mark the job complete: ${error.message}`);
+    return data ? rowToEstimate(data as EstimateRow) : ((await getById(estimateId)) ?? current);
+  }
+
+  async function undoJobComplete(estimateId: UUID): Promise<Estimate> {
+    const { data, error } = await supabase
+      .from("estimates")
+      .update({ job_completed_at: null, job_completed_by: null })
+      .eq("id", estimateId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to reopen the job: ${error.message}`);
+    if (!data) throw new Error("Estimate not found.");
+    return rowToEstimate(data as EstimateRow);
+  }
+
   const LIST_PAGE_SORT_COLUMN: Record<string, string> = {
     createdAt: "created_at",
     updatedAt: "updated_at",
@@ -1150,7 +1182,9 @@ export function createSupabaseEstimateService(
         query = query.eq("status", "rejected").neq("project.status", "archived");
         break;
       case "completed":
-        query = query.eq("project.status", "completed");
+        // The JOB is done (owner decision Dec 17): per estimate, so one
+        // finished job never drags the rest of a shared project along.
+        query = query.not("job_completed_at", "is", null);
         break;
       case "archived":
         query = query.eq("project.status", "archived");
@@ -1215,5 +1249,5 @@ export function createSupabaseEstimateService(
     if (clientId && row.client_id !== clientId) throw new Error("This property belongs to a different client.");
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }

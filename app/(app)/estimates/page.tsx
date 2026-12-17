@@ -443,10 +443,10 @@ function EstimatesListContent() {
                       Closed {new Date(estimate.closedOutAt).toLocaleDateString()}
                       {estimate.closedOutReason ? ` · ${CLOSE_OUT_REASON_LABEL[estimate.closedOutReason] ?? ""}` : ""}
                     </div>
-                  ) : (NEXT_STEP[estimate.status] || estimate.projectStatus === "completed") && (
+                  ) : (NEXT_STEP[estimate.status] || !!estimate.jobCompletedAt) && (
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-emerald-700/80">
                       {NEXT_STEP[estimate.status] && <span>{NEXT_STEP[estimate.status]}</span>}
-                      {estimate.projectStatus === "completed" && (
+                      {!!estimate.jobCompletedAt && (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">Job complete</span>
                       )}
                     </div>
@@ -561,10 +561,10 @@ function EstimatesListContent() {
                 </div>
               </div>
 
-              {!estimate.closedOutAt && (NEXT_STEP[estimate.status] || estimate.projectStatus === "completed") && (
+              {!estimate.closedOutAt && (NEXT_STEP[estimate.status] || !!estimate.jobCompletedAt) && (
                 <div className="-mt-1 flex flex-wrap items-center gap-2 text-[11px] text-white/80">
                   {NEXT_STEP[estimate.status] && <span>{NEXT_STEP[estimate.status]}</span>}
-                  {estimate.projectStatus === "completed" && (
+                  {!!estimate.jobCompletedAt && (
                     <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">Job complete</span>
                   )}
                 </div>
