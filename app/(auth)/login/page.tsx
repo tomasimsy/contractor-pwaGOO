@@ -4,29 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
-import { NAV_GROUPS } from "@/lib/navigation";
-import { hasPermission, type Role } from "@/lib/services/permissions";
+import { landingPageForRole } from "@/lib/navigation";
+import type { Role } from "@/lib/services/permissions";
 
-/** Where to land after signing in — always /dashboard used to be
- * fine when every real role could see it, but Dashboard is now
- * admin-only (and future restricted roles like field_lead have even
- * less), so a hardcoded redirect there would land them straight on
- * "Access Denied." Reuses the exact same permission check the sidebar
- * itself filters nav items with, so "can they see it in the sidebar"
- * and "can they land here after login" never disagree. */
+/** Where to land after signing in: field agents go straight to Today,
+ * everyone else to the first page they can see (lib/navigation.ts). */
 async function resolveLandingPage(userId: string): Promise<string> {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-  const role = profile?.role as Role | undefined;
-  if (!role) return "/dashboard";
-  for (const group of NAV_GROUPS) {
-    for (const item of group.items) {
-      if (item.roles && !item.roles.includes(role)) continue;
-      if (!item.permission || hasPermission(role, item.permission.resource, item.permission.action)) {
-        return item.href;
-      }
-    }
-  }
-  return "/dashboard";
+  return landingPageForRole(profile?.role as Role | undefined);
 }
 
 export default function LoginPage() {
@@ -46,7 +31,7 @@ export default function LoginPage() {
       setError(signInError.message);
       return;
     }
-    // Send each role to its first page (an employee lands on Timesheets).
+    // Field agents land on Today; other roles on their first page.
     const userId = signInData.user?.id;
     router.push(userId ? await resolveLandingPage(userId) : "/dashboard");
     router.refresh();
