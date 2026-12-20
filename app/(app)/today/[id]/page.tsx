@@ -26,6 +26,7 @@ import { DefectDialog, RatesDialog } from "@/components/fieldJob/SheetDialogs";
 import { DefectsPanel, TagBadge } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
+import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
 import { insertPair, parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
@@ -121,6 +122,8 @@ export default function FieldJobPage() {
   const day = search.get("day") || toLocalDate(new Date());
   const { profile } = useAuth();
   const api = useMemo(() => fieldJobApi(supabase), []);
+  const reports = useMemo(() => fieldReportsApi(supabase), []);
+  const [report, setReport] = useState<ReportDates | null>(null);
 
   const [job, setJob] = useState<FieldJob | null>(null);
   const [ticket, setTicket] = useState<{ type: string | null; disclaimer: string | null } | null>(null);
@@ -160,6 +163,7 @@ export default function FieldJobPage() {
       }
       setJob(j);
       void api.tickets([estimateId]).then((m) => setTicket(m.get(estimateId) ?? null));
+      void reports.mine(estimateId).then(setReport);
       const [n, p, x, d] = await Promise.all([
         api.notes(estimateId),
         api.photos(estimateId),
@@ -175,7 +179,7 @@ export default function FieldJobPage() {
     } finally {
       setLoading(false);
     }
-  }, [api, estimateId, day]);
+  }, [api, reports, estimateId, day]);
 
   useEffect(() => {
     if (!profile) return;
@@ -319,6 +323,33 @@ export default function FieldJobPage() {
           </div>
         </div>
       </div>
+
+      {report && sheet.canEdit && (() => {
+        const st = reportStatus(report, job.status);
+        const back = st === "needs_changes";
+        const done = st === "submitted" || st === "sent";
+        return (
+          <div className={`mx-auto mb-3 flex max-w-[1180px] flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-[13.5px] ${back ? "border-danger/40 bg-danger/5" : "border-[var(--doc-line)] bg-[var(--doc-surface)]"}`}>
+            <div className="min-w-0 flex-1">
+              {back ? (
+                <><span className="font-bold text-danger">Office sent this back.</span> {report.returnNote ?? "Check the report and submit again."}</>
+              ) : done ? (
+                <span className="text-[var(--doc-muted)]">Report {st === "sent" ? "sent to the customer" : `submitted ${when(report.submittedAt!)}`}. You can still edit; submit again if you change it.</span>
+              ) : (
+                <span className="text-[var(--doc-muted)]">When the defects, photos and notes are in, submit the report to the office.</span>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => run("submit", async () => { await reports.submit(estimateId); showToast("Report submitted"); })}
+              className="min-h-10 shrink-0 rounded-lg bg-[var(--doc-accent)] px-4 text-[13.5px] font-bold text-white disabled:opacity-60 sm:min-h-9"
+            >
+              {busy === "submit" ? "…" : done ? "Submit again" : "Submit report"}
+            </button>
+          </div>
+        );
+      })()}
 
       {error && <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
