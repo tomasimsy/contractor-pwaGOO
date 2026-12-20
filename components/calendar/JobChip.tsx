@@ -50,7 +50,7 @@ export function JobChip({
       }}
       onDragEnd={() => onDragEnd?.()}
       {...pointerHandlers}
-      title={`${job.name} — ${meta.label}${job.fieldStatusToday ? ` · ${job.fieldStatusToday} today` : ""}${crewTitle}`}
+      title={`${job.ticketLabel ? `${job.ticketLabel} · ` : ""}${job.name} — ${meta.label}${job.fieldStatusToday ? ` · ${job.fieldStatusToday} today` : ""}${crewTitle}`}
       style={chipStyle(job.status)}
       className={cn(
         "group flex items-center gap-1.5 rounded-md font-medium transition-[filter]",
@@ -65,6 +65,9 @@ export function JobChip({
         style={dotStyle(job.status)}
         aria-hidden="true"
       />
+      {job.ticketLabel && !compact && (
+        <span className="shrink-0 text-[10px] font-bold tracking-[0.04em] opacity-75">{job.ticketLabel}</span>
+      )}
       <span className="truncate">{job.name}</span>
       {showFieldStatus && job.fieldStatusToday && (
         <span className="sr-only">{` ${job.fieldStatusToday} today`}</span>
