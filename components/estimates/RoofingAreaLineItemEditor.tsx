@@ -53,6 +53,8 @@ export interface RoofingAreaLineItemEditorHandle {
   save: (companyIdOverride?: UUID, areaIdOverride?: UUID) => Promise<void>;
   /** Adds an empty row of the given category. */
   addItem: (category?: DraftAreaLineItem["category"]) => void;
+  /** Appends filled rows (Quick quote). */
+  appendItems: (rows: Omit<DraftAreaLineItem, "sequenceNumber">[]) => void;
 }
 
 export type DraftAreaLineItem = Omit<EstimateAreaLineItemCreateInput, "areaId" | "companyId">;
@@ -136,6 +138,10 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
     ]);
   }
 
+  function appendItems(rows: Omit<DraftAreaLineItem, "sequenceNumber">[]) {
+    setItems((prev) => [...prev, ...rows.map((r, i) => ({ ...r, sequenceNumber: prev.length + i }))]);
+  }
+
   function removeItem(index: number) {
     setItems((prev) => prev.filter((_, i) => i !== index));
   }
@@ -181,7 +187,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
     }
   }, [areaId, companyId, items, estimateAreaLineItemService, onSaved]);
 
-  useImperativeHandle(ref, () => ({ save: handleSave, addItem }), [handleSave]);
+  useImperativeHandle(ref, () => ({ save: handleSave, addItem, appendItems }), [handleSave]);
 
   const subtotal = calculateSubtotal(items.map((item) => ({ total: calculateLineItemTotal(item) })));
 
