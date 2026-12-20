@@ -140,6 +140,12 @@ export default function TodayPage() {
         })}
       </div>
 
+      {profile?.role && profile.role !== "employee" && (
+        <div className="-mt-2 mb-3 flex justify-end">
+          <Link href="/today/catalog" className="text-[13px] font-semibold text-[var(--doc-accent-strong)]">Catalog prices ›</Link>
+        </div>
+      )}
+
       {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
       {loading ? (

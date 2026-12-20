@@ -41,7 +41,9 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   estimateId: string | null;
   projectId: string;
   projects: Project[];
-}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects }, ref) {
+  /** Names of the people picked (field agents, then crew); feeds Quick quote's tech count. */
+  onPeopleChange?: (names: string[]) => void;
+}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects, onPeopleChange }, ref) {
   const { teamAssignmentService, employeeService, projectService } = useServices();
 
   const [agentOptions, setAgentOptions] = useState<Option[]>([]);
@@ -111,6 +113,15 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
       .catch((err) => !cancelled && setLoadError(err instanceof Error ? err.message : "Couldn't load who is on this job."));
     return () => { cancelled = true; };
   }, [estimateId, teamAssignmentService, employeeService]);
+
+  const peopleKey = useMemo(() => {
+    const label = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? "";
+    return [...agentIds.map((id) => label(agentOptions, id)), ...crewIds.map((id) => label(crewOptions, id))].filter(Boolean).join("\u0000");
+  }, [agentIds, crewIds, agentOptions, crewOptions]);
+  useEffect(() => {
+    onPeopleChange?.(peopleKey ? peopleKey.split("\u0000") : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peopleKey]);
 
   // Dates and details come from the chosen project, and follow it when it changes.
   const project = projects.find((p) => p.id === projectId) ?? null;

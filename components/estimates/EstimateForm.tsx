@@ -78,6 +78,8 @@ import type { Client } from "@/lib/services/clientService";
 import type { CompanyProfile } from "@/lib/services/companyProfileService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { FieldScheduleSection, type FieldScheduleSectionRef } from "./FieldScheduleSection";
+import { QuickQuotePanel } from "./QuickQuotePanel";
+import type { QuoteLine } from "@/lib/quickQuote";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 
@@ -1568,6 +1570,20 @@ export function EstimateForm({
   const createdRef = useRef<{ id: string; redirectTo: string } | null>(null);
   // "Who goes and when": field agents, crew, dates, job details (document layout).
   const scheduleRef = useRef<FieldScheduleSectionRef>(null);
+  const [assignedNames, setAssignedNames] = useState<string[]>([]);
+  const [quoteNote, setQuoteNote] = useState<string | null>(null);
+  /** Quick quote's "Add to estimate": roof estimates get the general area, standard ones the line items. */
+  const addQuoteLines = (lines: QuoteLine[]) => {
+    setQuoteNote(null);
+    if (estimateType === "roofing") {
+      const general = roofingAreas.find((a) => a.areaName === GENERAL_AREA_NAME);
+      if (!general || !roofAreasRef.current?.appendLineItems(general.id, lines)) {
+        setQuoteNote("Couldn't find the general items area to add these to. Add one under Scope, then try again.");
+      }
+      return;
+    }
+    setLineItems([...lineItems, ...lines.map((l) => ({ ...l, groupName: null }))]);
+  };
   const [error, setError] = useState<string | null>(null);
   // A save error (e.g. "Discount cannot exceed...") should not stay on screen
   // after the user has changed the numbers it refers to.
@@ -2148,7 +2164,7 @@ export function EstimateForm({
       {isDocLayout(layout) ? (<>
         <StepCard n={1} title="Who and where" errors={[fieldErrors.client, fieldErrors.property].filter(Boolean).length}>
           <JobSection {...jobSectionProps} />
-          <FieldScheduleSection ref={scheduleRef} companyId={profile?.companyId ?? null} estimateId={estimate?.id ?? null} projectId={projectId} projects={projects} />
+          <FieldScheduleSection ref={scheduleRef} companyId={profile?.companyId ?? null} estimateId={estimate?.id ?? null} projectId={projectId} projects={projects} onPeopleChange={setAssignedNames} />
         </StepCard>
         <StepCard n={2} title="What" errors={fieldErrors.title ? 1 : 0}>
           <TitleScopeFields title={title} description={description} setTitle={setTitle} setDescription={setDescription} />
@@ -2157,6 +2173,8 @@ export function EstimateForm({
         <StepCard n={3} title="Scope">
           <ScopeTemplates layout={layout} estimateType={estimateType} roofAreasRef={roofAreasRef} savedAreaTemplates={savedAreaTemplates} />
           <ScopeSection {...scopeSectionProps} />
+          <QuickQuotePanel techNames={assignedNames} onAdd={addQuoteLines} />
+          {quoteNote && <p role="alert" className="text-xs text-[var(--doc-danger)]">{quoteNote}</p>}
         </StepCard>
         <PricingSection {...pricingSectionProps} />
       </>) : (<>
