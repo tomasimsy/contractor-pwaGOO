@@ -8,6 +8,7 @@
  * come in stage 2; for now a card links to directions.
  */
 
+import { ticketShort } from "@/lib/fieldTicket";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -49,6 +50,7 @@ export default function TodayPage() {
   const [items, setItems] = useState<FieldItem[]>([]);
   const [loadedWeek, setLoadedWeek] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tickets, setTickets] = useState<Map<string, string | null>>(new Map());
 
   const load = useCallback(async (from: string, to: string) => {
     setError(null);
@@ -62,8 +64,13 @@ export default function TodayPage() {
       );
       setItems([]);
     } else {
-      setItems(((data ?? []) as FieldItemRow[]).map(rowToFieldItem));
-      setStatuses(await fieldJobApi(supabase).dayStatuses(from, to));
+      const rows = ((data ?? []) as FieldItemRow[]).map(rowToFieldItem);
+      setItems(rows);
+      const api = fieldJobApi(supabase);
+      const ids = [...new Set(rows.map((r) => r.estimateId).filter((x): x is string => !!x))];
+      const [st, tk] = await Promise.all([api.dayStatuses(from, to), api.tickets(ids)]);
+      setStatuses(st);
+      setTickets(new Map([...tk].map(([k, v]) => [k, v.type])));
     }
     setLoadedWeek(from);
   }, []);
@@ -150,13 +157,13 @@ export default function TodayPage() {
             {open.length} {open.length === 1 ? "job" : "jobs"}
           </div>
           {open.map((item) => (
-            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} />
+            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} ticket={item.estimateId ? ticketShort(tickets.get(item.estimateId)) : null} />
           ))}
           {done.length > 0 && (
             <>
               <div className="mx-0.5 mb-2 mt-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">Done</div>
               {done.map((item) => (
-                <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} dim />
+                <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} ticket={item.estimateId ? ticketShort(tickets.get(item.estimateId)) : null} dim />
               ))}
             </>
           )}
@@ -166,7 +173,7 @@ export default function TodayPage() {
   );
 }
 
-function JobCard({ item, day, myNames, dim, status }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean; status: FieldStatus | null }) {
+function JobCard({ item, day, myNames, dim, status, ticket }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean; status: FieldStatus | null; ticket?: string | null }) {
   const when =
     item.kind === "event"
       ? item.allDay || !item.startsAt
@@ -187,6 +194,7 @@ function JobCard({ item, day, myNames, dim, status }: { item: FieldItem; day: st
       {href && <Link href={href} className="absolute inset-0 rounded-[14px]" aria-label={`Open ${item.title}`} />}
       <div className="flex justify-between gap-2.5">
         <div className="min-w-0">
+          {ticket && <div className="mb-0.5 text-[10.5px] font-bold tracking-[0.08em] text-[var(--doc-label)]">{ticket}</div>}
           <div className="text-[16px] font-semibold leading-tight">{item.title}</div>
           {place && <div className="mt-0.5 truncate text-[13.5px] text-[var(--doc-muted)]">{place}</div>}
           {item.assignedBy && <div className="mt-0.5 truncate text-[12.5px] text-[var(--doc-muted)]">Assigned by {item.assignedBy}</div>}

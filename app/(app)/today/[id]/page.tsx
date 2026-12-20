@@ -12,6 +12,7 @@
  * RPCs, which check the person is on the job.
  */
 
+import { DEFAULT_INSPECTION_DISCLAIMER, ticketShort } from "@/lib/fieldTicket";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -122,6 +123,7 @@ export default function FieldJobPage() {
   const api = useMemo(() => fieldJobApi(supabase), []);
 
   const [job, setJob] = useState<FieldJob | null>(null);
+  const [ticket, setTicket] = useState<{ type: string | null; disclaimer: string | null } | null>(null);
   const [notes, setNotes] = useState<FieldNote[]>([]);
   const [photos, setPhotos] = useState<FieldPhoto[]>([]);
   const [defects, setDefects] = useState<FieldDefect[]>([]);
@@ -157,6 +159,7 @@ export default function FieldJobPage() {
         return;
       }
       setJob(j);
+      void api.tickets([estimateId]).then((m) => setTicket(m.get(estimateId) ?? null));
       const [n, p, x, d] = await Promise.all([
         api.notes(estimateId),
         api.photos(estimateId),
@@ -259,6 +262,9 @@ export default function FieldJobPage() {
             </Link>
             <div className="min-w-0 border-l border-[var(--doc-line)] pl-3">
               <h1 className="truncate text-[15.5px] font-bold leading-tight tracking-[-0.01em]">
+                {ticketShort(ticket?.type) && (
+                  <span className="mr-2 align-[1px] text-[10.5px] font-bold tracking-[0.08em] text-[var(--doc-label)]">{ticketShort(ticket?.type)}</span>
+                )}
                 {job.title}
                 {sheet.estimateNumber && <span className="ml-1.5 font-semibold text-[var(--doc-muted)]">#{sheet.estimateNumber}</span>}
               </h1>
@@ -665,6 +671,13 @@ export default function FieldJobPage() {
         />
       )}
       {toast}
+
+      {ticket?.type === "inspection" && (
+        <section aria-labelledby="inspection-fine-print" className="mx-auto mt-3 max-w-[1180px] border-t border-[var(--doc-line)] pt-3 text-[12px] leading-[1.45] text-[var(--doc-muted)]">
+          <h3 id="inspection-fine-print" className="mb-1 font-semibold text-[var(--doc-label)]">Inspection fine print · shown on the customer report</h3>
+          <p className="whitespace-pre-line">{ticket.disclaimer || DEFAULT_INSPECTION_DISCLAIMER}</p>
+        </section>
+      )}
 
       <div className="mx-auto max-w-[1180px]">
         <FieldClockBar estimateId={estimateId} />
