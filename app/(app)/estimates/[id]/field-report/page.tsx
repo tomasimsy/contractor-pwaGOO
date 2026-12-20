@@ -42,11 +42,14 @@ export default function FieldReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
+  const [mail, setMail] = useState<{ to: string; subject: string; message: string } | null>(null);
+  const [mailNote, setMailNote] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     const { data: e, error: eErr } = await supabase
       .from("estimates")
-      .select("id, company_id, estimate_number, title, field_ticket_type, project_id, clients(name), properties(street, city, state, zip), projects(address, start_date)")
+      .select("id, company_id, estimate_number, title, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects(address, start_date)")
       .eq("id", id)
       .maybeSingle();
     if (eErr || !e) { setError(eErr?.message ?? "Estimate not found."); return; }
@@ -117,6 +120,31 @@ export default function FieldReportPage() {
     setCopying(false);
   }
 
+  function openMail() {
+    const c = est?.clients as { name?: string; email?: string } | null;
+    const first = (c?.name ?? "").split(" ")[0];
+    setMailNote(null);
+    setMail({
+      to: c?.email ?? "",
+      subject: `${TITLE[type]}${est?.estimate_number ? ` #${String(est.estimate_number)}` : ""} from ${company?.name ?? "us"}`,
+      message: `Hi${first ? ` ${first}` : ""},\n\nHere is the ${TITLE[type].toLowerCase()} from our visit, with before and after photos.\n\nThank you,\n${company?.name ?? ""}`,
+    });
+  }
+
+  async function sendMail() {
+    if (!mail) return;
+    setSending(true);
+    setMailNote(null);
+    const res = await fetch(`/api/estimates/${id}/field-report-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(mail),
+    }).then((r) => r.json()).catch(() => ({ ok: false, error: "Network error." }));
+    setSending(false);
+    if (res.ok) { setMail(null); setMailNote(`Report emailed to ${mail.to || "the client"}.`); }
+    else setMailNote(res.error ?? "Could not send.");
+  }
+
   if (error && !est) return <p className="p-6 text-sm text-danger">{error}</p>;
   if (!est) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
 
@@ -153,11 +181,34 @@ export default function FieldReportPage() {
             {copying ? "Copying…" : "Copy defects into estimate"}
           </button>
         )}
+        <button type="button" onClick={openMail} className="h-9 rounded-md border border-neutral-300 px-3 text-sm font-medium hover:bg-neutral-50">
+          Email to customer
+        </button>
         <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-neutral-900 px-3 text-sm font-medium text-white hover:bg-neutral-800">
           Print / Save PDF
         </button>
       </div>
       {copyNote && <p className="no-print mb-3 text-sm text-neutral-600">{copyNote}</p>}
+      {mailNote && <p className="no-print mb-3 text-sm text-neutral-600">{mailNote}</p>}
+      {mail && (
+        <section className="no-print mb-4 border border-neutral-300 bg-white p-4">
+          <div className="grid gap-2 text-sm sm:grid-cols-[5rem_1fr] sm:items-center">
+            <label htmlFor="fr-to" className="text-neutral-500">To</label>
+            <input id="fr-to" type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} className="h-10 rounded-md border border-neutral-300 px-2" />
+            <label htmlFor="fr-subj" className="text-neutral-500">Subject</label>
+            <input id="fr-subj" value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} className="h-10 rounded-md border border-neutral-300 px-2" />
+            <label htmlFor="fr-msg" className="self-start pt-2 text-neutral-500">Message</label>
+            <textarea id="fr-msg" rows={5} value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} className="rounded-md border border-neutral-300 p-2" />
+          </div>
+          <p className="mt-2 text-[12px] text-neutral-500">The report below goes under your message, with its Before and After photos. No prices.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" onClick={() => setMail(null)} className="h-9 px-3 text-sm text-neutral-600">Cancel</button>
+            <button type="button" onClick={sendMail} disabled={sending || !mail.to.trim() || !mail.subject.trim() || !mail.message.trim()} className="h-9 rounded-md bg-neutral-900 px-3 text-sm font-medium text-white disabled:opacity-50">
+              {sending ? "Sending…" : "Send"}
+            </button>
+          </div>
+        </section>
+      )}
 
       <article className="border border-neutral-200 bg-white p-6 sm:p-8 print:border-0 print:p-0">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-neutral-900 pb-3">
