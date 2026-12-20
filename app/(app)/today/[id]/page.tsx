@@ -22,6 +22,7 @@ import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { DefectDialog, RatesDialog } from "@/components/fieldJob/SheetDialogs";
+import { DefectsPanel, TagBadge } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
 import { catalogItem } from "@/lib/fieldCatalog";
@@ -35,6 +36,8 @@ import {
   type FieldJob,
   type FieldNote,
   type FieldPhoto,
+  type FieldDefect,
+  type PhotoTag,
   type FieldStatus,
 } from "@/lib/fieldJob";
 import { dayOfLabel, toLocalDate } from "@/lib/fieldDay";
@@ -44,7 +47,7 @@ const EYEBROW = "text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(-
 const BAR_BTN =
   "inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-semibold text-[var(--doc-ink)] hover:border-[var(--doc-accent)] hover:text-[var(--doc-accent-strong)] md:min-h-9";
 
-type Tab = "notes" | "expenses" | "photos";
+type Tab = "notes" | "expenses" | "defects" | "photos";
 
 const SAVE_LABEL: Record<SaveState, string> = {
   idle: "",
@@ -121,6 +124,8 @@ export default function FieldJobPage() {
   const [job, setJob] = useState<FieldJob | null>(null);
   const [notes, setNotes] = useState<FieldNote[]>([]);
   const [photos, setPhotos] = useState<FieldPhoto[]>([]);
+  const [defects, setDefects] = useState<FieldDefect[]>([]);
+  const photoTag = useRef<PhotoTag>("before");
   const [expenses, setExpenses] = useState<FieldExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
@@ -152,8 +157,14 @@ export default function FieldJobPage() {
         return;
       }
       setJob(j);
-      const [n, p, x] = await Promise.all([api.notes(estimateId), api.photos(estimateId), j.canAddExpense ? api.expenses(estimateId) : Promise.resolve([])]);
+      const [n, p, x, d] = await Promise.all([
+        api.notes(estimateId),
+        api.photos(estimateId),
+        j.canAddExpense ? api.expenses(estimateId) : Promise.resolve([]),
+        api.defects(estimateId),
+      ]);
       setNotes(n);
+      setDefects(d);
       setPhotos(p);
       setExpenses(x);
     } catch (err) {
@@ -217,10 +228,11 @@ export default function FieldJobPage() {
   const myName = profile?.fullName?.trim() || null;
   const others = job.crew.filter((n) => n !== myName);
   const showMoney = job.canAddExpense && sheet.canEdit;
-  const tab: Tab = tabParam === "photos" ? "photos" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "notes";
+  const tab: Tab = tabParam === "photos" ? "photos" : tabParam === "defects" ? "defects" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "notes";
   const tabs: Array<{ key: Tab; label: string; count: number }> = [
     { key: "notes", label: "Notes", count: notes.length + (job.details ? 1 : 0) },
     ...(job.canAddExpense ? [{ key: "expenses" as Tab, label: "Expenses", count: expenses.length }] : []),
+    { key: "defects", label: "Defects", count: defects.length },
     { key: "photos", label: "Photos", count: photos.length },
   ];
   const statusLine = job.status && job.statusAt ? `${FIELD_STATUS_LABEL[job.status]} ${clock(job.statusAt)} by ${job.statusBy ?? "someone"}` : "Tap a status when you head out, start and finish.";
@@ -557,25 +569,50 @@ export default function FieldJobPage() {
               </div>
             )}
 
+            {tab === "defects" && (
+              <DefectsPanel
+                defects={defects}
+                photos={photos}
+                canEdit={job.canAddExpense}
+                busy={busy !== null}
+                srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)}
+                onOpenPhoto={(p) => setViewer(photos.findIndex((x) => x.id === p.id))}
+                onSave={(d) => run("defect", async () => void (await api.saveDefect(estimateId, d)))}
+                onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id))}
+                onAddPhotos={(defectId, tag, files) =>
+                  run("photo", async () => {
+                    for (const file of files) await api.addPhoto(estimateId, file, tag, defectId);
+                  })
+                }
+              />
+            )}
+
             {tab === "photos" && (
               <div role="tabpanel">
                 <div className="grid grid-cols-4 gap-1.5">
-                  {photos.slice(0, 11).map((p, i) => (
-                    <button key={p.id} type="button" onClick={() => setViewer(i)} className="aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open photo ${i + 1}`}>
+                  {photos.slice(0, 10).map((p, i) => (
+                    <button key={p.id} type="button" onClick={() => setViewer(i)} className="relative aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open ${p.photoType} photo ${i + 1}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={fieldPhotoUrl(estimateId, p.storagePath)} alt="" className="size-full object-cover" loading="lazy" />
+                      <TagBadge tag={p.photoType} />
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={busy !== null}
-                    className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--doc-line)] text-[12px] font-semibold leading-tight text-[var(--doc-accent-strong)]"
-                  >
-                    {busy === "photo" ? "Saving…" : <>+ Add<br />photo</>}
-                  </button>
+                  {(["before", "after"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        photoTag.current = t;
+                        fileRef.current?.click();
+                      }}
+                      disabled={busy !== null}
+                      className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--doc-line)] text-[12px] font-semibold leading-tight text-[var(--doc-accent-strong)]"
+                    >
+                      {busy === "photo" ? "Saving…" : <>+ {t === "before" ? "Before" : "After"}<br />photo</>}
+                    </button>
+                  ))}
                 </div>
-                {photos.length > 11 && (
+                {photos.length > 10 && (
                   <button type="button" onClick={() => setViewer(0)} className="mt-2 min-h-9 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
                     See all {photos.length}
                   </button>
@@ -594,7 +631,7 @@ export default function FieldJobPage() {
                 e.target.value = "";
                 if (files.length) {
                   void run("photo", async () => {
-                    for (const file of files) await api.addPhoto(estimateId, file);
+                    for (const file of files) await api.addPhoto(estimateId, file, photoTag.current);
                   });
                 }
               }}

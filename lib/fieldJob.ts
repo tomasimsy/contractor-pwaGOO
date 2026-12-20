@@ -62,6 +62,17 @@ export interface FieldPhoto {
   storagePath: string;
   photoType: "before" | "after";
   createdAt: string;
+  defectId: string | null;
+}
+
+export type PhotoTag = "before" | "after";
+
+export interface FieldDefect {
+  id: string;
+  title: string;
+  found: string | null;
+  corrected: string | null;
+  createdAt: string;
 }
 
 export interface FieldExpense {
@@ -187,17 +198,59 @@ export function fieldJobApi(supabase: SupabaseClient) {
     async photos(estimateId: string): Promise<FieldPhoto[]> {
       const { data, error } = await supabase.rpc("field_job_photos", { p_estimate_id: estimateId });
       if (error) fail(error.message);
-      return ((data ?? []) as Array<{ id: string; storage_path: string; photo_type: "before" | "after"; created_at: string }>).map((r) => ({
+      return ((data ?? []) as Array<{ id: string; storage_path: string; photo_type: "before" | "after"; created_at: string; defect_id?: string | null }>).map((r) => ({
         id: r.id,
         storagePath: r.storage_path,
         photoType: r.photo_type,
         createdAt: r.created_at,
+        defectId: r.defect_id ?? null,
       }));
     },
 
-    async addPhoto(estimateId: string, file: File): Promise<void> {
+    /** The field agent always picks the tag: it decides where the photo shows (estimate page, PDF, portal, report). */
+    async addPhoto(estimateId: string, file: File, photoType: PhotoTag, defectId: string | null = null): Promise<void> {
       const { storagePath } = await upload(estimateId, "photo", file);
-      const { error } = await supabase.rpc("field_job_add_photo", { p_estimate_id: estimateId, p_storage_path: storagePath });
+      const { error } = await supabase.rpc("field_job_add_photo", {
+        p_estimate_id: estimateId,
+        p_storage_path: storagePath,
+        p_photo_type: photoType,
+        p_defect_id: defectId,
+      });
+      if (error) fail(error.message);
+    },
+
+    async setPhotoType(photoId: string, photoType: PhotoTag): Promise<void> {
+      const { error } = await supabase.rpc("field_job_set_photo_type", { p_photo_id: photoId, p_photo_type: photoType });
+      if (error) fail(error.message);
+    },
+
+    async defects(estimateId: string): Promise<FieldDefect[]> {
+      const { data, error } = await supabase.rpc("field_job_defects", { p_estimate_id: estimateId });
+      // Database without the defects migration yet: show none.
+      if (error) return [];
+      return ((data ?? []) as Array<{ id: string; title: string; found: string | null; corrected: string | null; created_at: string }>).map((r) => ({
+        id: r.id,
+        title: r.title,
+        found: r.found,
+        corrected: r.corrected,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async saveDefect(estimateId: string, d: { id: string | null; title: string; found: string; corrected: string }): Promise<string> {
+      const { data, error } = await supabase.rpc("field_job_save_defect", {
+        p_estimate_id: estimateId,
+        p_id: d.id,
+        p_title: d.title,
+        p_found: d.found,
+        p_corrected: d.corrected,
+      });
+      if (error) fail(error.message);
+      return data as string;
+    },
+
+    async deleteDefect(estimateId: string, id: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_delete_defect", { p_estimate_id: estimateId, p_id: id });
       if (error) fail(error.message);
     },
 
