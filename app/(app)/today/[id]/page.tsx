@@ -4,7 +4,7 @@
  * Field job page: one job, as the person on it sees it. Work first: a job
  * bar (back, title, address with Directions / Call links, status for the
  * day), then the Photos / Defects / Notes / Expenses tabs, then the job
- * sheet (shorthand editor with + Defect), then Submit report.
+ * sheet (shorthand editor), then Submit report. Defects are added in the Defects tab.
  *
  * Money: the dollar tally + Copy summary are hidden for now (SHOW_TALLY,
  * owner Dec 20 2026). Field agents still see their own expense amounts.
@@ -23,13 +23,13 @@ import { PhotoViewer } from "@/components/field/PhotoViewer";
 import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
-import { DefectDialog, RatesDialog } from "@/components/fieldJob/SheetDialogs";
+import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
 import { DefectsPanel, TagBadge } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
-import { insertPair, parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
+import { parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   FIELD_STATUSES,
   fieldJobApi,
@@ -137,7 +137,6 @@ export default function FieldJobPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<ShorthandEditorHandle>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
-  const [defectOpen, setDefectOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const { show: showToast, toast } = useToast();
   const tabParam = search.get("tab");
@@ -339,15 +338,6 @@ export default function FieldJobPage() {
             <h2 id="sheet-title" className={EYEBROW}>
               {sheet.canEdit ? "Scope" : "Scope · from the field agent"}
             </h2>
-            {sheet.canEdit && (
-              <button
-                type="button"
-                onClick={() => setDefectOpen(true)}
-                className="min-h-10 shrink-0 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[13px] font-semibold hover:border-[var(--doc-accent)] hover:text-[var(--doc-accent-strong)] sm:min-h-9"
-              >
-                + Defect
-              </button>
-            )}
           </div>
 
           {sheet.conflict && (
@@ -622,19 +612,6 @@ export default function FieldJobPage() {
           onSave={(r) => {
             sheet.setRates(r);
             setRatesOpen(false);
-          }}
-        />
-      )}
-      {sheet.canEdit && (
-        <DefectDialog
-          open={defectOpen}
-          onClose={() => setDefectOpen(false)}
-          onPick={(pair) => {
-            const at = editorRef.current?.cursor() ?? sheet.body.length;
-            const next = insertPair(sheet.body, at, pair);
-            sheet.setBody(next.text);
-            setDefectOpen(false);
-            window.setTimeout(() => editorRef.current?.setCursor(next.cursor), 0);
           }}
         />
       )}
