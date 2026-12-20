@@ -10,7 +10,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { LineTag } from "@/lib/fieldShorthand";
 
-const MIN_HEIGHT = 320;
+const MIN_HEIGHT = 120;
 const BOTTOM_GAP = 20;
 const TEXT = "font-mono text-[14px] leading-[1.6]";
 const PAD = "px-4 pb-9 pt-[15px]";

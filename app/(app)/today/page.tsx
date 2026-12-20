@@ -140,12 +140,6 @@ export default function TodayPage() {
         })}
       </div>
 
-      {profile?.role && profile.role !== "employee" && (
-        <div className="-mt-2 mb-3 flex justify-end">
-          <Link href="/today/catalog" className="text-[13px] font-semibold text-[var(--doc-accent-strong)]">Catalog prices ›</Link>
-        </div>
-      )}
-
       {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
       {loading ? (
@@ -159,9 +153,6 @@ export default function TodayPage() {
         )
       ) : (
         <>
-          <div className="mx-0.5 mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">
-            {open.length} {open.length === 1 ? "job" : "jobs"}
-          </div>
           {open.map((item) => (
             <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} ticket={item.estimateId ? ticketShort(tickets.get(item.estimateId)) : null} />
           ))}
@@ -203,7 +194,6 @@ function JobCard({ item, day, myNames, dim, status, ticket }: { item: FieldItem;
           {ticket && <div className="mb-0.5 text-[10.5px] font-bold tracking-[0.08em] text-[var(--doc-label)]">{ticket}</div>}
           <div className="text-[16px] font-semibold leading-tight">{item.title}</div>
           {place && <div className="mt-0.5 truncate text-[13.5px] text-[var(--doc-muted)]">{place}</div>}
-          {item.assignedBy && <div className="mt-0.5 truncate text-[12.5px] text-[var(--doc-muted)]">Assigned by {item.assignedBy}</div>}
         </div>
         <span className={`h-fit shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tagStyle}`}>
           {tag}
