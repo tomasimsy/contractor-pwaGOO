@@ -1,0 +1,730 @@
+{
+"items": [
+{
+"id": "15827",
+"name": "12 in Mesh Fabric",
+"unit": "FT.",
+"sell_price": 1.57
+},
+{
+"id": "15828",
+"name": "6in Mesh Fabric",
+"unit": "FT.",
+"sell_price": 0.5
+},
+{
+"id": "15829",
+"name": "Acetone Cleaner",
+"unit": "Gal",
+"sell_price": 53.25
+},
+{
+"id": "15830",
+"name": "Acrylic 211 Top Coat",
+"unit": "Gallon",
+"sell_price": 156.75
+},
+{
+"id": "15831",
+"name": "Aliphatic Polyurethane 510 (White)",
+"unit": "Gallon",
+"sell_price": 156.75
+},
+{
+"id": "15832",
+"name": "Aromatic Urethane 520 (Aluminum)",
+"unit": "Gallon",
+"sell_price": 134.75
+},
+{
+"id": "15833",
+"name": "Ashphalt Primer",
+"unit": "Gal",
+"sell_price": 83.5
+},
+{
+"id": "15834",
+"name": "Backer Rod",
+"unit": "FT.",
+"sell_price": 0.5
+},
+{
+"id": "15836",
+"name": "Bonding Adhesive",
+"unit": "Gal",
+"sell_price": 90.75
+},
+{
+"id": "15837",
+"name": "Bonding Adhesive",
+"unit": "Bucket",
+"sell_price": 453.5
+},
+{
+"id": "15838",
+"name": "Bonding Adhesive LVOC",
+"unit": "Bucket",
+"sell_price": 886.5
+},
+{
+"id": "15839",
+"name": "Butter-Grade 220",
+"unit": "Gallon",
+"sell_price": 165
+},
+{
+"id": "15840",
+"name": "Butter-Grade 221",
+"unit": "Gallon",
+"sell_price": 170.5
+},
+{
+"id": "15841",
+"name": "Butyl Tape",
+"unit": "4\" x 50'",
+"sell_price": 225.5
+},
+{
+"id": "15842",
+"name": "Butyl Tape 1",
+"unit": "Roll",
+"sell_price": 96.25
+},
+{
+"id": "15843",
+"name": "Caulk NP1 Dymonic etc",
+"unit": "Tube",
+"sell_price": 27.5
+},
+{
+"id": "15844",
+"name": "Caulk NP1 Dymonic etc",
+"unit": "case of 30",
+"sell_price": 577.5
+},
+{
+"id": "15845",
+"name": "Ceiling Tiles",
+"unit": "EA",
+"sell_price": 27.5
+},
+{
+"id": "15846",
+"name": "Coating Urethane Brush Grade 522",
+"unit": "Gallon",
+"sell_price": 173.25
+},
+{
+"id": "15847",
+"name": "Cut Edge Sealant",
+"unit": "Gal",
+"sell_price": 82.5
+},
+{
+"id": "19147",
+"name": "Disposal Fee",
+"unit": "EA",
+"sell_price": 10
+},
+{
+"id": "19162",
+"name": "Double Thick 4\" Chip Brush",
+"unit": "Each",
+"sell_price": 6.5
+},
+{
+"id": "15848",
+"name": "Drain Insert 3\"",
+"unit": "Each",
+"sell_price": 635.25
+},
+{
+"id": "15849",
+"name": "Drain Insert 4",
+"unit": "Each",
+"sell_price": 665.5
+},
+{
+"id": "15850",
+"name": "EDPM 20 in Curb Wrap",
+"unit": "FT.",
+"sell_price": 30.25
+},
+{
+"id": "15851",
+"name": "Elastomeric Seam Seal-Brush",
+"unit": "Gallon",
+"sell_price": 165
+},
+{
+"id": "15852",
+"name": "EPDM / TPO 12in Flashing",
+"unit": "FT.",
+"sell_price": 23.25
+},
+{
+"id": "15853",
+"name": "EPDM / TPO Primer",
+"unit": "Gal",
+"sell_price": 192.75
+},
+{
+"id": "15854",
+"name": "EPDM /TPO Pipe Boot",
+"unit": "Each",
+"sell_price": 139.25
+},
+{
+"id": "15867",
+"name": "EPDM 10in RMA",
+"unit": "Roll",
+"sell_price": 946.5
+},
+{
+"id": "15855",
+"name": "EPDM 3in Seam Tape",
+"unit": "FT.",
+"sell_price": 3.25
+},
+{
+"id": "15856",
+"name": "EPDM 3in Seam Tape",
+"unit": "Roll",
+"sell_price": 301.75
+},
+{
+"id": "15857",
+"name": "EPDM 5in Flashing",
+"unit": "FT.",
+"sell_price": 9.5
+},
+{
+"id": "15858",
+"name": "EPDM 5in Flashing",
+"unit": "Roll",
+"sell_price": 953.5
+},
+{
+"id": "15859",
+"name": "EPDM 6in Cured",
+"unit": "FT.",
+"sell_price": 10.75
+},
+{
+"id": "15860",
+"name": "EPDM 6in Cured",
+"unit": "Roll",
+"sell_price": 1075.25
+},
+{
+"id": "15864",
+"name": "EPDM 6in Flashing",
+"unit": "FT.",
+"sell_price": 10.75
+},
+{
+"id": "15861",
+"name": "EPDM 6in RPF",
+"unit": "FT.",
+"sell_price": 8.5
+},
+{
+"id": "15862",
+"name": "EPDM 6in Seam Tape",
+"unit": "FT.",
+"sell_price": 4.75
+},
+{
+"id": "15863",
+"name": "EPDM 6in Seam Tape",
+"unit": "Roll",
+"sell_price": 478.5
+},
+{
+"id": "15865",
+"name": "EPDM 9in Flashing",
+"unit": "FT.",
+"sell_price": 16.25
+},
+{
+"id": "15866",
+"name": "EPDM 9in Flashing",
+"unit": "Roll",
+"sell_price": 809.75
+},
+{
+"id": "15868",
+"name": "EPDM Field Membrane 45 mil",
+"unit": "Sq Ft.",
+"sell_price": 2.5
+},
+{
+"id": "15869",
+"name": "EPDM Field Membrane 60 mil",
+"unit": "Sq Ft.",
+"sell_price": 3.44
+},
+{
+"id": "15870",
+"name": "EPDM Splice Adhesive",
+"unit": "Gal",
+"sell_price": 165
+},
+{
+"id": "19174",
+"name": "EPDM Splice Wash",
+"unit": "Gal",
+"sell_price": 164.5
+},
+{
+"id": "15872",
+"name": "EPDM/TPO  T-joint patches",
+"unit": "Each",
+"sell_price": 16.5
+},
+{
+"id": "15873",
+"name": "EPDM/TPO corners",
+"unit": "Each",
+"sell_price": 31.5
+},
+{
+"id": "15871",
+"name": "EPDM/TPO Walk Pad",
+"unit": "Each",
+"sell_price": 110.75
+},
+{
+"id": "15874",
+"name": "Fabric 12'' x 360 '",
+"unit": "LF",
+"sell_price": 1.5
+},
+{
+"id": "15876",
+"name": "Gaco 2100",
+"unit": "5 gal pail",
+"sell_price": 1031.25
+},
+{
+"id": "15875",
+"name": "Gaco Patch",
+"unit": "2 gal pail",
+"sell_price": 457.75
+},
+{
+"id": "19168",
+"name": "Gloves",
+"unit": "Each",
+"sell_price": 6.5
+},
+{
+"id": "15877",
+"name": "Insulation Plates 3",
+"unit": "Each",
+"sell_price": 1.25
+},
+{
+"id": "15878",
+"name": "ISO 1.5 in 4x8",
+"unit": "Sheet",
+"sell_price": 68.75
+},
+{
+"id": "15880",
+"name": "Karnack 229",
+"unit": "5 gal pail",
+"sell_price": 310.75
+},
+{
+"id": "15881",
+"name": "Karnack Ultra 19",
+"unit": "3 gal pail",
+"sell_price": 151.25
+},
+{
+"id": "15879",
+"name": "Karnaflex",
+"unit": "3 gal pail",
+"sell_price": 463.5
+},
+{
+"id": "15882",
+"name": "Lap Caulk",
+"unit": "Tube",
+"sell_price": 31.75
+},
+{
+"id": "15835",
+"name": "Modified Base and Cap Sheet",
+"unit": "Roll",
+"sell_price": 211.75
+},
+{
+"id": "15883",
+"name": "Natural Base Coat",
+"unit": "Gallon",
+"sell_price": 137.5
+},
+{
+"id": "15884",
+"name": "Patch Kit - 1st",
+"unit": "Each",
+"sell_price": 165
+},
+{
+"id": "15885",
+"name": "Patch Kit - Additional",
+"unit": "Each",
+"sell_price": 123.75
+},
+{
+"id": "15886",
+"name": "Penetration Pocket",
+"unit": "Each",
+"sell_price": 316.25
+},
+{
+"id": "15887",
+"name": "Poly RH 60",
+"unit": "Ft",
+"sell_price": 1.25
+},
+{
+"id": "15888",
+"name": "Poly RH 60",
+"unit": "Roll",
+"sell_price": 343.75
+},
+{
+"id": "15889",
+"name": "Pourable Sealant Bucket 4 Quart Bags",
+"unit": "Bag",
+"sell_price": 222.75
+},
+{
+"id": "15891",
+"name": "Primer 1 gallon",
+"unit": "Gallon",
+"sell_price": 192.72
+},
+{
+"id": "15890",
+"name": "Primer 3 gal.",
+"unit": "Pail",
+"sell_price": 467.25
+},
+{
+"id": "15892",
+"name": "PVC Field Membrane",
+"unit": "Sq Ft.",
+"sell_price": 4.25
+},
+{
+"id": "15893",
+"name": "Rags",
+"unit": "LB",
+"sell_price": 8.5
+},
+{
+"id": "15894",
+"name": "Rapid Seal",
+"unit": "Pail",
+"sell_price": 77
+},
+{
+"id": "15895",
+"name": "Red Oxide Rust Primer 912",
+"unit": "Gallon",
+"sell_price": 167.75
+},
+{
+"id": "15896",
+"name": "Rivets 100",
+"unit": "Per. 100",
+"sell_price": 33
+},
+{
+"id": "15897",
+"name": "Roof Cement",
+"unit": "Gal",
+"sell_price": 40.25
+},
+{
+"id": "15898",
+"name": "Roof Cement",
+"unit": "Pail",
+"sell_price": 200.75
+},
+{
+"id": "15899",
+"name": "Rubberized Alum Coating",
+"unit": "Gallon",
+"sell_price": 96.25
+},
+{
+"id": "15900",
+"name": "SBS Roll 3 in x33 in",
+"unit": "Roll",
+"sell_price": 220
+},
+{
+"id": "15916",
+"name": "Screws 1-5",
+"unit": "Each",
+"sell_price": 1.25
+},
+{
+"id": "15917",
+"name": "Screws 6-10",
+"unit": "Each",
+"sell_price": 2.25
+},
+{
+"id": "15901",
+"name": "Scrub Pads",
+"unit": "Each",
+"sell_price": 5.5
+},
+{
+"id": "15902",
+"name": "Seam Plates 2 in",
+"unit": "Each",
+"sell_price": 1.25
+},
+{
+"id": "15903",
+"name": "Super Eterna-Seal",
+"unit": "Gallon",
+"sell_price": 148.5
+},
+{
+"id": "15904",
+"name": "Super Seam Sealer",
+"unit": "Gallon",
+"sell_price": 154
+},
+{
+"id": "15905",
+"name": "Termination Bar",
+"unit": "Each",
+"sell_price": 29.5
+},
+{
+"id": "15906",
+"name": "TPO / PVC Unsupported Flashing",
+"unit": "Sq Ft.",
+"sell_price": 10.75
+},
+{
+"id": "15907",
+"name": "TPO 6 in Cover Tape",
+"unit": "FT.",
+"sell_price": 6.75
+},
+{
+"id": "15908",
+"name": "TPO Clad Metal Pitch Pan",
+"unit": "Each",
+"sell_price": 132
+},
+{
+"id": "15909",
+"name": "TPO Field Membrane 45 mil",
+"unit": "Sq Ft.",
+"sell_price": 2.25
+},
+{
+"id": "15910",
+"name": "TPO Field Membrane 60 mil",
+"unit": "Sq Ft.",
+"sell_price": 2.5
+},
+{
+"id": "15911",
+"name": "Trash Bags 65 gal",
+"unit": "Each",
+"sell_price": 1.5
+},
+{
+"id": "15912",
+"name": "Tru-Lastic Sealant Caulk",
+"unit": "Tube",
+"sell_price": 44
+},
+{
+"id": "15913",
+"name": "Urethane Brush-Grade 522",
+"unit": "Can",
+"sell_price": 206.25
+},
+{
+"id": "15914",
+"name": "Water Cut Off",
+"unit": "Tube",
+"sell_price": 20.25
+},
+{
+"id": "15915",
+"name": "Weathered Membrane Cleaner",
+"unit": "Gal",
+"sell_price": 75.25
+},
+{
+"id": "19176",
+"name": "Wire Wheel Brush",
+"unit": "Each",
+"sell_price": 16.5
+},
+{
+"id": "SM-01",
+"name": "A Elbow",
+"unit": "Liner Feet",
+"sell_price": 41.25
+},
+{
+"id": "SM-02",
+"name": "Coping",
+"unit": "Liner Feet",
+"sell_price": 11
+},
+{
+"id": "SM-03",
+"name": "Coping Cap",
+"unit": "Liner Feet",
+"sell_price": 16.5
+},
+{
+"id": "SM-04",
+"name": "Cut Out",
+"unit": "Each",
+"sell_price": 49.5
+},
+{
+"id": "SM-05",
+"name": "Downspout",
+"unit": "Liner Feet (Custom)",
+"sell_price": 17.19
+},
+{
+"id": "SM-06",
+"name": "Downspout Strap",
+"unit": "Liner Feet",
+"sell_price": 4.13
+},
+{
+"id": "SM-07",
+"name": "Drip Edge",
+"unit": "Liner Feet (Custom)",
+"sell_price": 8.94
+},
+{
+"id": "SM-08",
+"name": "End Cap",
+"unit": "Each",
+"sell_price": 22
+},
+{
+"id": "SM-09",
+"name": "Gutter",
+"unit": "Liner Feet (Custom)",
+"sell_price": 17.88
+},
+{
+"id": "SM-10",
+"name": "Gutter Hangers",
+"unit": "Each",
+"sell_price": 8.25
+},
+{
+"id": "SM-11",
+"name": "J-Channel",
+"unit": "Liner Feet",
+"sell_price": 8.94
+},
+{
+"id": "SM-12",
+"name": "Kick Outs",
+"unit": "Each",
+"sell_price": 56.38
+},
+{
+"id": "SM-13",
+"name": "Metal Flashing",
+"unit": "Liner Feet",
+"sell_price": 17.19
+},
+{
+"id": "SM-14",
+"name": "Outlets",
+"unit": "Each",
+"sell_price": 22
+},
+{
+"id": "SM-15",
+"name": "Panels - Panel Setup",
+"unit": "Custom",
+"sell_price": 137.5
+},
+{
+"id": "SM-16",
+"name": "Panels 24 ga",
+"unit": "Per Liner Foot",
+"sell_price": 18.7
+},
+{
+"id": "SM-17",
+"name": "236R Panel 26 ga",
+"unit": "Per Liner Foot",
+"sell_price": 19.94
+},
+{
+"id": "SM-18",
+"name": "R-Panel Skylight",
+"unit": "Each",
+"sell_price": 266.75
+},
+{
+"id": "SM-19",
+"name": "Scupper w/ lip",
+"unit": "Each",
+"sell_price": 151.25
+},
+{
+"id": "SM-20",
+"name": "Shoulder Flashing",
+"unit": "Liner Feet",
+"sell_price": 25.44
+},
+{
+"id": "SM-21",
+"name": "Splice Plates",
+"unit": "Each",
+"sell_price": 14.44
+},
+{
+"id": "SM-22",
+"name": "Trim Metal",
+"unit": "Liner Feet",
+"sell_price": 17.19
+},
+{
+"id": "SM-23",
+"name": "Karnak 71",
+"unit": "5 gal pail",
+"sell_price": 200
+},
+{
+"id": "SM-25",
+"name": "INSULATION TAPE",
+"unit": "LF",
+"sell_price": 2.5
+},
+{
+"id": "SM-27",
+"name": "INSULATION TAPE ONSITE 1ROLL",
+"unit": "1ROLL",
+"sell_price": 200
+}
+]
+}

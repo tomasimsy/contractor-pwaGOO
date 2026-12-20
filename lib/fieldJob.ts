@@ -78,8 +78,56 @@ function fail(message: string): never {
   throw new Error(message.includes("field_job") ? "This needs the latest database update. Ask the office." : message);
 }
 
+export interface FieldSheet {
+  estimateNumber: string | null;
+  body: string;
+  rates: unknown;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  /** Field agents edit the sheet; crew get it read-only, money lines removed by the database. */
+  canEdit: boolean;
+}
+
+/** Thrown by saveSheet when someone else saved the sheet since it was loaded. */
+export class SheetConflictError extends Error {
+  constructor() {
+    super("Someone else changed this sheet.");
+  }
+}
+
 export function fieldJobApi(supabase: SupabaseClient) {
   return {
+    /** The job's shorthand sheet. Null when the field_job_sheets migration hasn't run. */
+    async sheet(estimateId: string): Promise<FieldSheet | null> {
+      const { data, error } = await supabase.rpc("field_job_sheet", { p_estimate_id: estimateId });
+      if (error) return null;
+      const r = (data as Array<Record<string, unknown>> | null)?.[0];
+      if (!r) return null;
+      return {
+        estimateNumber: (r.estimate_number as string) ?? null,
+        body: (r.body as string) ?? "",
+        rates: r.rates ?? null,
+        updatedAt: (r.updated_at as string) ?? null,
+        updatedByName: (r.updated_by_name as string) ?? null,
+        canEdit: !!r.can_edit,
+      };
+    },
+
+    /** Saves the sheet; returns the new updated_at. Throws SheetConflictError on a stale expectedUpdatedAt. */
+    async saveSheet(estimateId: string, body: string, rates: object, expectedUpdatedAt: string | null): Promise<string> {
+      const { data, error } = await supabase.rpc("field_job_save_sheet", {
+        p_estimate_id: estimateId,
+        p_body: body,
+        p_rates: rates,
+        p_expected_updated_at: expectedUpdatedAt,
+      });
+      if (error) {
+        if (error.message.includes("sheet_conflict")) throw new SheetConflictError();
+        fail(error.message);
+      }
+      return data as string;
+    },
+
     async job(estimateId: string, day: string): Promise<FieldJob | null> {
       const { data, error } = await supabase.rpc("field_job", { p_estimate_id: estimateId, p_day: day });
       if (error) fail(error.message);

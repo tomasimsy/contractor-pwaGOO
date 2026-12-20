@@ -1,21 +1,31 @@
 "use client";
 
 /**
- * Field job page: one job, as the person on it sees it. Status buttons
- * (On the way, Started, Done) for the day, job details, photos from the
- * camera, a notes feed, the field agent's own expenses, and clock in for
- * crew. No prices. Everything goes through the field_job_* RPCs, which
- * check the person is on the job.
+ * Field job page: one job, as the person on it sees it. A job bar (back,
+ * title, Directions, Call client, Rates & hours, status for the day), the
+ * job sheet (shorthand editor with + Defect), and an inspector with the
+ * dollar tally + Copy summary and Notes / Expenses / Photos tabs.
+ *
+ * Money: field agents (canAddExpense) see the tally and Copy summary.
+ * Crew see the sheet read-only, with money lines removed by the database,
+ * and no dollar amounts anywhere. Everything goes through the field_job_*
+ * RPCs, which check the person is on the job.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
 import { PhotoViewer } from "@/components/field/PhotoViewer";
 import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
+import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
+import { DefectDialog, RatesDialog } from "@/components/fieldJob/SheetDialogs";
+import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
+import { useToast } from "@/components/field/Toast";
+import { catalogItem } from "@/lib/fieldCatalog";
+import { insertPair, parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   FIELD_STATUSES,
   FIELD_STATUS_LABEL,
@@ -29,8 +39,46 @@ import {
 } from "@/lib/fieldJob";
 import { dayOfLabel, toLocalDate } from "@/lib/fieldDay";
 
-const CARD = "mb-2.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3.5 py-3";
-const CARD_TITLE = "mb-2 flex items-baseline justify-between text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]";
+const PANEL = "rounded-[12px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4";
+const EYEBROW = "text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--doc-muted)]";
+const BAR_BTN =
+  "inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-semibold text-[var(--doc-ink)] hover:border-[var(--doc-accent)] hover:text-[var(--doc-accent-strong)] md:min-h-9";
+
+type Tab = "notes" | "expenses" | "photos";
+
+const SAVE_LABEL: Record<SaveState, string> = {
+  idle: "",
+  saving: "Saving…",
+  saved: "Saved",
+  local: "Saved on this phone",
+  offline: "Offline, saved on this phone",
+  conflict: "Changed by someone else",
+  error: "Not saved to the office yet",
+};
+
+/** Copies text; falls back to a hidden textarea where the Clipboard API is missing (older iOS, http previews). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+}
 
 /** Owner's wording (Dec 17 2026), shown at the bottom of a field agent's job page. */
 const EXPENSE_RULES = [
@@ -63,6 +111,8 @@ function money(n: number): string {
 export default function FieldJobPage() {
   const params = useParams();
   const search = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const estimateId = params.id as string;
   const day = search.get("day") || toLocalDate(new Date());
   const { profile } = useAuth();
@@ -81,6 +131,12 @@ export default function FieldJobPage() {
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<FieldExpense | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<ShorthandEditorHandle>(null);
+  const [ratesOpen, setRatesOpen] = useState(false);
+  const [defectOpen, setDefectOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { show: showToast, toast } = useToast();
+  const tabParam = search.get("tab");
   // Stable, so the sheet's open/reset effect doesn't re-run each render.
   const closeExpense = useCallback(() => {
     setExpenseOpen(false);
@@ -113,6 +169,24 @@ export default function FieldJobPage() {
     void load();
   }, [profile, load]);
 
+  const sheet = useFieldSheet(api, estimateId, job?.crew.length ?? 1, !!job);
+  const parsed = useMemo(() => parseSheet(sheet.body, catalogItem), [sheet.body]);
+  const totals = useMemo(() => tally(parsed, sheet.rates), [parsed, sheet.rates]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+
+  function setTab(t: Tab) {
+    const q = new URLSearchParams(search.toString());
+    if (t === "notes") q.delete("tab");
+    else q.set("tab", t);
+    const qs = q.toString();
+    router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
+  }
+
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);
     setError(null);
@@ -142,211 +216,422 @@ export default function FieldJobPage() {
   const sub = [job.address, job.clientName].filter(Boolean).join(" · ");
   const myName = profile?.fullName?.trim() || null;
   const others = job.crew.filter((n) => n !== myName);
+  const showMoney = job.canAddExpense && sheet.canEdit;
+  const tab: Tab = tabParam === "photos" ? "photos" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "notes";
+  const tabs: Array<{ key: Tab; label: string; count: number }> = [
+    { key: "notes", label: "Notes", count: notes.length + (job.details ? 1 : 0) },
+    ...(job.canAddExpense ? [{ key: "expenses" as Tab, label: "Expenses", count: expenses.length }] : []),
+    { key: "photos", label: "Photos", count: photos.length },
+  ];
+  const statusLine = job.status && job.statusAt ? `${FIELD_STATUS_LABEL[job.status]} ${clock(job.statusAt)} by ${job.statusBy ?? "someone"}` : "Tap a status when you head out, start and finish.";
+  const saveLabel = SAVE_LABEL[sheet.state];
+
+  async function copySummary() {
+    const ok = await copyText(summaryText(parsed, sheet.rates, totals));
+    if (ok) {
+      setCopied(true);
+      showToast("Summary copied");
+    } else {
+      showToast("Clipboard unavailable");
+    }
+  }
 
   return (
-    <div className="mx-auto max-w-xl text-[var(--doc-ink)]">
-      <Link href={backHref} className="mb-2.5 inline-flex min-h-9 items-center text-[15px] font-semibold text-[var(--doc-accent-strong)]">
-        ‹ Today
-      </Link>
-      <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em]">{job.title}</h1>
-      {sub && <div className="mt-1 text-[14px] text-[var(--doc-muted)]">{sub}</div>}
-      {dayLabel && <div className="mt-0.5 text-[13px] text-[var(--doc-muted)]">{dayLabel}</div>}
-      {(myName || job.assignedBy) && (
-        <div className="mt-2 border-t border-[var(--doc-line)] pt-2 text-[13px] text-[var(--doc-muted)]">
-          {myName && <b className="font-semibold text-[var(--doc-ink)]">{myName}</b>}
-          {myName && job.assignedBy && " · "}
-          {job.assignedBy && <>assigned by <b className="font-semibold text-[var(--doc-ink)]">{job.assignedBy}</b></>}
-          {others.length > 0 && <div className="mt-0.5">Also on this job: {others.join(", ")}</div>}
-        </div>
-      )}
-
-      {(job.address || job.clientPhone) && (
-        <div className="mt-2.5 flex gap-2">
-          {job.address && (
-            <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-surface)] text-[14px] font-semibold">
-              Directions
-            </a>
-          )}
-          {job.clientPhone && (
-            <a href={`tel:${job.clientPhone.replace(/[^\d+]/g, "")}`} className="flex min-h-11 flex-1 items-center justify-center rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-surface)] text-[14px] font-semibold">
-              Call client
-            </a>
-          )}
-        </div>
-      )}
-
-      <div className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-[14px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-[5px]" role="radiogroup" aria-label="Job status today">
-        {FIELD_STATUSES.map((s) => {
-          const on = job.status === s.key;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={busy !== null}
-              onClick={() => !on && run(`status:${s.key}`, () => api.setStatus(estimateId, day, s.key as FieldStatus))}
-              className={`min-h-12 rounded-[10px] text-[14px] font-semibold transition-colors ${on ? "bg-[var(--doc-accent)] text-white" : "text-[var(--doc-label)] hover:bg-[var(--doc-tint)]"}`}
-            >
-              {busy === `status:${s.key}` ? "…" : s.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mb-3 mt-1.5 text-center text-[12px] text-[var(--doc-muted)]">
-        {job.status && job.statusAt ? `${FIELD_STATUS_LABEL[job.status]} ${clock(job.statusAt)} by ${job.statusBy ?? "someone"}` : "Tap a status when you head out, start and finish."}
-      </div>
-
-      {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-
-      <section className={CARD}>
-        <h2 className={CARD_TITLE}>
-          Photos {photos.length > 0 && <span className="normal-case tracking-normal text-[var(--doc-hint)]">{photos.length}</span>}
-        </h2>
-        <div className="grid grid-cols-4 gap-1.5">
-          {photos.slice(0, 7).map((p, i) => (
-            <button key={p.id} type="button" onClick={() => setViewer(i)} className="aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open photo ${i + 1}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fieldPhotoUrl(estimateId, p.storagePath)} alt="" className="size-full object-cover" loading="lazy" />
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={busy !== null}
-            className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--doc-line)] text-[12px] font-semibold leading-tight text-[var(--doc-accent-strong)]"
+    <div className="text-[var(--doc-ink)]">
+      {/* Job bar: full width under the app header, sticks while the sheet scrolls. */}
+      <div className="z-20 -mx-4 md:sticky md:top-14 -mt-6 mb-3 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Link href={backHref} className="inline-flex min-h-10 shrink-0 items-center text-[14px] font-semibold text-[var(--doc-accent-strong)]">
+              ‹ Today
+            </Link>
+            <div className="min-w-0 border-l border-[var(--doc-line)] pl-3">
+              <h1 className="truncate text-[15.5px] font-bold leading-tight tracking-[-0.01em]">
+                {job.title}
+                {sheet.estimateNumber && <span className="ml-1.5 font-semibold text-[var(--doc-muted)]">#{sheet.estimateNumber}</span>}
+              </h1>
+              {sub && <div className="hidden truncate text-[12.5px] text-[var(--doc-muted)] sm:block">{sub}</div>}
+            </div>
+          </div>
+          <div className="flex w-full items-center gap-1.5 sm:w-auto">
+            {job.address && (
+              <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className={`${BAR_BTN} flex-1 sm:flex-none`}>
+                Directions
+              </a>
+            )}
+            {job.clientPhone && (
+              <a href={`tel:${job.clientPhone.replace(/[^\d+]/g, "")}`} className={`${BAR_BTN} flex-1 sm:flex-none`}>
+                Call client
+              </a>
+            )}
+            {showMoney && (
+              <button
+                type="button"
+                onClick={() => setRatesOpen(true)}
+                aria-expanded={ratesOpen}
+                className={`${BAR_BTN} flex-1 sm:flex-none ${ratesOpen ? "border-[var(--doc-accent)] text-[var(--doc-accent-strong)]" : ""}`}
+              >
+                Rates &amp; hours
+              </button>
+            )}
+          </div>
+          <div
+            className="grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] md:w-auto"
+            role="radiogroup"
+            aria-label="Job status today"
           >
-            {busy === "photo" ? "Saving…" : <>+ Add<br />photo</>}
-          </button>
+            {FIELD_STATUSES.map((s) => {
+              const on = job.status === s.key;
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={busy !== null}
+                  onClick={() => !on && run(`status:${s.key}`, () => api.setStatus(estimateId, day, s.key as FieldStatus))}
+                  className={`min-h-11 whitespace-nowrap rounded-[8px] px-3 text-[13.5px] transition-colors md:min-h-9 ${
+                    on ? "bg-[var(--doc-accent)] font-bold text-white shadow-sm" : "font-medium text-[var(--doc-label)] hover:text-[var(--doc-ink)]"
+                  }`}
+                >
+                  {busy === `status:${s.key}` ? "…" : s.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        {photos.length > 7 && (
-          <button type="button" onClick={() => setViewer(0)} className="mt-2 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
-            See all {photos.length}
-          </button>
-        )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            // No capture attribute: the phone offers camera, photo library or files.
-            const files = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            if (files.length) {
-              void run("photo", async () => {
-                for (const file of files) await api.addPhoto(estimateId, file);
-              });
-            }
+      </div>
+
+      {error && <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+
+      <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-3 min-[880px]:grid-cols-[minmax(0,1.6fr)_minmax(310px,0.92fr)] min-[880px]:gap-[18px]">
+        {/* Stage: the job sheet. */}
+        <section className={`${PANEL} flex flex-col gap-2.5`} aria-labelledby="sheet-title">
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--doc-line)] pb-2.5">
+            <div>
+              <h2 id="sheet-title" className={EYEBROW}>
+                {sheet.canEdit ? "Scope & repairs" : "Scope & repairs · from the field agent"}
+              </h2>
+              {sub && <div className="mt-0.5 min-w-0 text-[12.5px] text-[var(--doc-muted)] sm:hidden">{sub}</div>}
+            </div>
+            {sheet.canEdit && (
+              <button
+                type="button"
+                onClick={() => setDefectOpen(true)}
+                className="min-h-10 shrink-0 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[13px] font-semibold hover:border-[var(--doc-accent)] hover:text-[var(--doc-accent-strong)] sm:min-h-9"
+              >
+                + Defect
+              </button>
+            )}
+          </div>
+
+          {sheet.conflict && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-3 py-2 text-[13px] text-[var(--doc-notice-text)]">
+              <span>{sheet.conflictBy ?? "Someone"} changed this sheet. You&apos;re seeing their version.</span>
+              <span className="flex gap-3 font-semibold">
+                <button type="button" onClick={sheet.keepTheirs} className="min-h-9">Use theirs</button>
+                <button type="button" onClick={sheet.keepMine} className="min-h-9 underline underline-offset-2">Keep my version</button>
+              </span>
+            </div>
+          )}
+
+          {!sheet.ready ? (
+            <div className="py-10 text-center text-[13px] text-[var(--doc-muted)]">Loading sheet…</div>
+          ) : !sheet.canEdit && !sheet.body.trim() ? (
+            <p className="py-6 text-[13.5px] text-[var(--doc-muted)]">The field agent hasn&apos;t written up this job yet.</p>
+          ) : (
+            <ShorthandEditor
+              ref={editorRef}
+              value={sheet.body}
+              onChange={sheet.setBody}
+              tags={parsed.tags}
+              readOnly={!sheet.canEdit}
+              placeholder={"Replaced pipe boot on north slope\nm 145\n2 i @ 75\n2 15882"}
+            />
+          )}
+
+          {sheet.canEdit && parsed.unknownSkus.length > 0 && (
+            <p className="text-[12.5px] text-[var(--doc-danger)]">
+              Not in the catalog: {parsed.unknownSkus.join(", ")}. Check the SKU, or write it as “1 i = price”.
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-[var(--doc-line)] pt-2 text-[12.5px] text-[var(--doc-muted)]">
+            <span>
+              {statusLine}
+              {dayLabel && <> · {dayLabel}</>}
+            </span>
+            {sheet.canEdit && saveLabel && (
+              <span className={sheet.state === "error" ? "text-[var(--doc-danger)]" : ""}>
+                {saveLabel}
+                {sheet.state === "error" && (
+                  <button type="button" onClick={sheet.retry} className="ml-2 font-semibold text-[var(--doc-accent-strong)]">Retry</button>
+                )}
+              </span>
+            )}
+          </div>
+          {(myName || job.assignedBy || others.length > 0) && (
+            <div className="-mt-1 text-[12.5px] text-[var(--doc-muted)]">
+              {myName && <b className="font-semibold text-[var(--doc-label)]">{myName}</b>}
+              {myName && job.assignedBy && " · "}
+              {job.assignedBy && <>assigned by <b className="font-semibold text-[var(--doc-label)]">{job.assignedBy}</b></>}
+              {others.length > 0 && <span className="block">Also on this job: {others.join(", ")}</span>}
+            </div>
+          )}
+        </section>
+
+        {/* Inspector: tally, then the job's notes / expenses / photos. */}
+        <div className="flex flex-col gap-3 min-[880px]:sticky min-[880px]:top-[136px]">
+          {showMoney && (
+            <section className={PANEL} aria-labelledby="tally-title">
+              <div className="mb-1 flex items-center justify-between">
+                <h2 id="tally-title" className={EYEBROW}>Job tally</h2>
+                <button type="button" onClick={() => setRatesOpen(true)} className="min-h-9 text-[12.5px] font-semibold text-[var(--doc-accent-strong)]">
+                  Rates · {sheet.rates.techs} {sheet.rates.techs === 1 ? "tech" : "techs"}
+                </button>
+              </div>
+              <dl className="text-[14px]">
+                {[
+                  ["Materials", totals.materials, null],
+                  ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
+                  ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
+                ].map(([label, value, hint]) => (
+                  <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
+                    <dt className="text-[var(--doc-label)]">
+                      {label}
+                      {hint && <span className="ml-1.5 text-[12px] text-[var(--doc-hint)]">{hint}</span>}
+                    </dt>
+                    <dd className="font-semibold tabular-nums">{sheetMoney(value as number)}</dd>
+                  </div>
+                ))}
+                <div className="flex items-baseline justify-between pt-2.5">
+                  <dt className="text-[15px] font-bold">Total</dt>
+                  <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
+                </div>
+              </dl>
+              {job.canAddExpense && expenses.length > 0 && (
+                <p className="mt-1 text-[12px] text-[var(--doc-muted)]">
+                  Your expenses on this job ({sheetMoney(expenses.reduce((t, x) => t + x.amount, 0))}) are company cost, not in this total.
+                </p>
+              )}
+              <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copySummary()}
+                  className={`min-h-11 rounded-lg px-4 text-[14px] font-semibold text-white transition-colors ${copied ? "bg-[var(--doc-ink)]" : "bg-[var(--doc-accent)] hover:bg-[var(--doc-accent-hover)]"}`}
+                >
+                  {copied ? "Copied" : "Copy summary"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy !== null || (!parsed.notes.length && totals.total === 0)}
+                  onClick={() =>
+                    void run("summary-note", async () => {
+                      await api.addNote(estimateId, summaryText(parsed, sheet.rates, totals));
+                      showToast("Posted to job notes");
+                    })
+                  }
+                  className="min-h-11 rounded-lg border border-[var(--doc-line)] px-3 text-[13px] font-semibold text-[var(--doc-label)] hover:border-[var(--doc-accent)] disabled:opacity-40"
+                >
+                  {busy === "summary-note" ? "Posting…" : "Post to notes"}
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className={PANEL} aria-label="Job notes, expenses and photos">
+            <div role="tablist" className={`mb-3 grid gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+              {tabs.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  onClick={() => setTab(t.key)}
+                  className={`min-h-10 rounded-[8px] text-[13px] md:min-h-9 ${tab === t.key ? "bg-[var(--doc-surface)] font-bold text-[var(--doc-ink)] shadow-sm" : "font-medium text-[var(--doc-muted)]"}`}
+                >
+                  {t.label} <span className="tabular-nums text-[var(--doc-hint)]">{t.count}</span>
+                </button>
+              ))}
+            </div>
+
+            {tab === "notes" && (
+              <div role="tabpanel">
+                <form
+                  className="mb-1 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const body = note.trim();
+                    if (!body) return;
+                    void run("note", async () => {
+                      await api.addNote(estimateId, body);
+                      setNote("");
+                    });
+                  }}
+                >
+                  <input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Add a note…"
+                    aria-label="New note"
+                    className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-page)] px-3 text-[14px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
+                  />
+                  <button type="submit" disabled={!note.trim() || busy !== null} className="min-h-11 rounded-[10px] bg-[var(--doc-ink)] px-4 text-[14px] font-semibold text-[var(--doc-page)] disabled:opacity-40">
+                    {busy === "note" ? "…" : "Post"}
+                  </button>
+                </form>
+                {job.details && (
+                  <div className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
+                    <div className="text-[12.5px] text-[var(--doc-muted)]">
+                      <b className="font-semibold text-[var(--doc-ink)]">Job details</b> · from the office{job.assignedBy ? `, ${job.assignedBy}` : ""}
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{job.details}</p>
+                  </div>
+                )}
+                {notes.map((n) => (
+                  <div key={n.id} className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
+                    <div className="text-[12.5px] text-[var(--doc-muted)]">
+                      <b className="font-semibold text-[var(--doc-ink)]">{n.mine ? "You" : n.author}</b> · {when(n.createdAt)}
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{n.body}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {tab === "expenses" && job.canAddExpense && (
+              <div role="tabpanel">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-[13px] text-[var(--doc-muted)]">{expenses.length ? `${expenses.length} on this job` : ""}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingExpense(null);
+                      setExpenseOpen(true);
+                    }}
+                    className="min-h-10 text-[13.5px] font-semibold text-[var(--doc-accent-strong)]"
+                  >
+                    + Add expense
+                  </button>
+                </div>
+                {expenses.length === 0 ? (
+                  <p className="text-[13px] text-[var(--doc-muted)]">Materials, fuel or dump fees you pay for go here, with the receipt.</p>
+                ) : (
+                  expenses.map((x) => (
+                    <button
+                      key={x.id}
+                      type="button"
+                      onClick={() => {
+                        setEditingExpense(x);
+                        setExpenseOpen(true);
+                      }}
+                      aria-label={`Edit expense: ${x.description || x.category || "Expense"}, ${money(x.amount)}`}
+                      className="flex min-h-11 w-full items-baseline justify-between gap-3 border-t border-[var(--doc-line)] py-2 text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-[14px]">{x.description || x.category || "Expense"}</div>
+                        <div className="text-[12px] text-[var(--doc-muted)]">
+                          {x.paidBy === "company" ? "Company paid" : "Pay me back"}
+                          {x.receiptUrl ? " · receipt" : ""}
+                        </div>
+                      </div>
+                      <span className="flex shrink-0 items-baseline gap-2.5">
+                        <b className="text-[14px] font-semibold tabular-nums">{money(x.amount)}</b>
+                        <span className="text-[13px] font-medium text-[var(--doc-accent-strong)]">Edit</span>
+                      </span>
+                    </button>
+                  ))
+                )}
+                <section aria-labelledby="expense-rules" className="mt-3 border-t border-[var(--doc-line)] pt-3 text-[12px] leading-[1.45] text-[var(--doc-muted)]">
+                  <h3 id="expense-rules" className="mb-1.5 font-semibold text-[var(--doc-label)]">
+                    How it behaves now, all enforced in the database:
+                  </h3>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {EXPENSE_RULES.map((r) => (
+                      <li key={r.label}>
+                        <b className="font-semibold text-[var(--doc-label)]">{r.label}:</b> {r.text}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
+
+            {tab === "photos" && (
+              <div role="tabpanel">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {photos.slice(0, 11).map((p, i) => (
+                    <button key={p.id} type="button" onClick={() => setViewer(i)} className="aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open photo ${i + 1}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={fieldPhotoUrl(estimateId, p.storagePath)} alt="" className="size-full object-cover" loading="lazy" />
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={busy !== null}
+                    className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--doc-line)] text-[12px] font-semibold leading-tight text-[var(--doc-accent-strong)]"
+                  >
+                    {busy === "photo" ? "Saving…" : <>+ Add<br />photo</>}
+                  </button>
+                </div>
+                {photos.length > 11 && (
+                  <button type="button" onClick={() => setViewer(0)} className="mt-2 min-h-9 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
+                    See all {photos.length}
+                  </button>
+                )}
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                // No capture attribute: the phone offers camera, photo library or files.
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (files.length) {
+                  void run("photo", async () => {
+                    for (const file of files) await api.addPhoto(estimateId, file);
+                  });
+                }
+              }}
+            />
+          </section>
+        </div>
+      </div>
+
+      {showMoney && (
+        <RatesDialog
+          open={ratesOpen}
+          rates={sheet.rates}
+          onClose={() => setRatesOpen(false)}
+          onSave={(r) => {
+            sheet.setRates(r);
+            setRatesOpen(false);
           }}
         />
-      </section>
-
-      <section className={CARD}>
-        <h2 className={CARD_TITLE}>Notes</h2>
-        <form
-          className="mb-1 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const body = note.trim();
-            if (!body) return;
-            void run("note", async () => {
-              await api.addNote(estimateId, body);
-              setNote("");
-            });
+      )}
+      {sheet.canEdit && (
+        <DefectDialog
+          open={defectOpen}
+          onClose={() => setDefectOpen(false)}
+          onPick={(pair) => {
+            const at = editorRef.current?.cursor() ?? sheet.body.length;
+            const next = insertPair(sheet.body, at, pair);
+            sheet.setBody(next.text);
+            setDefectOpen(false);
+            window.setTimeout(() => editorRef.current?.setCursor(next.cursor), 0);
           }}
-        >
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Add a note…"
-            aria-label="New note"
-            className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-page)] px-3 text-[14px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
-          />
-          <button type="submit" disabled={!note.trim() || busy !== null} className="min-h-11 rounded-[10px] bg-[var(--doc-ink)] px-4 text-[14px] font-semibold text-[var(--doc-page)] disabled:opacity-40">
-            {busy === "note" ? "…" : "Post"}
-          </button>
-        </form>
-        {job.details && (
-          <div className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
-            <div className="text-[12.5px] text-[var(--doc-muted)]">
-              <b className="font-semibold text-[var(--doc-ink)]">Job details</b> · from the office{job.assignedBy ? `, ${job.assignedBy}` : ""}
-            </div>
-            <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{job.details}</p>
-          </div>
-        )}
-        {notes.map((n) => (
-          <div key={n.id} className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
-            <div className="text-[12.5px] text-[var(--doc-muted)]">
-              <b className="font-semibold text-[var(--doc-ink)]">{n.mine ? "You" : n.author}</b> · {when(n.createdAt)}
-            </div>
-            <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{n.body}</p>
-          </div>
-        ))}
-      </section>
-
-      {job.canAddExpense && (
-        <section className={CARD}>
-          <h2 className={CARD_TITLE}>
-            Expenses
-            <button
-              type="button"
-              onClick={() => {
-                setEditingExpense(null);
-                setExpenseOpen(true);
-              }}
-              className="min-h-9 text-[13px] font-semibold normal-case tracking-normal text-[var(--doc-accent-strong)]">
-              + Add expense
-            </button>
-          </h2>
-          {expenses.length === 0 ? (
-            <p className="text-[13px] text-[var(--doc-muted)]">Materials, fuel or dump fees you pay for go here, with the receipt.</p>
-          ) : (
-            expenses.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                onClick={() => {
-                  setEditingExpense(x);
-                  setExpenseOpen(true);
-                }}
-                aria-label={`Edit expense: ${x.description || x.category || "Expense"}, ${money(x.amount)}`}
-                className="flex min-h-11 w-full items-baseline justify-between gap-3 border-t border-[var(--doc-line)] py-2 text-left first:border-t-0"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[14px]">{x.description || x.category || "Expense"}</div>
-                  <div className="text-[12px] text-[var(--doc-muted)]">
-                    {x.paidBy === "company" ? "Company paid" : "Pay me back"}
-                    {x.receiptUrl ? " · receipt" : ""}
-                  </div>
-                </div>
-                <span className="flex shrink-0 items-baseline gap-2.5">
-                  <b className="text-[14px] font-semibold tabular-nums">{money(x.amount)}</b>
-                  <span className="text-[13px] font-medium text-[var(--doc-accent-strong)]">Edit</span>
-                </span>
-              </button>
-            ))
-          )}
-        </section>
+        />
       )}
+      {toast}
 
-      {job.canAddExpense && (
-        <section aria-labelledby="expense-rules" className="mt-4 border-t border-[var(--doc-line)] px-1 pb-2 pt-3 text-[12.5px] leading-[1.45] text-[var(--doc-muted)]">
-          <h2 id="expense-rules" className="mb-1.5 font-semibold text-[var(--doc-label)]">
-            How it behaves now, all enforced in the database:
-          </h2>
-          <ul className="list-disc space-y-1 pl-4">
-            {EXPENSE_RULES.map((r) => (
-              <li key={r.label}>
-                <b className="font-semibold text-[var(--doc-label)]">{r.label}:</b> {r.text}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <FieldClockBar estimateId={estimateId} />
+      <div className="mx-auto max-w-[1180px]">
+        <FieldClockBar estimateId={estimateId} />
+      </div>
 
       <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)} />
       <AddExpenseSheet
