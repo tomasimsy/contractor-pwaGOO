@@ -30,10 +30,11 @@ import type { EstimateStatus } from "@/lib/services";
 import { supabase } from "@/lib/supabase/client";
 import { isStaleDraft } from "@/components/estimates/estimateStatus";
 import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/email/emailTracking";
+import { FieldReportsList } from "@/components/estimates/FieldReportsList";
 import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 
 type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
-type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all";
+type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all" | "field";
 
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
@@ -43,6 +44,8 @@ const LIFECYCLE_TABS: { key: Lifecycle; label: string }[] = [
   { key: "sent", label: "Sent" },
   { key: "signed", label: "Approved" },
   { key: "invoiced", label: "Invoiced" },
+  // Field tickets and what each waits on (submit / send back). No prices.
+  { key: "field", label: "Field reports" },
 ];
 
 /** Less common views, behind the More button. */
@@ -203,7 +206,7 @@ function EstimatesListContent() {
   }
 
   const load = useCallback(async () => {
-    if (!profile?.companyId) return;
+    if (!profile?.companyId || lifecycle === "field") return;
     setLoading(true);
     setError(null);
     try {
@@ -340,6 +343,7 @@ function EstimatesListContent() {
       />
     </div>
 
+    {lifecycle !== "field" && (<>
     {/* Type filter – flex-1 to share space */}
     <select
       value={typeFilter}
@@ -362,9 +366,12 @@ function EstimatesListContent() {
       <option value="total">Total</option>
       <option value="estimateNumber">#</option>
     </select>
+    </>)}
   </div>
 
-  {loading ? (
+  {lifecycle === "field" ? (
+    <FieldReportsList search={search} />
+  ) : loading ? (
     <div className="py-12 text-center text-xs sm:text-sm text-emerald-600/60">Loading…</div>
   ) : rows.length === 0 ? (
     <EmptyState
