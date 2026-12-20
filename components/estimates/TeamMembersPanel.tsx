@@ -1,4 +1,5 @@
 "use client";
+import { notifyAssigned } from "@/lib/fieldJobs/notifyAssigned";
 
 /**
  * Team members on an estimate: assignment plus a per-member money summary.
@@ -134,6 +135,7 @@ export const TeamMembersPanel = forwardRef<
         amount: parseFloat(amount) || 0,
         notes: null,
       });
+      notifyAssigned(estimateId, { userIds: [memberId] });
       setMemberId(null);
       setMemberLabel(null);
       setAmount("");
