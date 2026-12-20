@@ -24,6 +24,7 @@ export function DefectsPanel({
   onSave,
   onDelete,
   onAddPhotos,
+  actionLabel = "Corrected",
 }: {
   defects: FieldDefect[];
   photos: FieldPhoto[];
@@ -34,6 +35,8 @@ export function DefectsPanel({
   onSave: (d: Draft) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onAddPhotos: (defectId: string, tag: PhotoTag, files: File[]) => Promise<void>;
+  /** "Corrected" on Service, "Recommended repair" on Field bid / Inspection. */
+  actionLabel?: string;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -58,8 +61,8 @@ export function DefectsPanel({
         <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} value={draft.found} onChange={(e) => setDraft({ ...draft, found: e.target.value })} />
       </label>
       <label className="block text-[12px] font-semibold uppercase tracking-wide text-[var(--doc-muted)]">
-        Corrected
-        <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} placeholder="Leave empty if not fixed yet" value={draft.corrected} onChange={(e) => setDraft({ ...draft, corrected: e.target.value })} />
+        {actionLabel}
+        <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} placeholder={actionLabel === "Corrected" ? "Leave empty if not fixed yet" : "What should be done"} value={draft.corrected} onChange={(e) => setDraft({ ...draft, corrected: e.target.value })} />
       </label>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => setDraft(null)} className="min-h-11 rounded-lg px-4 text-[14px] font-semibold text-[var(--doc-label)]">
@@ -87,12 +90,12 @@ export function DefectsPanel({
                   <span className="mr-1.5 tabular-nums text-[var(--doc-muted)]">{i + 1}.</span>
                   {d.title}
                 </h3>
-                {!d.corrected && <span className="shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--doc-notice-text)]">Not fixed</span>}
+                {!d.corrected && actionLabel === "Corrected" && <span className="shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--doc-notice-text)]">Not fixed</span>}
               </div>
               <dl className="mt-1 grid grid-cols-[76px_1fr] gap-x-2 gap-y-0.5 text-[13.5px] leading-snug">
                 <dt className="text-[var(--doc-muted)]">Found</dt>
                 <dd className="whitespace-pre-wrap text-[var(--doc-ink)]">{d.found || "—"}</dd>
-                <dt className="text-[var(--doc-muted)]">Corrected</dt>
+                <dt className="text-[var(--doc-muted)]">{actionLabel}</dt>
                 <dd className="whitespace-pre-wrap text-[var(--doc-ink)]">{d.corrected || "—"}</dd>
               </dl>
               <PhotoStrip photos={photos.filter((p) => p.defectId === d.id)} srcFor={srcFor} onOpen={onOpenPhoto} />
