@@ -2,7 +2,7 @@
 
 import { roleLabel } from "@/lib/roleLabel";
 import { useState } from "react";
-import { ChevronDown, LogOut, Settings as SettingsIcon, Smartphone } from "lucide-react";
+import { ChevronDown, LogOut, Settings as SettingsIcon, Smartphone, Tags } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
 
@@ -50,6 +50,17 @@ export function UserMenu() {
               <SettingsIcon className="size-3.5" aria-hidden="true" />
               Settings
             </Link>
+            {profile?.role === "field_lead" && (
+              <Link
+                href="/today/catalog"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
+              >
+                <Tags className="size-3.5" aria-hidden="true" />
+                Catalog prices
+              </Link>
+            )}
             <Link
               href="/field"
               role="menuitem"

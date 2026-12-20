@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Field job page: one job, as the person on it sees it. A job bar (back,
- * title, Directions, Call client, Rates & hours, status for the day), the
- * job sheet (shorthand editor with + Defect), and an inspector with the
- * dollar tally + Copy summary and Notes / Expenses / Photos tabs.
+ * Field job page: one job, as the person on it sees it. Work first: a job
+ * bar (back, title, address with Directions / Call links, status for the
+ * day), then the Photos / Defects / Notes / Expenses tabs, then the job
+ * sheet (shorthand editor with + Defect), then Submit report.
  *
- * Money: field agents (canAddExpense) see the tally and Copy summary.
+ * Money: the dollar tally + Copy summary are hidden for now (SHOW_TALLY,
+ * owner Dec 20 2026). Field agents still see their own expense amounts.
  * Crew see the sheet read-only, with money lines removed by the database,
  * and no dollar amounts anywhere. Everything goes through the field_job_*
  * RPCs, which check the person is on the job.
@@ -31,7 +32,6 @@ import { catalogItem } from "@/lib/fieldCatalog";
 import { insertPair, parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   FIELD_STATUSES,
-  FIELD_STATUS_LABEL,
   fieldJobApi,
   fieldPhotoUrl,
   type FieldExpense,
@@ -42,7 +42,7 @@ import {
   type PhotoTag,
   type FieldStatus,
 } from "@/lib/fieldJob";
-import { dayOfLabel, toLocalDate } from "@/lib/fieldDay";
+import { dayOfLabel, toLocalDate, withLabel } from "@/lib/fieldDay";
 
 const PANEL = "rounded-[12px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4";
 const EYEBROW = "text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--doc-muted)]";
@@ -85,15 +85,9 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** Owner's wording (Dec 17 2026), shown at the bottom of a field agent's job page. */
-const EXPENSE_RULES = [
-  { label: "Field agent", text: "can edit or delete only their own expenses, and only on jobs they're assigned to." },
-  { label: "Paid back", text: "locked. Only the office can change it." },
-  { label: "Job finished", text: "locked once the office marks the job complete or closes it out. The field agent tapping Done doesn't lock it." },
-  { label: "Delete", text: "a soft delete that records who removed it, so the office can restore it." },
-  { label: "Field lead and crew", text: "no direct access to expenses. Crew can't add, edit or delete." },
-  { label: "Office and admin", text: "unchanged. Deleting a paid-back expense is blocked only in the app, not the database." },
-];
+/** Owner Dec 20 2026: hide the job tally (Materials / Labor / Travel / Total,
+ * Rates & hours, Copy summary) from field agents for now. Flip to bring it back. */
+const SHOW_TALLY = false;
 
 function directionsUrl(address: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
@@ -199,7 +193,7 @@ export default function FieldJobPage() {
 
   function setTab(t: Tab) {
     const q = new URLSearchParams(search.toString());
-    if (t === "notes") q.delete("tab");
+    if (t === "photos") q.delete("tab");
     else q.set("tab", t);
     const qs = q.toString();
     router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
@@ -231,19 +225,22 @@ export default function FieldJobPage() {
   }
 
   const dayLabel = dayOfLabel({ startDate: job.startDate ?? day, endDate: job.endDate }, day);
-  const sub = [job.address, job.clientName].filter(Boolean).join(" · ");
   const myName = profile?.fullName?.trim() || null;
   const others = job.crew.filter((n) => n !== myName);
-  const showMoney = job.canAddExpense && sheet.canEdit;
-  const tab: Tab = tabParam === "photos" ? "photos" : tabParam === "defects" ? "defects" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "notes";
+  const showMoney = SHOW_TALLY && job.canAddExpense && sheet.canEdit;
+  const tab: Tab = tabParam === "notes" ? "notes" : tabParam === "defects" ? "defects" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "photos";
   const tabs: Array<{ key: Tab; label: string; count: number }> = [
-    { key: "notes", label: "Notes", count: notes.length + (job.details ? 1 : 0) },
-    ...(job.canAddExpense ? [{ key: "expenses" as Tab, label: "Expenses", count: expenses.length }] : []),
-    { key: "defects", label: "Defects", count: defects.length },
     { key: "photos", label: "Photos", count: photos.length },
+    { key: "defects", label: "Defects", count: defects.length },
+    { key: "notes", label: "Notes", count: notes.length },
+    ...(job.canAddExpense ? [{ key: "expenses" as Tab, label: "Expenses", count: expenses.length }] : []),
   ];
-  const statusLine = job.status && job.statusAt ? `${FIELD_STATUS_LABEL[job.status]} ${clock(job.statusAt)} by ${job.statusBy ?? "someone"}` : "Tap a status when you head out, start and finish.";
-  const saveLabel = SAVE_LABEL[sheet.state];
+  // Only states that need attention; a normal save says nothing.
+  const saveLabel = sheet.state === "saving" || sheet.state === "saved" ? "" : SAVE_LABEL[sheet.state];
+  const crewLine = others.length ? withLabel(job.crew, [myName ?? ""]) : null;
+  const clientFirst = job.clientName?.trim().split(/\s+/)[0] || null;
+  const reportState = report && sheet.canEdit ? reportStatus(report, job.status) : null;
+  const reportDone = reportState === "submitted" || reportState === "sent";
 
   async function copySummary() {
     const ok = await copyText(summaryText(parsed, sheet.rates, totals));
@@ -260,43 +257,45 @@ export default function FieldJobPage() {
       {/* Job bar: full width under the app header, sticks while the sheet scrolls. */}
       <div className="z-20 -mx-4 md:sticky md:top-14 -mt-6 mb-3 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Link href={backHref} className="inline-flex min-h-10 shrink-0 items-center text-[14px] font-semibold text-[var(--doc-accent-strong)]">
-              ‹ Today
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <Link href={backHref} aria-label="Back to Today" className="-ml-1 inline-flex min-h-10 min-w-9 shrink-0 items-center justify-center text-[18px] font-semibold text-[var(--doc-accent-strong)] sm:min-w-0 sm:text-[14px]">
+              ‹<span className="ml-1 hidden sm:inline">Today</span>
             </Link>
-            <div className="min-w-0 border-l border-[var(--doc-line)] pl-3">
-              <h1 className="truncate text-[15.5px] font-bold leading-tight tracking-[-0.01em]">
+            <div className="min-w-0 flex-1 border-l border-[var(--doc-line)] pl-3">
+              <h1 className="truncate text-[16px] font-bold leading-tight tracking-[-0.01em]">
                 {ticketShort(ticket?.type) && (
                   <span className="mr-2 align-[1px] text-[10.5px] font-bold tracking-[0.08em] text-[var(--doc-label)]">{ticketShort(ticket?.type)}</span>
                 )}
                 {job.title}
-                {sheet.estimateNumber && <span className="ml-1.5 font-semibold text-[var(--doc-muted)]">#{sheet.estimateNumber}</span>}
               </h1>
-              {sub && <div className="hidden truncate text-[12.5px] text-[var(--doc-muted)] sm:block">{sub}</div>}
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-[13px] text-[var(--doc-muted)]">
+                {job.address && <span className="min-w-0 truncate">{job.address}</span>}
+                <span className="flex shrink-0 items-baseline gap-3 font-semibold text-[var(--doc-accent-strong)]">
+                  {job.address && (
+                    <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center">
+                      Directions
+                    </a>
+                  )}
+                  {job.clientPhone && (
+                    <a href={`tel:${job.clientPhone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center">
+                      Call {clientFirst ?? "client"}
+                    </a>
+                  )}
+                </span>
+                {(crewLine || dayLabel) && <span className="shrink-0">{[dayLabel, crewLine].filter(Boolean).join(" · ")}</span>}
+              </div>
             </div>
           </div>
-          <div className="flex w-full items-center gap-1.5 sm:w-auto">
-            {job.address && (
-              <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className={`${BAR_BTN} flex-1 sm:flex-none`}>
-                Directions
-              </a>
-            )}
-            {job.clientPhone && (
-              <a href={`tel:${job.clientPhone.replace(/[^\d+]/g, "")}`} className={`${BAR_BTN} flex-1 sm:flex-none`}>
-                Call client
-              </a>
-            )}
-            {showMoney && (
-              <button
-                type="button"
-                onClick={() => setRatesOpen(true)}
-                aria-expanded={ratesOpen}
-                className={`${BAR_BTN} flex-1 sm:flex-none ${ratesOpen ? "border-[var(--doc-accent)] text-[var(--doc-accent-strong)]" : ""}`}
-              >
-                Rates &amp; hours
-              </button>
-            )}
-          </div>
+          {showMoney && (
+            <button
+              type="button"
+              onClick={() => setRatesOpen(true)}
+              aria-expanded={ratesOpen}
+              className={`${BAR_BTN} hidden md:inline-flex ${ratesOpen ? "border-[var(--doc-accent)] text-[var(--doc-accent-strong)]" : ""}`}
+            >
+              Rates &amp; hours
+            </button>
+          )}
           <div
             className="grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] md:w-auto"
             role="radiogroup"
@@ -317,6 +316,7 @@ export default function FieldJobPage() {
                   }`}
                 >
                   {busy === `status:${s.key}` ? "…" : s.label}
+                  {on && job.statusAt && busy !== `status:${s.key}` && <span className="ml-1 hidden font-semibold opacity-80 sm:inline">{clock(job.statusAt)}</span>}
                 </button>
               );
             })}
@@ -324,45 +324,21 @@ export default function FieldJobPage() {
         </div>
       </div>
 
-      {report && sheet.canEdit && (() => {
-        const st = reportStatus(report, job.status);
-        const back = st === "needs_changes";
-        const done = st === "submitted" || st === "sent";
-        return (
-          <div className={`mx-auto mb-3 flex max-w-[1180px] flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-[13.5px] ${back ? "border-danger/40 bg-danger/5" : "border-[var(--doc-line)] bg-[var(--doc-surface)]"}`}>
-            <div className="min-w-0 flex-1">
-              {back ? (
-                <><span className="font-bold text-danger">Office sent this back.</span> {report.returnNote ?? "Check the report and submit again."}</>
-              ) : done ? (
-                <span className="text-[var(--doc-muted)]">Report {st === "sent" ? "sent to the customer" : `submitted ${when(report.submittedAt!)}`}. You can still edit; submit again if you change it.</span>
-              ) : (
-                <span className="text-[var(--doc-muted)]">When the defects, photos and notes are in, submit the report to the office.</span>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => run("submit", async () => { await reports.submit(estimateId); showToast("Report submitted"); })}
-              className="min-h-10 shrink-0 rounded-lg bg-[var(--doc-accent)] px-4 text-[13.5px] font-bold text-white disabled:opacity-60 sm:min-h-9"
-            >
-              {busy === "submit" ? "…" : done ? "Submit again" : "Submit report"}
-            </button>
-          </div>
-        );
-      })()}
+      {reportState === "needs_changes" && (
+        <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-[13.5px]">
+          <span className="font-bold text-danger">Office sent this back.</span> {report?.returnNote ?? "Check the report and submit again."}
+        </div>
+      )}
 
       {error && <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
       <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-3 min-[880px]:grid-cols-[minmax(0,1.6fr)_minmax(310px,0.92fr)] min-[880px]:gap-[18px]">
         {/* Stage: the job sheet. */}
         <section className={`${PANEL} flex flex-col gap-2.5`} aria-labelledby="sheet-title">
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--doc-line)] pb-2.5">
-            <div>
-              <h2 id="sheet-title" className={EYEBROW}>
-                {sheet.canEdit ? "Scope & repairs" : "Scope & repairs · from the field agent"}
-              </h2>
-              {sub && <div className="mt-0.5 min-w-0 text-[12.5px] text-[var(--doc-muted)] sm:hidden">{sub}</div>}
-            </div>
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--doc-line)] pb-2.5">
+            <h2 id="sheet-title" className={EYEBROW}>
+              {sheet.canEdit ? "Scope" : "Scope · from the field agent"}
+            </h2>
             {sheet.canEdit && (
               <button
                 type="button"
@@ -405,32 +381,18 @@ export default function FieldJobPage() {
             </p>
           )}
 
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-[var(--doc-line)] pt-2 text-[12.5px] text-[var(--doc-muted)]">
-            <span>
-              {statusLine}
-              {dayLabel && <> · {dayLabel}</>}
-            </span>
-            {sheet.canEdit && saveLabel && (
-              <span className={sheet.state === "error" ? "text-[var(--doc-danger)]" : ""}>
-                {saveLabel}
-                {sheet.state === "error" && (
-                  <button type="button" onClick={sheet.retry} className="ml-2 font-semibold text-[var(--doc-accent-strong)]">Retry</button>
-                )}
-              </span>
-            )}
-          </div>
-          {(myName || job.assignedBy || others.length > 0) && (
-            <div className="-mt-1 text-[12.5px] text-[var(--doc-muted)]">
-              {myName && <b className="font-semibold text-[var(--doc-label)]">{myName}</b>}
-              {myName && job.assignedBy && " · "}
-              {job.assignedBy && <>assigned by <b className="font-semibold text-[var(--doc-label)]">{job.assignedBy}</b></>}
-              {others.length > 0 && <span className="block">Also on this job: {others.join(", ")}</span>}
+          {sheet.canEdit && saveLabel && (
+            <div className={`text-right text-[12.5px] ${sheet.state === "error" ? "text-[var(--doc-danger)]" : "text-[var(--doc-muted)]"}`}>
+              {saveLabel}
+              {sheet.state === "error" && (
+                <button type="button" onClick={sheet.retry} className="ml-2 font-semibold text-[var(--doc-accent-strong)]">Retry</button>
+              )}
             </div>
           )}
         </section>
 
-        {/* Inspector: tally, then the job's notes / expenses / photos. */}
-        <div className="flex flex-col gap-3 min-[880px]:sticky min-[880px]:top-[136px]">
+        {/* Inspector: the job's photos / defects / notes / expenses (first on a phone), then the tally when shown. */}
+        <div className="order-first flex flex-col gap-3 min-[880px]:order-none min-[880px]:sticky min-[880px]:top-[136px]">
           {showMoney && (
             <section className={PANEL} aria-labelledby="tally-title">
               <div className="mb-1 flex items-center justify-between">
@@ -458,11 +420,6 @@ export default function FieldJobPage() {
                   <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
                 </div>
               </dl>
-              {job.canAddExpense && expenses.length > 0 && (
-                <p className="mt-1 text-[12px] text-[var(--doc-muted)]">
-                  Your expenses on this job ({sheetMoney(expenses.reduce((t, x) => t + x.amount, 0))}) are company cost, not in this total.
-                </p>
-              )}
               <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
                 <button
                   type="button"
@@ -489,7 +446,7 @@ export default function FieldJobPage() {
           )}
 
           <section className={PANEL} aria-label="Job notes, expenses and photos">
-            <div role="tablist" className={`mb-3 grid gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+            <div role="tablist" className={`mb-3 grid gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
               {tabs.map((t) => (
                 <button
                   key={t.key}
@@ -497,9 +454,10 @@ export default function FieldJobPage() {
                   role="tab"
                   aria-selected={tab === t.key}
                   onClick={() => setTab(t.key)}
-                  className={`min-h-10 rounded-[8px] text-[13px] md:min-h-9 ${tab === t.key ? "bg-[var(--doc-surface)] font-bold text-[var(--doc-ink)] shadow-sm" : "font-medium text-[var(--doc-muted)]"}`}
+                  className={`min-h-10 rounded-[8px] px-1 text-[13px] md:min-h-9 ${tab === t.key ? "bg-[var(--doc-surface)] font-bold text-[var(--doc-ink)] shadow-sm" : "font-medium text-[var(--doc-muted)]"}`}
                 >
-                  {t.label} <span className="tabular-nums text-[var(--doc-hint)]">{t.count}</span>
+                  {t.label}
+                  {t.count > 0 && <span className="ml-1 tabular-nums text-[var(--doc-hint)]">{t.count}</span>}
                 </button>
               ))}
             </div>
@@ -530,12 +488,7 @@ export default function FieldJobPage() {
                   </button>
                 </form>
                 {job.details && (
-                  <div className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
-                    <div className="text-[12.5px] text-[var(--doc-muted)]">
-                      <b className="font-semibold text-[var(--doc-ink)]">Job details</b> · from the office{job.assignedBy ? `, ${job.assignedBy}` : ""}
-                    </div>
-                    <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{job.details}</p>
-                  </div>
+                  <p className="my-2 whitespace-pre-line rounded-lg bg-[var(--doc-tint)] px-3 py-2 text-[14px] leading-[1.4]">{job.details}</p>
                 )}
                 {notes.map((n) => (
                   <div key={n.id} className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
@@ -550,8 +503,7 @@ export default function FieldJobPage() {
 
             {tab === "expenses" && job.canAddExpense && (
               <div role="tabpanel">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="text-[13px] text-[var(--doc-muted)]">{expenses.length ? `${expenses.length} on this job` : ""}</span>
+                <div className="mb-1 flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => {
@@ -563,10 +515,7 @@ export default function FieldJobPage() {
                     + Add expense
                   </button>
                 </div>
-                {expenses.length === 0 ? (
-                  <p className="text-[13px] text-[var(--doc-muted)]">Materials, fuel or dump fees you pay for go here, with the receipt.</p>
-                ) : (
-                  expenses.map((x) => (
+                {expenses.map((x) => (
                     <button
                       key={x.id}
                       type="button"
@@ -589,20 +538,7 @@ export default function FieldJobPage() {
                         <span className="text-[13px] font-medium text-[var(--doc-accent-strong)]">Edit</span>
                       </span>
                     </button>
-                  ))
-                )}
-                <section aria-labelledby="expense-rules" className="mt-3 border-t border-[var(--doc-line)] pt-3 text-[12px] leading-[1.45] text-[var(--doc-muted)]">
-                  <h3 id="expense-rules" className="mb-1.5 font-semibold text-[var(--doc-label)]">
-                    How it behaves now, all enforced in the database:
-                  </h3>
-                  <ul className="list-disc space-y-1 pl-4">
-                    {EXPENSE_RULES.map((r) => (
-                      <li key={r.label}>
-                        <b className="font-semibold text-[var(--doc-label)]">{r.label}:</b> {r.text}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                ))}
               </div>
             )}
 
@@ -704,11 +640,35 @@ export default function FieldJobPage() {
       )}
       {toast}
 
+      {reportState && (
+        <div
+          className={`z-30 mx-auto mt-3 flex max-w-[1180px] items-center justify-end gap-3 ${
+            job.status === "done" && !reportDone
+              ? "sticky bottom-[73px] -mx-1 rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-2 shadow-sm lg:bottom-4"
+              : ""
+          }`}
+        >
+          {reportDone && (
+            <span className="min-w-0 flex-1 text-[13px] text-[var(--doc-muted)]">
+              {reportState === "sent" ? "Sent to the customer" : `Submitted ${when(report!.submittedAt!)}`}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run("submit", async () => { await reports.submit(estimateId); showToast("Report submitted"); })}
+            className="min-h-11 w-full shrink-0 rounded-lg bg-[var(--doc-accent)] px-5 text-[14px] font-bold text-white disabled:opacity-60 sm:w-auto"
+          >
+            {busy === "submit" ? "…" : reportDone ? "Submit again" : "Submit report"}
+          </button>
+        </div>
+      )}
+
       {ticket?.type === "inspection" && (
-        <section aria-labelledby="inspection-fine-print" className="mx-auto mt-3 max-w-[1180px] border-t border-[var(--doc-line)] pt-3 text-[12px] leading-[1.45] text-[var(--doc-muted)]">
-          <h3 id="inspection-fine-print" className="mb-1 font-semibold text-[var(--doc-label)]">Inspection fine print · shown on the customer report</h3>
+        <details className="mx-auto mt-3 max-w-[1180px] text-[12px] leading-[1.45] text-[var(--doc-muted)]">
+          <summary className="min-h-9 cursor-pointer py-2 font-semibold text-[var(--doc-label)]">Fine print</summary>
           <p className="whitespace-pre-line">{ticket.disclaimer || DEFAULT_INSPECTION_DISCLAIMER}</p>
-        </section>
+        </details>
       )}
 
       <div className="mx-auto max-w-[1180px]">
