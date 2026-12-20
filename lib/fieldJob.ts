@@ -158,6 +158,18 @@ export function fieldJobApi(supabase: SupabaseClient) {
       if (error) fail(error.message);
     },
 
+    /** Visit type per job (Service / Field bid / Inspection) plus the inspection fine print. Quiet before the migration runs. */
+    async tickets(estimateIds: string[]): Promise<Map<string, { type: string | null; disclaimer: string | null }>> {
+      const out = new Map<string, { type: string | null; disclaimer: string | null }>();
+      if (!estimateIds.length) return out;
+      const { data, error } = await supabase.rpc("field_job_tickets", { p_estimate_ids: estimateIds });
+      if (error) return out;
+      for (const r of (data ?? []) as Array<{ estimate_id: string; ticket_type: string | null; disclaimer: string | null }>) {
+        out.set(r.estimate_id, { type: r.ticket_type, disclaimer: r.disclaimer });
+      }
+      return out;
+    },
+
     async dayStatuses(from: string, to: string): Promise<Map<string, FieldStatus>> {
       const { data, error } = await supabase.rpc("my_field_day_status", { p_from: from, p_to: to });
       // Older databases: no statuses yet, not an error for the Today screen.
