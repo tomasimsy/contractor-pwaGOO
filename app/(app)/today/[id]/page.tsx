@@ -12,7 +12,7 @@
  * RPCs, which check the person is on the job.
  */
 
-import { DEFAULT_INSPECTION_DISCLAIMER, ticketShort } from "@/lib/fieldTicket";
+import { DEFAULT_INSPECTION_DISCLAIMER, defectActionLabel, ticketShort } from "@/lib/fieldTicket";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -577,6 +577,7 @@ export default function FieldJobPage() {
 
             {tab === "defects" && (
               <DefectsPanel
+                actionLabel={defectActionLabel(ticket?.type)}
                 defects={defects}
                 photos={photos}
                 canEdit={job.canAddExpense}
