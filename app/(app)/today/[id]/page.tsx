@@ -31,7 +31,7 @@ import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldShe
 import { useToast } from "@/components/field/Toast";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
-import { parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
+import { parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   fieldJobApi,
   fieldPhotoUrl,
@@ -198,7 +198,9 @@ export default function FieldJobPage() {
 
   const sheet = useFieldSheet(api, estimateId, job?.crew.length ?? 1, !!job);
   const parsed = useMemo(() => parseSheet(sheet.body, catalogItem), [sheet.body]);
-  const totals = useMemo(() => tally(parsed, sheet.rates), [parsed, sheet.rates]);
+  // Labor / travel lines typed in Scope override Rates & hours.
+  const rates = useMemo(() => sheetRates(parsed, sheet.rates), [parsed, sheet.rates]);
+  const totals = useMemo(() => tally(parsed, rates), [parsed, rates]);
 
   useEffect(() => {
     if (!copied) return;
@@ -309,7 +311,7 @@ export default function FieldJobPage() {
   }
 
   async function copySummary() {
-    const ok = await copyText(summaryText(parsed, sheet.rates, totals));
+    const ok = await copyText(summaryText(parsed, rates, totals));
     if (ok) {
       setCopied(true);
       showToast("Summary copied");
@@ -324,8 +326,8 @@ export default function FieldJobPage() {
     <dl className="text-[14px]">
       {[
         ["Materials", totals.materials, null],
-        ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
-        ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
+        ["Labor", totals.labor, `${rates.laborHours} hrs × $${rates.laborRate}`],
+        ["Travel", totals.travel, `${rates.travelHours} hrs × $${rates.travelRate}`],
       ].map(([label, value, hint]) => (
         <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
           <dt className="text-[var(--doc-label)]">
@@ -350,9 +352,9 @@ export default function FieldJobPage() {
       <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 tabular-nums">
         <dt>Materials</dt>
         <dd className="text-right">{sheetMoney(totals.materials)}</dd>
-        <dt>Labor · {sheet.rates.laborHours} hrs × ${sheet.rates.laborRate}</dt>
+        <dt>Labor · {rates.laborHours} hrs × ${rates.laborRate}</dt>
         <dd className="text-right">{sheetMoney(totals.labor)}</dd>
-        <dt>Travel · {sheet.rates.travelHours} hrs × ${sheet.rates.travelRate}</dt>
+        <dt>Travel · {rates.travelHours} hrs × ${rates.travelRate}</dt>
         <dd className="text-right">{sheetMoney(totals.travel)}</dd>
         <dt className="font-semibold text-[var(--doc-ink)]">Total</dt>
         <dd className="text-right font-semibold text-[var(--doc-ink)]">{sheetMoney(totals.total)}</dd>
@@ -361,7 +363,7 @@ export default function FieldJobPage() {
   );
 
   // What the office gets besides the customer report: scope + costs, posted as a job note (agent only, never crew).
-  const officeSummary = canEditRates && (parsed.notes.length > 0 || totals.total > 0) ? summaryText(parsed, sheet.rates, totals) : null;
+  const officeSummary = canEditRates && (parsed.notes.length > 0 || totals.total > 0) ? summaryText(parsed, rates, totals) : null;
   const submit = () =>
     run("submit", async () => {
       await reports.submit(estimateId);
@@ -566,7 +568,7 @@ export default function FieldJobPage() {
           onChange={sheet.setBody}
           tags={parsed.tags}
           readOnly={!sheet.canEdit}
-          placeholder={"Replaced pipe boot on north slope\nm 145\n2 i @ 75\n2 15882"}
+          placeholder={"Replaced pipe boot on north slope\nm 145          materials $145\n2 i @ 75       2 items at $75\n2 15882        catalog SKU 15882\nlabor 6 @ 65   6 hrs at $65/hr\ntravel 1.5     1.5 hrs travel"}
           footer={officeSummary && officeLines}
         />
       )}
@@ -608,7 +610,7 @@ export default function FieldJobPage() {
           disabled={busy !== null || (!parsed.notes.length && totals.total === 0)}
           onClick={() =>
             void run("summary-note", async () => {
-              await api.addNote(estimateId, summaryText(parsed, sheet.rates, totals));
+              await api.addNote(estimateId, summaryText(parsed, rates, totals));
               showToast("Posted to job notes");
             }, ["notes"])
           }
@@ -737,7 +739,7 @@ export default function FieldJobPage() {
   );
 
   const expenseTotal = expenses.reduce((a, x) => a + x.amount, 0);
-  const r = sheet.rates;
+  const r = rates;
   const ratesLine = `${r.techs} ${r.techs === 1 ? "tech" : "techs"} · ${r.laborHours + r.travelHours} hrs · $${r.laborRate}/hr`;
   const folds = (
     <div className={phase === "before" ? "" : `mt-5 border-t border-[var(--doc-line)] ${brief ? "lg:mt-0 lg:border-t-0" : ""}`}>
