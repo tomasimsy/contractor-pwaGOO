@@ -5,6 +5,12 @@
  *   2 i @ 75       2 items at $75 each
  *   1 i = 150      items, $150 total
  *   2 15882        2 of catalog SKU 15882 at its sell price
+ *   labor 6        6 labor hours (per tech); "labor 6 @ 65" also sets $65/hr
+ *   travel 1.5     1.5 travel hours; "travel 1.5 @ 55" also sets the rate
+ *                  These override Rates & hours. Several lines add up hours;
+ *                  the last rate wins. Full words on purpose: the crew's
+ *                  copy of the sheet drops lines starting labor/travel, so
+ *                  rates never reach crew (field_job_sheets SQL).
  *   Defect: ...    defect / fix pair (text)
  *   Fix: ...
  *   Travel / Labor / Materials: / Total: lines are skipped, so a pasted
@@ -13,7 +19,7 @@
  * Numbers accept "$" and thousands commas ("$1,200", "2.5").
  */
 
-export type LineTag = "" | "MAT" | "ITEM" | "SKU" | "PAIR" | "NOTE" | "SKIP" | "?";
+export type LineTag = "" | "MAT" | "ITEM" | "SKU" | "LAB" | "TRV" | "PAIR" | "NOTE" | "SKIP" | "?";
 
 export interface Rates {
   techs: number;
@@ -35,6 +41,11 @@ export interface ParsedSheet {
   materials: number;
   items: number;
   unknownSkus: string[];
+  /** From labor / travel lines; null = not given, keep Rates & hours. */
+  laborHours: number | null;
+  laborRate: number | null;
+  travelHours: number | null;
+  travelRate: number | null;
 }
 
 export interface Tally {
@@ -60,6 +71,7 @@ const RE_MAT = new RegExp(String.raw`^m\s+${NUM}$`, "i");
 const RE_EACH = new RegExp(String.raw`^${NUM}\s*i\s*@\s*${NUM}$`, "i");
 const RE_TOTAL = new RegExp(String.raw`^${NUM}\s*i\s*=\s*${NUM}$`, "i");
 const RE_SKU = new RegExp(String.raw`^${NUM}\s+([a-z0-9_-]+)$`, "i");
+const RE_HOURS = new RegExp(String.raw`^(labor|travel)\s+${NUM}\s*(?:h|hr|hrs|hours?)?(?:\s*@\s*${NUM}(?:\s*/\s*h(?:r|our)?)?)?$`, "i");
 const RE_SKIP = /^(travel\b|labor\b|materials:|total:|total estimate:|scope & repairs$)/i;
 
 export function num(s: string): number {
@@ -69,18 +81,30 @@ export function num(s: string): number {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function parseSheet(text: string, lookup: (sku: string) => { price: number } | null): ParsedSheet {
-  const out: ParsedSheet = { tags: [], notes: [], materials: 0, items: 0, unknownSkus: [] };
+  const out: ParsedSheet = { tags: [], notes: [], materials: 0, items: 0, unknownSkus: [], laborHours: null, laborRate: null, travelHours: null, travelRate: null };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) {
       out.tags.push("");
       continue;
     }
+    let m: RegExpMatchArray | null;
+    if ((m = line.match(RE_HOURS))) {
+      const labor = m[1].toLowerCase() === "labor";
+      const hours = num(m[2]);
+      if (labor) out.laborHours = round2((out.laborHours ?? 0) + hours);
+      else out.travelHours = round2((out.travelHours ?? 0) + hours);
+      if (m[3] !== undefined) {
+        if (labor) out.laborRate = num(m[3]);
+        else out.travelRate = num(m[3]);
+      }
+      out.tags.push(labor ? "LAB" : "TRV");
+      continue;
+    }
     if (RE_SKIP.test(line)) {
       out.tags.push("SKIP");
       continue;
     }
-    let m: RegExpMatchArray | null;
     if ((m = line.match(RE_MAT))) {
       out.materials += num(m[1]);
       out.tags.push("MAT");
@@ -117,6 +141,17 @@ export function parseSheet(text: string, lookup: (sku: string) => { price: numbe
   out.materials = round2(out.materials);
   out.items = round2(out.items);
   return out;
+}
+
+/** Rates & hours with any labor / travel lines from the sheet applied on top. */
+export function sheetRates(p: ParsedSheet, r: Rates): Rates {
+  return {
+    techs: r.techs,
+    laborHours: p.laborHours ?? r.laborHours,
+    laborRate: p.laborRate ?? r.laborRate,
+    travelHours: p.travelHours ?? r.travelHours,
+    travelRate: p.travelRate ?? r.travelRate,
+  };
 }
 
 export function tally(p: ParsedSheet, r: Rates): Tally {

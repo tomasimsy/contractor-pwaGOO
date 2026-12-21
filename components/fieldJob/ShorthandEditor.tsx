@@ -3,7 +3,7 @@
 /**
  * The field sheet's writing area: a monospace textarea that grows with its
  * text (the page scrolls, never the box) and, from 640px up, a gutter that
- * tags each line MAT / ITEM / SKU / PAIR / NOTE / SKIP / ?. Each tag is
+ * tags each line MAT / ITEM / SKU / LAB / TRV / PAIR / NOTE / SKIP / ?. Each tag is
  * sized to its line's real height, measured in a hidden mirror with the
  * same width and font, so tags stay aligned when a long line wraps.
  */
@@ -19,6 +19,8 @@ const TAG_TONE: Partial<Record<LineTag, string>> = {
   MAT: "text-[var(--doc-accent-strong)]",
   ITEM: "text-[var(--doc-accent-strong)]",
   SKU: "text-[var(--doc-accent-strong)]",
+  LAB: "text-[var(--doc-accent-strong)]",
+  TRV: "text-[var(--doc-accent-strong)]",
   PAIR: "text-[var(--doc-label)]",
   NOTE: "text-[var(--doc-hint)]",
   SKIP: "text-[var(--doc-hint)] line-through",
