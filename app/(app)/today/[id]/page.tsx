@@ -723,9 +723,9 @@ export default function FieldJobPage() {
         </details>
       )}
 
-      {/* Phone: the next step sits just above the bottom navigation. */}
+      {/* Phone: the next step sits at the bottom; the app's bottom nav is hidden on this page (lib/layout/mobileBottomNav). */}
       <div aria-hidden className="h-20 lg:hidden" />
-      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 py-2 sm:px-6 lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:hidden">
         {actions}
       </div>
 
