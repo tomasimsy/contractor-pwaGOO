@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Clock in and out on this job from the job page, using the existing
- * timesheet (TimeEntryService). Shown only to a login with its own
- * employee record (crew, or a field agent who is also on payroll).
+ * Clock in and out on this job from the job page's action bar, using the
+ * existing timesheet (TimeEntryService). Renders inline (status over a link). Shown only to
+ * a login with its own employee record (crew, or a field agent who is also on payroll).
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -72,28 +72,18 @@ export function FieldClockBar({ estimateId }: { estimateId: string }) {
     }
   }
 
-  return (
-    <div className="sticky bottom-[calc(56px+env(safe-area-inset-bottom))] z-30 mt-3 lg:bottom-4">
-      {error && <div role="alert" className="mb-1.5 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-      <div className="flex items-center justify-between gap-3 rounded-[14px] bg-[var(--doc-ink)] px-4 py-2.5 text-[var(--doc-page)] shadow-[0_6px_20px_rgba(0,0,0,0.18)]">
-        <span className="min-w-0 truncate text-[13.5px]">
-          {elsewhere ? "Clocked in on another job" : shift?.startedAt ? `You clocked in ${clock(shift.startedAt)}` : "Not clocked in"}
-        </span>
-        {elsewhere ? (
-          <Link href="/timesheets" className="shrink-0 text-[14px] font-semibold underline-offset-2 hover:underline">
-            Timesheet
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={act}
-            disabled={busy}
-            className="min-h-10 shrink-0 rounded-[10px] bg-[var(--doc-page)] px-4 text-[14px] font-semibold text-[var(--doc-ink)] disabled:opacity-60"
-          >
-            {busy ? "…" : shift ? "Clock out" : "Clock in"}
-          </button>
-        )}
-      </div>
-    </div>
+  const label = error ?? (elsewhere ? "On another job" : shift?.startedAt ? `In ${clock(shift.startedAt)}` : null);
+  const action = elsewhere ? "Timesheet" : busy ? "…" : shift ? "Clock out" : "Clock in";
+  const inner = (
+    <>
+      {label && <span className={`block max-w-[9rem] truncate text-[12.5px] font-normal ${error ? "text-danger" : "text-[var(--doc-muted)]"}`}>{label}</span>}
+      <span className="block">{action}</span>
+    </>
+  );
+  const cls = "flex min-h-12 shrink-0 flex-col justify-center text-left text-[14px] font-bold leading-tight text-[var(--doc-accent-strong)] disabled:opacity-60";
+  return elsewhere ? (
+    <Link href="/timesheets" className={cls}>{inner}</Link>
+  ) : (
+    <button type="button" onClick={act} disabled={busy} className={cls}>{inner}</button>
   );
 }

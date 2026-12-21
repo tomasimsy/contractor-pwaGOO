@@ -24,14 +24,13 @@ import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
-import { DefectsPanel, TagBadge } from "@/components/fieldJob/DefectsPanel";
+import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
 import { parseSheet, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
-  FIELD_STATUSES,
   fieldJobApi,
   fieldPhotoUrl,
   type FieldExpense,
@@ -44,12 +43,12 @@ import {
 } from "@/lib/fieldJob";
 import { dayOfLabel, toLocalDate, withLabel } from "@/lib/fieldDay";
 
-const PANEL = "rounded-[12px] border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4";
-const EYEBROW = "text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--doc-muted)]";
-const BAR_BTN =
-  "inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-semibold text-[var(--doc-ink)] hover:border-[var(--doc-accent)] hover:text-[var(--doc-accent-strong)] md:min-h-9";
+const EYEBROW = "text-[12px] font-bold uppercase tracking-[0.07em] text-[var(--doc-muted)]";
+const PRIMARY =
+  "inline-flex min-h-12 items-center justify-center rounded-[10px] bg-[var(--doc-accent)] px-5 text-[16px] font-bold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-60";
+const ROW = "flex min-h-[52px] w-full items-center gap-3 border-b border-[var(--doc-line)] py-2 text-left";
 
-type Tab = "notes" | "expenses" | "defects" | "photos";
+type Section = "photos" | "notes" | "expenses";
 
 const SAVE_LABEL: Record<SaveState, string> = {
   idle: "",
@@ -139,7 +138,8 @@ export default function FieldJobPage() {
   const [ratesOpen, setRatesOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const { show: showToast, toast } = useToast();
-  const tabParam = search.get("tab");
+  const openParam = search.get("open");
+  const defectParam = search.get("defect");
   // Stable, so the sheet's open/reset effect doesn't re-run each render.
   const closeExpense = useCallback(() => {
     setExpenseOpen(false);
@@ -190,12 +190,30 @@ export default function FieldJobPage() {
     return () => window.clearTimeout(t);
   }, [copied]);
 
-  function setTab(t: Tab) {
+  /** Sub-views live in the URL so the phone's back button closes them. */
+  function setParam(key: "open" | "defect", value: string | null, push = false) {
     const q = new URLSearchParams(search.toString());
-    if (t === "photos") q.delete("tab");
-    else q.set("tab", t);
+    if (value) q.set(key, value);
+    else q.delete(key);
     const qs = q.toString();
-    router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false });
+    const url = `${pathname}${qs ? `?${qs}` : ""}`;
+    if (push) router.push(url, { scroll: false });
+    else router.replace(url, { scroll: false });
+  }
+
+  async function saveDefect(d: DefectDraft): Promise<string | null> {
+    setBusy("defect");
+    setError(null);
+    try {
+      const id = await api.saveDefect(estimateId, d);
+      await load();
+      return id;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't save. Try again.");
+      return null;
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function run(key: string, fn: () => Promise<void>) {
@@ -227,19 +245,33 @@ export default function FieldJobPage() {
   const myName = profile?.fullName?.trim() || null;
   const others = job.crew.filter((n) => n !== myName);
   const showMoney = SHOW_TALLY && job.canAddExpense && sheet.canEdit;
-  const tab: Tab = tabParam === "notes" ? "notes" : tabParam === "defects" ? "defects" : tabParam === "expenses" && job.canAddExpense ? "expenses" : "photos";
-  const tabs: Array<{ key: Tab; label: string; count: number }> = [
-    { key: "photos", label: "Photos", count: photos.length },
-    { key: "defects", label: "Defects", count: defects.length },
-    { key: "notes", label: "Notes", count: notes.length },
-    ...(job.canAddExpense ? [{ key: "expenses" as Tab, label: "Expenses", count: expenses.length }] : []),
-  ];
-  // Only states that need attention; a normal save says nothing.
-  const saveLabel = sheet.state === "saving" || sheet.state === "saved" ? "" : SAVE_LABEL[sheet.state];
+  const canEdit = job.canAddExpense;
   const crewLine = others.length ? withLabel(job.crew, [myName ?? ""]) : null;
   const clientFirst = job.clientName?.trim().split(/\s+/)[0] || null;
   const reportState = report && sheet.canEdit ? reportStatus(report, job.status) : null;
   const reportDone = reportState === "submitted" || reportState === "sent";
+  // Only states that need attention; a normal save says nothing.
+  const saveLabel = sheet.state === "saving" || sheet.state === "saved" ? "" : SAVE_LABEL[sheet.state];
+  const actionLabel = defectActionLabel(ticket?.type);
+  const phase: "before" | "working" | "done" = job.status === "done" ? "done" : job.status === "started" ? "working" : "before";
+  const jobPhotos = photos.filter((p) => !p.defectId);
+  const srcFor = (p: FieldPhoto) => fieldPhotoUrl(estimateId, p.storagePath);
+  const openPhoto = (p: FieldPhoto) => setViewer(photos.findIndex((x) => x.id === p.id));
+  const section: Section | null =
+    openParam === "photos" || openParam === "notes" || (openParam === "expenses" && canEdit) ? openParam : null;
+  const telHref = job.clientPhone ? `tel:${job.clientPhone.replace(/[^\d+]/g, "")}` : null;
+  const statusAt = job.statusAt ? clock(job.statusAt) : null;
+  const statusLine =
+    phase === "working" ? `Started ${statusAt ?? ""}`.trim() : phase === "done" ? `Done ${statusAt ?? ""}`.trim() : job.status === "on_the_way" ? "On the way" : dayLabel;
+
+  // Report gaps, shown once the job is Done. Service jobs only: inspections recommend, they don't fix.
+  const gaps: Array<{ label: string; defectId: string }> = [];
+  if (phase === "done" && sheet.canEdit && actionLabel === "Corrected") {
+    const open = defects.filter((d) => notFixed(d, actionLabel));
+    if (open.length) gaps.push({ label: `${open.length} defect${open.length === 1 ? "" : "s"} not fixed`, defectId: open[0].id });
+    const noAfter = defects.filter((d) => !photos.some((p) => p.defectId === d.id && p.photoType === "after"));
+    if (noAfter.length) gaps.push({ label: `${noAfter.length} defect${noAfter.length === 1 ? " has" : "s have"} no after photo`, defectId: noAfter[0].id });
+  }
 
   async function copySummary() {
     const ok = await copyText(summaryText(parsed, sheet.rates, totals));
@@ -251,358 +283,469 @@ export default function FieldJobPage() {
     }
   }
 
+  const setStatus = (s: FieldStatus) => run(`status:${s}`, () => api.setStatus(estimateId, day, s));
+  const submit = () =>
+    run("submit", async () => {
+      await reports.submit(estimateId);
+      showToast("Report submitted");
+    });
+  const statusBusy = busy?.startsWith("status:") ?? false;
+
+  /** The one next step for this job, plus the clock. Bottom bar on a phone, right of the title on desktop. */
+  const actions = (
+    <>
+      <FieldClockBar estimateId={estimateId} />
+      {phase === "before" && job.status !== "on_the_way" && (
+        <button type="button" disabled={busy !== null} onClick={() => setStatus("on_the_way")} className="min-h-12 shrink-0 px-1 text-[14px] font-bold text-[var(--doc-accent-strong)] disabled:opacity-60">
+          {busy === "status:on_the_way" ? "…" : "On the way"}
+        </button>
+      )}
+      {phase === "before" && (
+        <button type="button" disabled={busy !== null} onClick={() => setStatus("started")} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
+          {statusBusy ? "…" : "Start job"}
+        </button>
+      )}
+      {phase === "working" && (
+        <button type="button" disabled={busy !== null} onClick={() => setStatus("done")} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
+          {statusBusy ? "…" : "Mark done"}
+        </button>
+      )}
+      {phase === "done" && reportState && !reportDone && (
+        <button type="button" disabled={busy !== null} onClick={submit} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
+          {busy === "submit" ? "…" : "Submit report"}
+        </button>
+      )}
+      {phase === "done" && reportDone && (
+        <>
+          <span className="min-w-0 flex-1 text-right text-[13px] text-[var(--doc-muted)] lg:flex-none">
+            {reportState === "sent" ? "Sent to the customer" : `Submitted ${when(report!.submittedAt!)}`}
+          </span>
+          <button type="button" disabled={busy !== null} onClick={submit} className="min-h-12 shrink-0 rounded-[10px] border border-[var(--doc-line)] px-4 text-[14px] font-bold text-[var(--doc-ink)] disabled:opacity-60">
+            {busy === "submit" ? "…" : "Submit again"}
+          </button>
+        </>
+      )}
+      {phase === "done" && !reportState && (
+        <span className="flex-1 text-right text-[14px] font-semibold text-[var(--doc-muted)] lg:flex-none">Done {statusAt}</span>
+      )}
+    </>
+  );
+
+  // A defect opened from the list (or "new"): its own screen, everything for that defect.
+  const defectOpen = defectParam ? (defectParam === "new" ? null : defects.find((d) => d.id === defectParam) ?? undefined) : undefined;
+  if (defectParam && (defectParam === "new" ? canEdit : defectOpen)) {
+    return (
+      <div className="text-[var(--doc-ink)]">
+        <div className="-mx-4 -mt-6 mb-4 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="mx-auto flex max-w-[760px] items-center gap-2">
+            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="inline-flex min-h-11 min-w-9 items-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
+              ‹
+            </button>
+            <h1 className="truncate text-[17px] font-bold">{defectOpen ? defectOpen.title : "New defect"}</h1>
+          </div>
+        </div>
+        {error && <div role="alert" className="mx-auto mb-3 max-w-[760px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+        <div className="mx-auto max-w-[760px]">
+          <DefectScreen
+            key={defectParam}
+            defect={defectOpen ?? null}
+            photos={photos}
+            canEdit={canEdit}
+            busy={busy !== null}
+            actionLabel={actionLabel}
+            srcFor={srcFor}
+            onOpenPhoto={openPhoto}
+            onSave={saveDefect}
+            onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id))}
+            onAddPhotos={(defectId, tag, files) =>
+              run("photo", async () => {
+                for (const file of files) await api.addPhoto(estimateId, file, tag, defectId);
+              })
+            }
+            onClose={() => router.back()}
+          />
+        </div>
+        <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)} />
+        {toast}
+      </div>
+    );
+  }
+
+  const brief = job.details?.trim() ? (
+    <p className="whitespace-pre-line border-b border-[var(--doc-line)] py-3 text-[14.5px] leading-[1.45] text-[var(--doc-label)]">{job.details}</p>
+  ) : null;
+
+  const defectsBlock = (
+    <section aria-labelledby="defects-title" className="mt-2">
+      <div className="flex items-center justify-between">
+        <h2 id="defects-title" className={EYEBROW}>
+          Defects
+        </h2>
+        {canEdit && (
+          <button type="button" onClick={() => setParam("defect", "new", true)} className="inline-flex min-h-11 items-center px-1 text-[15px] font-bold text-[var(--doc-accent-strong)]">
+            + Add defect
+          </button>
+        )}
+      </div>
+      {defects.length ? (
+        <DefectRows defects={defects} photos={photos} actionLabel={actionLabel} srcFor={srcFor} onOpen={(id) => setParam("defect", id, true)} />
+      ) : (
+        <p className="border-b border-[var(--doc-line)] pb-3 text-[14px] text-[var(--doc-muted)]">{canEdit ? "None yet." : "The field agent hasn't logged any defects."}</p>
+      )}
+    </section>
+  );
+
+  const scopeBlock = (
+    <section aria-labelledby="sheet-title" className="mt-5">
+      <h2 id="sheet-title" className={`${EYEBROW} mb-2`}>
+        {sheet.canEdit ? "Scope" : "Scope · from the field agent"}
+      </h2>
+      {sheet.conflict && (
+        <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-3 py-2 text-[13px] text-[var(--doc-notice-text)]">
+          <span>{sheet.conflictBy ?? "Someone"} changed this sheet. You&apos;re seeing their version.</span>
+          <span className="flex gap-3 font-semibold">
+            <button type="button" onClick={sheet.keepTheirs} className="min-h-9">Use theirs</button>
+            <button type="button" onClick={sheet.keepMine} className="min-h-9 underline underline-offset-2">Keep my version</button>
+          </span>
+        </div>
+      )}
+      {!sheet.ready ? (
+        <div className="py-8 text-center text-[13px] text-[var(--doc-muted)]">Loading sheet…</div>
+      ) : !sheet.canEdit && !sheet.body.trim() ? (
+        <p className="py-3 text-[14px] text-[var(--doc-muted)]">The field agent hasn&apos;t written up this job yet.</p>
+      ) : (
+        <ShorthandEditor
+          ref={editorRef}
+          value={sheet.body}
+          onChange={sheet.setBody}
+          tags={parsed.tags}
+          readOnly={!sheet.canEdit}
+          placeholder={"Replaced pipe boot on north slope\nm 145\n2 i @ 75\n2 15882"}
+        />
+      )}
+      {sheet.canEdit && parsed.unknownSkus.length > 0 && (
+        <p className="mt-1.5 text-[12.5px] text-[var(--doc-danger)]">
+          Not in the catalog: {parsed.unknownSkus.join(", ")}. Check the SKU, or write it as “1 i = price”.
+        </p>
+      )}
+      {sheet.canEdit && saveLabel && (
+        <div className={`mt-1 text-right text-[12.5px] ${sheet.state === "error" ? "text-[var(--doc-danger)]" : "text-[var(--doc-muted)]"}`}>
+          {saveLabel}
+          {sheet.state === "error" && (
+            <button type="button" onClick={sheet.retry} className="ml-2 font-semibold text-[var(--doc-accent-strong)]">Retry</button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
+  const tallyBlock = showMoney && (
+    <section className="mt-5" aria-labelledby="tally-title">
+      <div className="mb-1 flex items-center justify-between">
+        <h2 id="tally-title" className={EYEBROW}>Job tally</h2>
+        <button type="button" onClick={() => setRatesOpen(true)} className="min-h-9 text-[12.5px] font-semibold text-[var(--doc-accent-strong)]">
+          Rates · {sheet.rates.techs} {sheet.rates.techs === 1 ? "tech" : "techs"}
+        </button>
+      </div>
+      <dl className="text-[14px]">
+        {[
+          ["Materials", totals.materials, null],
+          ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
+          ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
+        ].map(([label, value, hint]) => (
+          <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
+            <dt className="text-[var(--doc-label)]">
+              {label}
+              {hint && <span className="ml-1.5 text-[12px] text-[var(--doc-muted)]">{hint}</span>}
+            </dt>
+            <dd className="font-semibold tabular-nums">{sheetMoney(value as number)}</dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between pt-2.5">
+          <dt className="text-[15px] font-bold">Total</dt>
+          <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
+        </div>
+      </dl>
+      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+        <button
+          type="button"
+          onClick={() => void copySummary()}
+          className={`min-h-11 rounded-lg px-4 text-[14px] font-semibold text-white transition-colors ${copied ? "bg-[var(--doc-ink)]" : "bg-[var(--doc-accent)] hover:bg-[var(--doc-accent-hover)]"}`}
+        >
+          {copied ? "Copied" : "Copy summary"}
+        </button>
+        <button
+          type="button"
+          disabled={busy !== null || (!parsed.notes.length && totals.total === 0)}
+          onClick={() =>
+            void run("summary-note", async () => {
+              await api.addNote(estimateId, summaryText(parsed, sheet.rates, totals));
+              showToast("Posted to job notes");
+            })
+          }
+          className="min-h-11 rounded-lg border border-[var(--doc-line)] px-3 text-[13px] font-semibold text-[var(--doc-label)] hover:border-[var(--doc-accent)] disabled:opacity-40"
+        >
+          {busy === "summary-note" ? "Posting…" : "Post to notes"}
+        </button>
+      </div>
+    </section>
+  );
+
+  /** A folded row: tap to open its list in place. */
+  const fold = (key: Section, label: string, value: string, body: React.ReactNode) => (
+    <div key={key} className="border-b border-[var(--doc-line)]">
+      <button type="button" aria-expanded={section === key} onClick={() => setParam("open", section === key ? null : key)} className="flex min-h-[52px] w-full items-center gap-3 text-left">
+        <span className="flex-1 text-[15px] font-semibold">{label}</span>
+        {value && <span className="text-[14px] tabular-nums text-[var(--doc-muted)]">{value}</span>}
+        <span aria-hidden className={`text-[18px] text-[var(--doc-muted)] transition-transform ${section === key ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {section === key && <div className="pb-3">{body}</div>}
+    </div>
+  );
+
+  const photosBody = (
+    <>
+      <div className="grid grid-cols-2 gap-2.5">
+        {(["before", "after"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => {
+              photoTag.current = t;
+              fileRef.current?.click();
+            }}
+            disabled={busy !== null}
+            className="min-h-12 rounded-[10px] border border-dashed border-[var(--doc-line)] text-[15px] font-bold text-[var(--doc-accent-strong)] disabled:opacity-50"
+          >
+            {busy === "photo" ? "Saving…" : t === "before" ? "+ Before" : "+ After"}
+          </button>
+        ))}
+      </div>
+      {jobPhotos.length > 0 && (
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {jobPhotos.map((p) => (
+            <button key={p.id} type="button" onClick={() => openPhoto(p)} className="relative aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open ${p.photoType} photo`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={srcFor(p)} alt="" className="size-full object-cover" loading="lazy" />
+              <TagBadge tag={p.photoType} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  const notesBody = (
+    <>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const body = note.trim();
+          if (!body) return;
+          void run("note", async () => {
+            await api.addNote(estimateId, body);
+            setNote("");
+          });
+        }}
+      >
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Add a note…"
+          aria-label="New note"
+          className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[15px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
+        />
+        <button type="submit" disabled={busy !== null} className="min-h-12 rounded-[10px] bg-[var(--doc-ink)] px-4 text-[14px] font-semibold text-[var(--doc-page)] disabled:opacity-60">
+          {busy === "note" ? "…" : "Post"}
+        </button>
+      </form>
+      {notes.map((n) => (
+        <div key={n.id} className="mt-2 border-t border-[var(--doc-line)] pt-2">
+          <div className="text-[12.5px] text-[var(--doc-muted)]">
+            <b className="font-semibold text-[var(--doc-ink)]">{n.mine ? "You" : n.author}</b> · {when(n.createdAt)}
+          </div>
+          <p className="mt-0.5 whitespace-pre-line text-[14.5px] leading-[1.4]">{n.body}</p>
+        </div>
+      ))}
+    </>
+  );
+
+  const expensesBody = (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setEditingExpense(null);
+          setExpenseOpen(true);
+        }}
+        className="min-h-12 w-full rounded-[10px] border border-dashed border-[var(--doc-line)] text-[15px] font-bold text-[var(--doc-accent-strong)]"
+      >
+        + Add expense
+      </button>
+      {expenses.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          onClick={() => {
+            setEditingExpense(x);
+            setExpenseOpen(true);
+          }}
+          aria-label={`Edit expense: ${x.description || x.category || "Expense"}, ${money(x.amount)}`}
+          className="mt-1 flex min-h-12 w-full items-center justify-between gap-3 border-t border-[var(--doc-line)] py-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-[14.5px]">{x.description || x.category || "Expense"}</span>
+            <span className="block text-[12.5px] text-[var(--doc-muted)]">
+              {x.paidBy === "company" ? "Company paid" : "Pay me back"}
+              {x.receiptUrl ? " · receipt" : ""}
+            </span>
+          </span>
+          <b className="shrink-0 text-[14.5px] font-semibold tabular-nums">{money(x.amount)}</b>
+        </button>
+      ))}
+    </>
+  );
+
+  const expenseTotal = expenses.reduce((a, x) => a + x.amount, 0);
+  const folds = (
+    <div className={phase === "before" ? "" : `mt-5 border-t border-[var(--doc-line)] ${brief ? "lg:mt-0 lg:border-t-0" : ""}`}>
+      {phase !== "before" && fold("photos", "Photos", jobPhotos.length ? String(jobPhotos.length) : "", photosBody)}
+      {fold("notes", "Notes", notes.length ? String(notes.length) : "", notesBody)}
+      {canEdit && fold("expenses", "Expenses", expenses.length ? money(expenseTotal) : "", expensesBody)}
+    </div>
+  );
+
   return (
     <div className="text-[var(--doc-ink)]">
-      {/* Job bar: full width under the app header, sticks while the sheet scrolls. */}
-      <div className="z-20 -mx-4 md:sticky md:top-14 -mt-6 mb-3 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <Link href={backHref} aria-label="Back to Today" className="-ml-1 inline-flex min-h-10 min-w-9 shrink-0 items-center justify-center text-[18px] font-semibold text-[var(--doc-accent-strong)] sm:min-w-0 sm:text-[14px]">
-              ‹<span className="ml-1 hidden sm:inline">Today</span>
+      {/* Job bar: title, then one line of status and address. On desktop it also holds the next step. */}
+      <div className="-mx-4 -mt-6 mb-1 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:sticky lg:top-14 lg:z-20 lg:-mx-8 lg:mb-3 lg:px-8">
+        <div className="mx-auto flex max-w-[1180px] items-center gap-4">
+          <div className="flex min-w-0 flex-1 items-start gap-1.5">
+            <Link href={backHref} aria-label="Back to Today" className="-ml-1 inline-flex min-h-11 min-w-7 shrink-0 items-center justify-center text-[20px] font-semibold text-[var(--doc-accent-strong)] lg:min-h-0 lg:min-w-0 lg:pt-[7px] lg:text-[14px]">
+              ‹<span className="ml-1 hidden lg:inline">Today</span>
             </Link>
-            <div className="min-w-0 flex-1 border-l border-[var(--doc-line)] pl-3">
-              <h1 className="truncate text-[16px] font-bold leading-tight tracking-[-0.01em]">
+            <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
+              <h1 className="truncate text-[17px] font-bold leading-tight tracking-[-0.01em]">
                 {ticketShort(ticket?.type) && (
                   <span className="mr-2 align-[1px] text-[10.5px] font-bold tracking-[0.08em] text-[var(--doc-label)]">{ticketShort(ticket?.type)}</span>
                 )}
                 {job.title}
               </h1>
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-[13px] text-[var(--doc-muted)]">
-                {job.address && <span className="min-w-0 truncate">{job.address}</span>}
-                <span className="flex shrink-0 items-baseline gap-3 font-semibold text-[var(--doc-accent-strong)]">
-                  {job.address && (
-                    <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center">
-                      Directions
-                    </a>
-                  )}
-                  {job.clientPhone && (
-                    <a href={`tel:${job.clientPhone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center">
-                      Call {clientFirst ?? "client"}
-                    </a>
-                  )}
-                </span>
-                {(crewLine || dayLabel) && <span className="shrink-0">{[dayLabel, crewLine].filter(Boolean).join(" · ")}</span>}
+              <div className="mt-0.5 flex min-w-0 items-center gap-x-1.5 whitespace-nowrap text-[13px] text-[var(--doc-muted)]">
+                {statusLine && <span className="shrink-0">{statusLine}</span>}
+                {phase === "done" && sheet.canEdit && (
+                  <button type="button" disabled={busy !== null} onClick={() => setStatus("started")} className="inline-flex min-h-8 shrink-0 items-center font-bold text-[var(--doc-accent-strong)]">
+                    {busy === "status:started" ? "…" : "Undo"}
+                  </button>
+                )}
+                {job.address && (
+                  <span className="min-w-0 truncate">
+                    {statusLine ? "· " : ""}
+                    {job.address}
+                  </span>
+                )}
+                {phase !== "before" && job.address && (
+                  <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="hidden min-h-8 shrink-0 items-center font-semibold text-[var(--doc-accent-strong)] lg:inline-flex">
+                    · Directions
+                  </a>
+                )}
+                {phase !== "before" && telHref && (
+                  <a href={telHref} className="inline-flex min-h-8 shrink-0 items-center font-semibold text-[var(--doc-accent-strong)]">
+                    · Call {clientFirst ?? "client"}
+                  </a>
+                )}
+                {crewLine && <span className="hidden shrink-0 lg:inline">· {crewLine}</span>}
               </div>
             </div>
           </div>
-          {showMoney && (
-            <button
-              type="button"
-              onClick={() => setRatesOpen(true)}
-              aria-expanded={ratesOpen}
-              className={`${BAR_BTN} hidden md:inline-flex ${ratesOpen ? "border-[var(--doc-accent)] text-[var(--doc-accent-strong)]" : ""}`}
-            >
-              Rates &amp; hours
-            </button>
-          )}
-          <div
-            className="grid w-full grid-cols-3 gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] md:w-auto"
-            role="radiogroup"
-            aria-label="Job status today"
-          >
-            {FIELD_STATUSES.map((s) => {
-              const on = job.status === s.key;
-              return (
-                <button
-                  key={s.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  disabled={busy !== null}
-                  onClick={() => !on && run(`status:${s.key}`, () => api.setStatus(estimateId, day, s.key as FieldStatus))}
-                  className={`min-h-11 whitespace-nowrap rounded-[8px] px-3 text-[13.5px] transition-colors md:min-h-9 ${
-                    on ? "bg-[var(--doc-accent)] font-bold text-white shadow-sm" : "font-medium text-[var(--doc-label)] hover:text-[var(--doc-ink)]"
-                  }`}
-                >
-                  {busy === `status:${s.key}` ? "…" : s.label}
-                  {on && job.statusAt && busy !== `status:${s.key}` && <span className="ml-1 hidden font-semibold opacity-80 sm:inline">{clock(job.statusAt)}</span>}
-                </button>
-              );
-            })}
-          </div>
+          <div className="hidden shrink-0 items-center gap-4 lg:flex">{actions}</div>
         </div>
       </div>
 
       {reportState === "needs_changes" && (
-        <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-[13.5px]">
+        <div role="alert" className="mx-auto my-3 max-w-[1180px] rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-[13.5px]">
           <span className="font-bold text-danger">Office sent this back.</span> {report?.returnNote ?? "Check the report and submit again."}
         </div>
       )}
+      {error && <div role="alert" className="mx-auto my-3 max-w-[1180px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-      {error && <div role="alert" className="mx-auto mb-3 max-w-[1180px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-
-      <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-3 min-[880px]:grid-cols-[minmax(0,1.6fr)_minmax(310px,0.92fr)] min-[880px]:gap-[18px]">
-        {/* Stage: the job sheet. */}
-        <section className={`${PANEL} flex flex-col gap-2.5`} aria-labelledby="sheet-title">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--doc-line)] pb-2.5">
-            <h2 id="sheet-title" className={EYEBROW}>
-              {sheet.canEdit ? "Scope" : "Scope · from the field agent"}
-            </h2>
-          </div>
-
-          {sheet.conflict && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-3 py-2 text-[13px] text-[var(--doc-notice-text)]">
-              <span>{sheet.conflictBy ?? "Someone"} changed this sheet. You&apos;re seeing their version.</span>
-              <span className="flex gap-3 font-semibold">
-                <button type="button" onClick={sheet.keepTheirs} className="min-h-9">Use theirs</button>
-                <button type="button" onClick={sheet.keepMine} className="min-h-9 underline underline-offset-2">Keep my version</button>
-              </span>
-            </div>
-          )}
-
-          {!sheet.ready ? (
-            <div className="py-10 text-center text-[13px] text-[var(--doc-muted)]">Loading sheet…</div>
-          ) : !sheet.canEdit && !sheet.body.trim() ? (
-            <p className="py-6 text-[13.5px] text-[var(--doc-muted)]">The field agent hasn&apos;t written up this job yet.</p>
-          ) : (
-            <ShorthandEditor
-              ref={editorRef}
-              value={sheet.body}
-              onChange={sheet.setBody}
-              tags={parsed.tags}
-              readOnly={!sheet.canEdit}
-              placeholder={"Replaced pipe boot on north slope\nm 145\n2 i @ 75\n2 15882"}
-            />
-          )}
-
-          {sheet.canEdit && parsed.unknownSkus.length > 0 && (
-            <p className="text-[12.5px] text-[var(--doc-danger)]">
-              Not in the catalog: {parsed.unknownSkus.join(", ")}. Check the SKU, or write it as “1 i = price”.
-            </p>
-          )}
-
-          {sheet.canEdit && saveLabel && (
-            <div className={`text-right text-[12.5px] ${sheet.state === "error" ? "text-[var(--doc-danger)]" : "text-[var(--doc-muted)]"}`}>
-              {saveLabel}
-              {sheet.state === "error" && (
-                <button type="button" onClick={sheet.retry} className="ml-2 font-semibold text-[var(--doc-accent-strong)]">Retry</button>
+      {phase === "before" ? (
+        <div className="mx-auto max-w-[760px]">
+          {(job.address || telHref) && (
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              {job.address && (
+                <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-surface)] text-[15px] font-bold text-[var(--doc-accent-strong)]">
+                  Directions
+                </a>
+              )}
+              {telHref && (
+                <a href={telHref} className="inline-flex min-h-12 items-center justify-center rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-surface)] text-[15px] font-bold text-[var(--doc-accent-strong)]">
+                  Call {clientFirst ?? "client"}
+                </a>
               )}
             </div>
           )}
-        </section>
-
-        {/* Inspector: the job's photos / defects / notes / expenses (first on a phone), then the tally when shown. */}
-        <div className="order-first flex flex-col gap-3 min-[880px]:order-none min-[880px]:sticky min-[880px]:top-[136px]">
-          {showMoney && (
-            <section className={PANEL} aria-labelledby="tally-title">
-              <div className="mb-1 flex items-center justify-between">
-                <h2 id="tally-title" className={EYEBROW}>Job tally</h2>
-                <button type="button" onClick={() => setRatesOpen(true)} className="min-h-9 text-[12.5px] font-semibold text-[var(--doc-accent-strong)]">
-                  Rates · {sheet.rates.techs} {sheet.rates.techs === 1 ? "tech" : "techs"}
-                </button>
-              </div>
-              <dl className="text-[14px]">
-                {[
-                  ["Materials", totals.materials, null],
-                  ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
-                  ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
-                ].map(([label, value, hint]) => (
-                  <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
-                    <dt className="text-[var(--doc-label)]">
-                      {label}
-                      {hint && <span className="ml-1.5 text-[12px] text-[var(--doc-hint)]">{hint}</span>}
-                    </dt>
-                    <dd className="font-semibold tabular-nums">{sheetMoney(value as number)}</dd>
-                  </div>
-                ))}
-                <div className="flex items-baseline justify-between pt-2.5">
-                  <dt className="text-[15px] font-bold">Total</dt>
-                  <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
-                </div>
-              </dl>
-              <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-                <button
-                  type="button"
-                  onClick={() => void copySummary()}
-                  className={`min-h-11 rounded-lg px-4 text-[14px] font-semibold text-white transition-colors ${copied ? "bg-[var(--doc-ink)]" : "bg-[var(--doc-accent)] hover:bg-[var(--doc-accent-hover)]"}`}
-                >
-                  {copied ? "Copied" : "Copy summary"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy !== null || (!parsed.notes.length && totals.total === 0)}
-                  onClick={() =>
-                    void run("summary-note", async () => {
-                      await api.addNote(estimateId, summaryText(parsed, sheet.rates, totals));
-                      showToast("Posted to job notes");
-                    })
-                  }
-                  className="min-h-11 rounded-lg border border-[var(--doc-line)] px-3 text-[13px] font-semibold text-[var(--doc-label)] hover:border-[var(--doc-accent)] disabled:opacity-40"
-                >
-                  {busy === "summary-note" ? "Posting…" : "Post to notes"}
-                </button>
-              </div>
-            </section>
-          )}
-
-          <section className={PANEL} aria-label="Job notes, expenses and photos">
-            <div role="tablist" className={`mb-3 grid gap-0.5 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-[3px] ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.key}
-                  onClick={() => setTab(t.key)}
-                  className={`min-h-10 rounded-[8px] px-1 text-[13px] md:min-h-9 ${tab === t.key ? "bg-[var(--doc-surface)] font-bold text-[var(--doc-ink)] shadow-sm" : "font-medium text-[var(--doc-muted)]"}`}
-                >
-                  {t.label}
-                  {t.count > 0 && <span className="ml-1 tabular-nums text-[var(--doc-hint)]">{t.count}</span>}
-                </button>
-              ))}
-            </div>
-
-            {tab === "notes" && (
-              <div role="tabpanel">
-                <form
-                  className="mb-1 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const body = note.trim();
-                    if (!body) return;
-                    void run("note", async () => {
-                      await api.addNote(estimateId, body);
-                      setNote("");
-                    });
-                  }}
-                >
-                  <input
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Add a note…"
-                    aria-label="New note"
-                    className="min-h-11 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-page)] px-3 text-[14px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
-                  />
-                  <button type="submit" disabled={!note.trim() || busy !== null} className="min-h-11 rounded-[10px] bg-[var(--doc-ink)] px-4 text-[14px] font-semibold text-[var(--doc-page)] disabled:opacity-40">
-                    {busy === "note" ? "…" : "Post"}
-                  </button>
-                </form>
-                {job.details && (
-                  <p className="my-2 whitespace-pre-line rounded-lg bg-[var(--doc-tint)] px-3 py-2 text-[14px] leading-[1.4]">{job.details}</p>
-                )}
-                {notes.map((n) => (
-                  <div key={n.id} className="border-t border-[var(--doc-line)] py-2 first:border-t-0">
-                    <div className="text-[12.5px] text-[var(--doc-muted)]">
-                      <b className="font-semibold text-[var(--doc-ink)]">{n.mine ? "You" : n.author}</b> · {when(n.createdAt)}
-                    </div>
-                    <p className="mt-0.5 whitespace-pre-line text-[14px] leading-[1.4]">{n.body}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {tab === "expenses" && job.canAddExpense && (
-              <div role="tabpanel">
-                <div className="mb-1 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingExpense(null);
-                      setExpenseOpen(true);
-                    }}
-                    className="min-h-10 text-[13.5px] font-semibold text-[var(--doc-accent-strong)]"
-                  >
-                    + Add expense
-                  </button>
-                </div>
-                {expenses.map((x) => (
-                    <button
-                      key={x.id}
-                      type="button"
-                      onClick={() => {
-                        setEditingExpense(x);
-                        setExpenseOpen(true);
-                      }}
-                      aria-label={`Edit expense: ${x.description || x.category || "Expense"}, ${money(x.amount)}`}
-                      className="flex min-h-11 w-full items-baseline justify-between gap-3 border-t border-[var(--doc-line)] py-2 text-left"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[14px]">{x.description || x.category || "Expense"}</div>
-                        <div className="text-[12px] text-[var(--doc-muted)]">
-                          {x.paidBy === "company" ? "Company paid" : "Pay me back"}
-                          {x.receiptUrl ? " · receipt" : ""}
-                        </div>
-                      </div>
-                      <span className="flex shrink-0 items-baseline gap-2.5">
-                        <b className="text-[14px] font-semibold tabular-nums">{money(x.amount)}</b>
-                        <span className="text-[13px] font-medium text-[var(--doc-accent-strong)]">Edit</span>
-                      </span>
-                    </button>
-                ))}
-              </div>
-            )}
-
-            {tab === "defects" && (
-              <DefectsPanel
-                actionLabel={defectActionLabel(ticket?.type)}
-                defects={defects}
-                photos={photos}
-                canEdit={job.canAddExpense}
-                busy={busy !== null}
-                srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)}
-                onOpenPhoto={(p) => setViewer(photos.findIndex((x) => x.id === p.id))}
-                onSave={(d) => run("defect", async () => void (await api.saveDefect(estimateId, d)))}
-                onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id))}
-                onAddPhotos={(defectId, tag, files) =>
-                  run("photo", async () => {
-                    for (const file of files) await api.addPhoto(estimateId, file, tag, defectId);
-                  })
-                }
-              />
-            )}
-
-            {tab === "photos" && (
-              <div role="tabpanel">
-                <div className="grid grid-cols-4 gap-1.5">
-                  {photos.slice(0, 10).map((p, i) => (
-                    <button key={p.id} type="button" onClick={() => setViewer(i)} className="relative aspect-square overflow-hidden rounded-lg bg-[var(--doc-tint)]" aria-label={`Open ${p.photoType} photo ${i + 1}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={fieldPhotoUrl(estimateId, p.storagePath)} alt="" className="size-full object-cover" loading="lazy" />
-                      <TagBadge tag={p.photoType} />
-                    </button>
-                  ))}
-                  {(["before", "after"] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        photoTag.current = t;
-                        fileRef.current?.click();
-                      }}
-                      disabled={busy !== null}
-                      className="flex aspect-square flex-col items-center justify-center rounded-lg border border-dashed border-[var(--doc-line)] text-[12px] font-semibold leading-tight text-[var(--doc-accent-strong)]"
-                    >
-                      {busy === "photo" ? "Saving…" : <>+ {t === "before" ? "Before" : "After"}<br />photo</>}
-                    </button>
-                  ))}
-                </div>
-                {photos.length > 10 && (
-                  <button type="button" onClick={() => setViewer(0)} className="mt-2 min-h-9 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
-                    See all {photos.length}
-                  </button>
-                )}
-              </div>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                // No capture attribute: the phone offers camera, photo library or files.
-                const files = Array.from(e.target.files ?? []);
-                e.target.value = "";
-                if (files.length) {
-                  void run("photo", async () => {
-                    for (const file of files) await api.addPhoto(estimateId, file, photoTag.current);
-                  });
-                }
-              }}
-            />
-          </section>
+          {crewLine && <p className="mt-3 text-[13.5px] text-[var(--doc-muted)]">{crewLine}</p>}
+          {brief}
+          {folds}
         </div>
+      ) : (
+        <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-x-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
+          <div className="min-w-0">
+            {gaps.length > 0 && (
+              <section aria-labelledby="gaps-title" className="mt-3">
+                <h2 id="gaps-title" className={EYEBROW}>Before you submit</h2>
+                {gaps.map((g) => (
+                  <button key={g.label} type="button" onClick={() => setParam("defect", g.defectId, true)} className={ROW}>
+                    <span className="flex-1 text-[15px] font-semibold">{g.label}</span>
+                    <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
+                  </button>
+                ))}
+              </section>
+            )}
+            <div className="lg:hidden">{brief}</div>
+            {defectsBlock}
+            {scopeBlock}
+          </div>
+          <div className="min-w-0 lg:sticky lg:top-[136px]">
+            <div className="hidden lg:block">{brief}</div>
+            {tallyBlock}
+            {folds}
+          </div>
+        </div>
+      )}
+
+      {ticket?.type === "inspection" && (
+        <details className="mx-auto mt-4 max-w-[1180px] text-[12px] leading-[1.45] text-[var(--doc-muted)]">
+          <summary className="min-h-9 cursor-pointer py-2 font-semibold text-[var(--doc-label)]">Fine print</summary>
+          <p className="whitespace-pre-line">{ticket.disclaimer || DEFAULT_INSPECTION_DISCLAIMER}</p>
+        </details>
+      )}
+
+      {/* Phone: the next step sits just above the bottom navigation. */}
+      <div aria-hidden className="h-20 lg:hidden" />
+      <div className="fixed inset-x-0 bottom-[calc(48px+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 py-2 sm:px-6 lg:hidden">
+        {actions}
       </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          // No capture attribute: the phone offers camera, photo library or files.
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) {
+            void run("photo", async () => {
+              for (const file of files) await api.addPhoto(estimateId, file, photoTag.current);
+            });
+          }
+        }}
+      />
 
       {showMoney && (
         <RatesDialog
@@ -616,41 +759,6 @@ export default function FieldJobPage() {
         />
       )}
       {toast}
-
-      {reportState && (
-        <div
-          className={`z-30 mx-auto mt-3 flex max-w-[1180px] items-center justify-end gap-3 ${
-            job.status === "done" && !reportDone
-              ? "sticky bottom-[73px] -mx-1 rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-2 shadow-sm lg:bottom-4"
-              : ""
-          }`}
-        >
-          {reportDone && (
-            <span className="min-w-0 flex-1 text-[13px] text-[var(--doc-muted)]">
-              {reportState === "sent" ? "Sent to the customer" : `Submitted ${when(report!.submittedAt!)}`}
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => run("submit", async () => { await reports.submit(estimateId); showToast("Report submitted"); })}
-            className="min-h-11 w-full shrink-0 rounded-lg bg-[var(--doc-accent)] px-5 text-[14px] font-bold text-white disabled:opacity-60 sm:w-auto"
-          >
-            {busy === "submit" ? "…" : reportDone ? "Submit again" : "Submit report"}
-          </button>
-        </div>
-      )}
-
-      {ticket?.type === "inspection" && (
-        <details className="mx-auto mt-3 max-w-[1180px] text-[12px] leading-[1.45] text-[var(--doc-muted)]">
-          <summary className="min-h-9 cursor-pointer py-2 font-semibold text-[var(--doc-label)]">Fine print</summary>
-          <p className="whitespace-pre-line">{ticket.disclaimer || DEFAULT_INSPECTION_DISCLAIMER}</p>
-        </details>
-      )}
-
-      <div className="mx-auto max-w-[1180px]">
-        <FieldClockBar estimateId={estimateId} />
-      </div>
 
       <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)} />
       <AddExpenseSheet
