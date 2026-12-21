@@ -25,6 +25,7 @@ import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
 import { ReportPreview } from "@/components/fieldJob/ReportPreview";
+import { notifyFieldReport } from "@/lib/fieldReports/notify";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
@@ -318,9 +319,36 @@ export default function FieldJobPage() {
   }
 
   const setStatus = (s: FieldStatus) => run(`status:${s}`, () => api.setStatus(estimateId, day, s));
+  /** Materials / labor / travel / total, as the old job tally showed them. Field agent only. */
+  const costLines = (
+    <dl className="text-[14px]">
+      {[
+        ["Materials", totals.materials, null],
+        ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
+        ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
+      ].map(([label, value, hint]) => (
+        <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
+          <dt className="text-[var(--doc-label)]">
+            {label}
+            {hint && <span className="ml-1.5 text-[12px] text-[var(--doc-muted)]">{hint}</span>}
+          </dt>
+          <dd className="font-semibold tabular-nums">{sheetMoney(value as number)}</dd>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between pt-2.5">
+        <dt className="text-[15px] font-bold">Total</dt>
+        <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
+      </div>
+    </dl>
+  );
+
+  // What the office gets besides the customer report: scope + costs, posted as a job note (agent only, never crew).
+  const officeSummary = canEditRates && (parsed.notes.length > 0 || totals.total > 0) ? summaryText(parsed, sheet.rates, totals) : null;
   const submit = () =>
     run("submit", async () => {
       await reports.submit(estimateId);
+      if (officeSummary) await api.addNote(estimateId, `Report summary\n\n${officeSummary}`);
+      notifyFieldReport(estimateId, "submitted");
       showToast("Report submitted");
     });
   const statusBusy = busy?.startsWith("status:") ?? false;
@@ -398,6 +426,23 @@ export default function FieldJobPage() {
             srcFor={srcFor}
             onOpenPhoto={openPhoto}
           />
+          {officeSummary && (
+            <section aria-labelledby="office-title" className="mt-6 border-t-2 border-[var(--doc-ink)] pt-3">
+              <h2 id="office-title" className="text-[15.5px] font-bold">Sent to the office</h2>
+              <p className="text-[12.5px] text-[var(--doc-muted)]">Posted to job notes when you submit. Not in the customer report.</p>
+              {parsed.notes.length > 0 && (
+                <>
+                  <h3 className={`${EYEBROW} mt-4`}>Job description</h3>
+                  <p className="mt-1 whitespace-pre-line text-[14.5px] leading-[1.45]">{parsed.notes.join("\n")}</p>
+                </>
+              )}
+              <h3 className={`${EYEBROW} mt-4`}>Cost</h3>
+              {costLines}
+              <button type="button" onClick={() => setRatesOpen(true)} className="mt-1 min-h-11 text-[13px] font-semibold text-[var(--doc-accent-strong)]">
+                Edit rates &amp; hours
+              </button>
+            </section>
+          )}
         </div>
         {submitBtn && (
           <>
@@ -407,6 +452,7 @@ export default function FieldJobPage() {
             </div>
           </>
         )}
+        {canEditRates && <RatesDialog open={ratesOpen} rates={sheet.rates} onClose={() => setRatesOpen(false)} onSave={(r) => { sheet.setRates(r); setRatesOpen(false); }} />}
         <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
         {toast}
       </div>
@@ -529,25 +575,7 @@ export default function FieldJobPage() {
           Rates · {sheet.rates.techs} {sheet.rates.techs === 1 ? "tech" : "techs"}
         </button>
       </div>
-      <dl className="text-[14px]">
-        {[
-          ["Materials", totals.materials, null],
-          ["Labor", totals.labor, `${sheet.rates.laborHours} hrs × $${sheet.rates.laborRate}`],
-          ["Travel", totals.travel, `${sheet.rates.travelHours} hrs × $${sheet.rates.travelRate}`],
-        ].map(([label, value, hint]) => (
-          <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
-            <dt className="text-[var(--doc-label)]">
-              {label}
-              {hint && <span className="ml-1.5 text-[12px] text-[var(--doc-muted)]">{hint}</span>}
-            </dt>
-            <dd className="font-semibold tabular-nums">{sheetMoney(value as number)}</dd>
-          </div>
-        ))}
-        <div className="flex items-baseline justify-between pt-2.5">
-          <dt className="text-[15px] font-bold">Total</dt>
-          <dd className="text-[19px] font-bold tabular-nums tracking-[-0.015em]">{sheetMoney(totals.total)}</dd>
-        </div>
-      </dl>
+      {costLines}
       <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
         <button
           type="button"

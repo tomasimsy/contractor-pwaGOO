@@ -9,6 +9,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
 import { ticketShort, FIELD_TICKET_TYPES } from "@/lib/fieldTicket";
 import { fieldReportsApi, REPORT_STATUS_LABEL, type FieldReportRow, type ReportStatus } from "@/lib/fieldReports";
+import { notifyFieldReport } from "@/lib/fieldReports/notify";
 
 const STATUS_TEXT: Record<ReportStatus, string> = {
   scheduled: "text-emerald-700/60",
@@ -173,7 +174,7 @@ export function FieldReportsList({ search }: { search: string }) {
                   {returning === r.estimateId && (
                     <form
                       className="mt-2 flex flex-col gap-1.5 sm:flex-row"
-                      onSubmit={(e) => { e.preventDefault(); void act(`back:${r.estimateId}`, () => api.sendBack(r.estimateId, note)); }}
+                      onSubmit={(e) => { e.preventDefault(); void act(`back:${r.estimateId}`, async () => { await api.sendBack(r.estimateId, note); notifyFieldReport(r.estimateId, "sent_back", note); }); }}
                     >
                       <input
                         autoFocus
