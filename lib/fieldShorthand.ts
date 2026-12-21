@@ -35,12 +35,24 @@ export function defaultRates(crewSize: number): Rates {
   return { techs: Math.max(1, crewSize || 1), laborRate: DEFAULT_RATE, laborHours: 0, travelRate: DEFAULT_RATE, travelHours: 0 };
 }
 
+export interface SheetEntry {
+  kind: "MAT" | "ITEM" | "SKU";
+  quantity: number;
+  /** Per unit for ITEM / SKU; the whole amount for MAT and "1 i = 150". */
+  price: number;
+  /** Set for "1 i = 150": price is the total of all items, not each. */
+  lump?: boolean;
+  sku?: string;
+}
+
 export interface ParsedSheet {
   tags: LineTag[];
   notes: string[];
   materials: number;
   items: number;
   unknownSkus: string[];
+  /** Each money line in order, so the office estimate can get one line per entry. */
+  entries: SheetEntry[];
   /** From labor / travel lines; null = not given, keep Rates & hours. */
   laborHours: number | null;
   laborRate: number | null;
@@ -81,7 +93,7 @@ export function num(s: string): number {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function parseSheet(text: string, lookup: (sku: string) => { price: number } | null): ParsedSheet {
-  const out: ParsedSheet = { tags: [], notes: [], materials: 0, items: 0, unknownSkus: [], laborHours: null, laborRate: null, travelHours: null, travelRate: null };
+  const out: ParsedSheet = { tags: [], notes: [], materials: 0, items: 0, unknownSkus: [], entries: [], laborHours: null, laborRate: null, travelHours: null, travelRate: null };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) {
@@ -107,16 +119,19 @@ export function parseSheet(text: string, lookup: (sku: string) => { price: numbe
     }
     if ((m = line.match(RE_MAT))) {
       out.materials += num(m[1]);
+      out.entries.push({ kind: "MAT", quantity: 1, price: num(m[1]) });
       out.tags.push("MAT");
       continue;
     }
     if ((m = line.match(RE_EACH))) {
       out.items += num(m[1]) * num(m[2]);
+      out.entries.push({ kind: "ITEM", quantity: num(m[1]), price: num(m[2]) });
       out.tags.push("ITEM");
       continue;
     }
     if ((m = line.match(RE_TOTAL))) {
       out.items += num(m[2]);
+      out.entries.push({ kind: "ITEM", quantity: num(m[1]), price: num(m[2]), lump: true });
       out.tags.push("ITEM");
       continue;
     }
@@ -124,6 +139,7 @@ export function parseSheet(text: string, lookup: (sku: string) => { price: numbe
       const item = lookup(m[2]);
       if (item) {
         out.items += num(m[1]) * item.price;
+        out.entries.push({ kind: "SKU", quantity: num(m[1]), price: item.price, sku: m[2] });
         out.tags.push("SKU");
         continue;
       }
