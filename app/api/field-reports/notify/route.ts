@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToUsers } from "@/lib/push/sendPush";
 import { hasPermission, ROLES, type Role } from "@/lib/services/permissions";
+import { fillEstimateFromReport } from "@/lib/fieldReports/fill";
 
 /**
  * Phone alerts for field reports. Best effort: never fails the action.
@@ -15,6 +16,9 @@ import { hasPermission, ROLES, type Role } from "@/lib/services/permissions";
  *   the job get "Report sent back" with the office note.
  *
  * Alerts carry only the job name, who, and the note. Never prices.
+ *
+ * "submitted" also fills a draft estimate from the report
+ * (lib/fieldReports/fill.ts) before the office is alerted.
  */
 type Event = "submitted" | "sent_back";
 
@@ -51,18 +55,25 @@ export async function POST(request: NextRequest) {
     const teamIds = (team ?? []).map((t: { user_id: string }) => t.user_id);
 
     let targets: string[] = [];
+    let filled = false;
     let payload: { title: string; body: string; url: string };
     const job = estimate.title || "a job";
 
     if (event === "submitted") {
       if (!teamIds.includes(user.id)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+      // Only a submitted report fills the estimate.
+      const { data: report } = await admin.from("field_reports").select("submitted_at").eq("estimate_id", estimateId).maybeSingle();
+      const fill = report?.submitted_at
+        ? await fillEstimateFromReport(admin, estimateId, me.company_id).catch((e) => { console.error("field report fill failed", e); return null; })
+        : null;
+      filled = !!fill?.filled;
       const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", me.company_id);
       targets = (people ?? [])
         .filter((p: { role: string }) => (ROLES as string[]).includes(p.role) && hasPermission(p.role as Role, "estimate", "update"))
         .map((p: { id: string }) => p.id);
       payload = {
         title: "Field report submitted",
-        body: [job, me.full_name ? `by ${me.full_name}` : ""].filter(Boolean).join(" · "),
+        body: [job, me.full_name ? `by ${me.full_name}` : "", filled ? "Estimate filled, please check it" : ""].filter(Boolean).join(" · "),
         url: `/estimates/${estimateId}/field-report`,
       };
     } else {

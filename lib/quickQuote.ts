@@ -3,6 +3,7 @@
  * estimate lines. Pure, so it is tested without the form.
  */
 import { catalogItem } from "@/lib/fieldCatalog";
+import { hoursLine, type ParsedSheet, type Rates } from "@/lib/fieldShorthand";
 
 export const DEFAULT_LABOR_RATE = 55;
 const UNITS = ["EA", "SF", "SQFT", "SQ", "LF", "FT", "HR", "DAY", "LS"] as const;
@@ -70,4 +71,34 @@ export function quoteTotals(input: QuoteInput): { sell: number; cost: number } {
   const hours = Math.max(1, Math.round(input.techs || 1)) * (Math.max(0, input.laborHours) + Math.max(0, input.travelHours));
   sell += hours * input.rate;
   return { sell: round2(sell), cost: round2(cost) };
+}
+
+/**
+ * The agent's submitted Scope sheet as estimate lines (sell prices), for
+ * the office to check: one line per money entry, then labor and travel
+ * from the sheet's rates ("2 Techs x 6 Hrs x $65").
+ */
+export function reportQuoteLines(p: ParsedSheet, r: Rates): QuoteLine[] {
+  const lines: QuoteLine[] = [];
+  for (const e of p.entries) {
+    if (e.kind === "SKU") {
+      const item = catalogItem(e.sku ?? "");
+      if (!item) continue;
+      const { unit, note } = mapUnit(item.unit);
+      lines.push({ category: "material", name: item.name, description: note, quantity: e.quantity, unitPrice: e.price, unit, taxable: true });
+    } else if (e.kind === "MAT") {
+      lines.push({ category: "material", name: "Materials", description: null, quantity: 1, unitPrice: e.price, unit: "LS", taxable: true });
+    } else if (e.lump) {
+      lines.push({ category: "material", name: "Items", description: `${e.quantity} item${e.quantity === 1 ? "" : "s"}`, quantity: 1, unitPrice: e.price, unit: "LS", taxable: true });
+    } else {
+      lines.push({ category: "material", name: "Item", description: null, quantity: e.quantity, unitPrice: e.price, unit: "EA", taxable: true });
+    }
+  }
+  const techs = Math.max(1, r.techs || 1);
+  for (const [category, name, hours, rate] of [["labor", "Labor", r.laborHours, r.laborRate], ["travel", "Travel", r.travelHours, r.travelRate]] as const) {
+    if (hours > 0 && rate > 0) {
+      lines.push({ category, name, description: hoursLine(techs, hours, rate), quantity: round2(techs * hours), unitPrice: rate, unit: "HR", taxable: false });
+    }
+  }
+  return lines;
 }
