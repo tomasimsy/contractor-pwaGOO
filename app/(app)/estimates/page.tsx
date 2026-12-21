@@ -165,16 +165,17 @@ function EstimatesListContent() {
     const missing = rows.filter((r) => !(r.id in profitById));
     if (missing.length === 0) return;
     let cancelled = false;
-    Promise.all(
-      missing.map((r) =>
-        financialEngine
-          .getEstimateFinancials(r.id)
-          .then((f) => [r.id, { netProfit: f.netProfit, margin: f.profitMargin }] as const)
-          .catch(() => [r.id, null] as const),
-      ),
-    ).then((entries) => {
-      if (!cancelled) setProfitById((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
-    });
+    // One batch: company/project-wide reads are shared across rows.
+    financialEngine
+      .getEstimateFinancialsBatch(missing.map((r) => r.id))
+      .then((byId) => {
+        const entries = missing.map((r) => {
+          const f = byId.get(r.id);
+          return [r.id, f ? { netProfit: f.netProfit, margin: f.profitMargin } : null] as const;
+        });
+        if (!cancelled) setProfitById((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
