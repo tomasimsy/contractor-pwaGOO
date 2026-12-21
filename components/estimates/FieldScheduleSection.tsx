@@ -18,6 +18,8 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { useServices } from "@/components/providers/ServicesProvider";
 import { loadFieldAgents } from "@/lib/fieldAgents";
 import type { Project } from "@/lib/services/projectService";
+import { supabase } from "@/lib/supabase/client";
+import { FIELD_TICKET_TYPES, ticketTypeOf, type FieldTicketType } from "@/lib/fieldTicket";
 import { busyByPerson, planScheduleSync, type CurrentAgent } from "@/lib/fieldSchedule";
 
 const CONTROL =
@@ -39,7 +41,9 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   estimateId: string | null;
   projectId: string;
   projects: Project[];
-}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects }, ref) {
+  /** Names of the people picked (field agents, then crew); feeds Quick quote's tech count. */
+  onPeopleChange?: (names: string[]) => void;
+}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects, onPeopleChange }, ref) {
   const { teamAssignmentService, employeeService, projectService } = useServices();
 
   const [agentOptions, setAgentOptions] = useState<Option[]>([]);
@@ -54,6 +58,22 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   const [endDate, setEndDate] = useState("");
   const [details, setDetails] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [ticketType, setTicketType] = useState<FieldTicketType | null>(null);
+  const [savedTicketType, setSavedTicketType] = useState<FieldTicketType | null>(null);
+
+  // The visit type lives on the estimate (field_ticket_type). Missing column = migration not run yet; stay quiet.
+  useEffect(() => {
+    if (!estimateId) return;
+    let cancelled = false;
+    supabase.from("estimates").select("field_ticket_type").eq("id", estimateId).maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const t = ticketTypeOf((data as { field_ticket_type?: unknown }).field_ticket_type);
+        setTicketType(t);
+        setSavedTicketType(t);
+      });
+    return () => { cancelled = true; };
+  }, [estimateId]);
 
   // Who can go: field agents (logins) and crew (employees).
   useEffect(() => {
@@ -94,6 +114,15 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
     return () => { cancelled = true; };
   }, [estimateId, teamAssignmentService, employeeService]);
 
+  const peopleKey = useMemo(() => {
+    const label = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? "";
+    return [...agentIds.map((id) => label(agentOptions, id)), ...crewIds.map((id) => label(crewOptions, id))].filter(Boolean).join("\u0000");
+  }, [agentIds, crewIds, agentOptions, crewOptions]);
+  useEffect(() => {
+    onPeopleChange?.(peopleKey ? peopleKey.split("\u0000") : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peopleKey]);
+
   // Dates and details come from the chosen project, and follow it when it changes.
   const project = projects.find((p) => p.id === projectId) ?? null;
   const loadedFor = useRef<string | null>(null);
@@ -128,6 +157,11 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
         { agentIds, crewIds }
       );
       if (!companyId) return null;
+      if (ticketType !== (estimateId === savedEstimateId ? savedTicketType : null)) {
+        const { error } = await supabase.from("estimates").update({ field_ticket_type: ticketType }).eq("id", savedEstimateId);
+        if (error) problems.push(`Visit type not saved: ${error.message}`);
+        else setSavedTicketType(ticketType);
+      }
       for (const userId of plan.addAgents) {
         try {
           await teamAssignmentService.assign({ companyId, estimateId: savedEstimateId, projectId: savedProjectId, userId, amount: 0 });
@@ -185,7 +219,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
       }
       return problems.length ? `Estimate saved. ${problems.join(" ")}` : null;
     },
-  }), [companyId, estimateId, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);
+  }), [companyId, estimateId, ticketType, savedTicketType, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);
 
   return (
     <div className="border-t border-[var(--doc-line)] pt-3">
@@ -194,6 +228,27 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
         <span className="text-[11px] text-[var(--doc-hint)]">Optional. Fill in now or once the job is sold. The crew sees it on their phone on these days.</span>
       </div>
       {loadError && <p role="alert" className="mb-2 text-[11px] text-danger">{loadError}</p>}
+      <div className="mb-2 flex flex-col gap-1">
+        <span className={LABEL}>Visit type</span>
+        <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
+          {[{ value: null, label: "None" }, ...FIELD_TICKET_TYPES].map((t) => {
+            const on = ticketType === t.value;
+            return (
+              <button
+                key={t.label}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setTicketType(t.value as FieldTicketType | null)}
+                className={`h-9 rounded-md border px-3 text-[13px] lg:h-8 ${on ? "border-[var(--doc-ink)] bg-[var(--doc-ink)] text-[var(--doc-surface)]" : "border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] hover:border-[var(--doc-accent-strong)]"}`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {ticketType && <span className="text-[11px] text-[var(--doc-hint)]">{FIELD_TICKET_TYPES.find((t) => t.value === ticketType)?.hint}</span>}
+      </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[1.25fr_1.25fr_0.7fr_0.7fr]">
         <PeoplePicker
           label="Field agent"

@@ -174,6 +174,10 @@ export async function loadEstimateProposalData(
   let rawAreaLineItems: any[] = [];
   let rawEstimatePhotos: any[];
   let changeOrders: any[];
+  // Customer link only: the job site address from the portal bundle. The
+  // anonymous client cannot read properties itself. Undefined when the
+  // bundle predates 20261218100000 (then the line is omitted, as before).
+  let bundlePropertyAddress: string | null | undefined;
   let company: CompanySettings;
 
   if (options.customerToken) {
@@ -187,6 +191,7 @@ export async function loadEstimateProposalData(
     rawAreaLineItems = bundle.roofing_area_line_items || [];
     rawEstimatePhotos = bundle.estimate_photos || [];
     changeOrders = bundle.change_orders || [];
+    bundlePropertyAddress = bundle.property_address;
 
     const baseSettings = mergeCompanyDefaults({
       ...(bundle.company_settings as Partial<CompanySettings> | null),
@@ -307,11 +312,13 @@ export async function loadEstimateProposalData(
   const totalMaterialCost = roofingAreas.reduce((sum, a) => sum + (Number(a.material_cost) || 0), 0);
   const totalLaborCost = roofingAreas.reduce((sum, a) => sum + (Number(a.labor_cost) || 0), 0);
 
-  const propertyAddress = await loadJobPropertyAddress(
-    supabase,
-    estimate.project_id,
-    (estimate as { property_id?: string | null }).property_id
-  );
+  const propertyAddress = options.customerToken
+    ? (bundlePropertyAddress ?? null)
+    : await loadJobPropertyAddress(
+        supabase,
+        estimate.project_id,
+        (estimate as { property_id?: string | null }).property_id
+      );
   const projectName = await loadJobProjectName(supabase, estimate.project_id);
 
   // Company profit is spread PROPORTIONALLY across every cost the customer

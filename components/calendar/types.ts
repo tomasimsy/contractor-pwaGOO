@@ -24,6 +24,8 @@ export interface CalendarJob {
   crewNames: string[];
   /** What the field tapped on this job today ("Started"), if anything. */
   fieldStatusToday?: string | null;
+  /** SERVICE / FIELD BID / INSPECTION, from the estimate's visit type. */
+  ticketLabel?: string | null;
 }
 
 /**

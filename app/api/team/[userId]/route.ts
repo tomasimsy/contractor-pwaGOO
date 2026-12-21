@@ -12,7 +12,8 @@ import { ROLES, hasPermission, type Role } from "@/lib/services/permissions";
  * `profiles` RLS for cross-user writes — same reasoning as
  * app/api/team/invite/route.ts.
  *
- * Body: { role?: Role; disabled?: boolean }
+ * Body: { role?: Role; disabled?: boolean; firstName?: string; lastName?: string }
+ * (first and last name go together, saved as profiles.full_name)
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   try {
@@ -20,8 +21,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const body = await request.json().catch(() => null);
     const role = typeof body?.role === "string" ? body.role : undefined;
     const disabled = typeof body?.disabled === "boolean" ? body.disabled : undefined;
+    const clean = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : undefined);
+    const firstName = clean(body?.firstName);
+    const lastName = clean(body?.lastName);
+    const renaming = firstName !== undefined || lastName !== undefined;
 
-    if (role === undefined && disabled === undefined) {
+    if (renaming && (!firstName || !lastName)) {
+      return NextResponse.json({ ok: false, error: "First and last name are required." }, { status: 400 });
+    }
+    if (renaming && (firstName!.length > 60 || lastName!.length > 60)) {
+      return NextResponse.json({ ok: false, error: "Names can be up to 60 characters." }, { status: 400 });
+    }
+    if (role === undefined && disabled === undefined && !renaming) {
       return NextResponse.json({ ok: false, error: "Nothing to update." }, { status: 400 });
     }
     if (role !== undefined && !ROLES.includes(role as Role)) {
@@ -61,6 +72,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const payload: Record<string, unknown> = {};
     if (role !== undefined) payload.role = role;
     if (disabled !== undefined) payload.disabled_at = disabled ? new Date().toISOString() : null;
+    if (renaming) payload.full_name = `${firstName} ${lastName}`;
 
     const { error } = await adminSupabase.from("profiles").update(payload).eq("id", userId);
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });

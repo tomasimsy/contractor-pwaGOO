@@ -40,6 +40,7 @@ import {
 import { AppointmentForm } from "@/components/calendar/AppointmentForm";
 import { loadFieldAgents } from "@/lib/fieldAgents";
 import { supabase } from "@/lib/supabase/client";
+import { ticketShort } from "@/lib/fieldTicket";
 import { statusesForDay } from "@/lib/fieldStatusReads";
 import { FIELD_STATUS_LABEL, type FieldStatus } from "@/lib/fieldJob";
 import type { CalendarJob, CalendarAppointment } from "@/components/calendar/types";
@@ -179,6 +180,25 @@ function CalendarContent() {
     };
   }, [projectService, profile, visible]);
 
+  // projectId -> visit type label. Quiet if the column isn't there yet.
+  const [ticketByProject, setTicketByProject] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!profile?.companyId) return;
+    let active = true;
+    supabase.from("estimates").select("project_id, field_ticket_type").eq("company_id", profile.companyId)
+      .not("field_ticket_type", "is", null).is("deleted_at", null)
+      .then(({ data, error: e }) => {
+        if (!active || e) return;
+        const m = new Map<string, string>();
+        for (const r of (data ?? []) as Array<{ project_id: string | null; field_ticket_type: string | null }>) {
+          const label = ticketShort(r.field_ticket_type);
+          if (r.project_id && label) m.set(r.project_id, label);
+        }
+        setTicketByProject(m);
+      });
+    return () => { active = false; };
+  }, [profile]);
+
   // projectId -> Set<employeeId>, joining estimates (estimateId->projectId)
   // with assignments (estimateId->employeeId).
   const crewByProject = useMemo(() => {
@@ -223,9 +243,10 @@ function CalendarContent() {
         crewInitials: names.map(initials),
         crewNames: names,
         fieldStatusToday: fieldStatusByProject.get(p.id) ?? null,
+        ticketLabel: ticketByProject.get(p.id) ?? null,
       };
     });
-  }, [projects, crewByProject, employeesById, clientsById, fieldStatusByProject]);
+  }, [projects, crewByProject, employeesById, clientsById, fieldStatusByProject, ticketByProject]);
 
   const filteredJobs = useMemo(() => {
     return allJobs.filter((j) => {

@@ -45,6 +45,8 @@ export interface FieldJob {
   statusAt: string | null;
   statusBy: string | null;
   canAddExpense: boolean;
+  /** Who put the signed-in person on this job. Null until the field_assigned_by migration runs. */
+  assignedBy: string | null;
 }
 
 export interface FieldNote {
@@ -59,6 +61,17 @@ export interface FieldPhoto {
   id: string;
   storagePath: string;
   photoType: "before" | "after";
+  createdAt: string;
+  defectId: string | null;
+}
+
+export type PhotoTag = "before" | "after";
+
+export interface FieldDefect {
+  id: string;
+  title: string;
+  found: string | null;
+  corrected: string | null;
   createdAt: string;
 }
 
@@ -76,8 +89,56 @@ function fail(message: string): never {
   throw new Error(message.includes("field_job") ? "This needs the latest database update. Ask the office." : message);
 }
 
+export interface FieldSheet {
+  estimateNumber: string | null;
+  body: string;
+  rates: unknown;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  /** Field agents edit the sheet; crew get it read-only, money lines removed by the database. */
+  canEdit: boolean;
+}
+
+/** Thrown by saveSheet when someone else saved the sheet since it was loaded. */
+export class SheetConflictError extends Error {
+  constructor() {
+    super("Someone else changed this sheet.");
+  }
+}
+
 export function fieldJobApi(supabase: SupabaseClient) {
   return {
+    /** The job's shorthand sheet. Null when the field_job_sheets migration hasn't run. */
+    async sheet(estimateId: string): Promise<FieldSheet | null> {
+      const { data, error } = await supabase.rpc("field_job_sheet", { p_estimate_id: estimateId });
+      if (error) return null;
+      const r = (data as Array<Record<string, unknown>> | null)?.[0];
+      if (!r) return null;
+      return {
+        estimateNumber: (r.estimate_number as string) ?? null,
+        body: (r.body as string) ?? "",
+        rates: r.rates ?? null,
+        updatedAt: (r.updated_at as string) ?? null,
+        updatedByName: (r.updated_by_name as string) ?? null,
+        canEdit: !!r.can_edit,
+      };
+    },
+
+    /** Saves the sheet; returns the new updated_at. Throws SheetConflictError on a stale expectedUpdatedAt. */
+    async saveSheet(estimateId: string, body: string, rates: object, expectedUpdatedAt: string | null): Promise<string> {
+      const { data, error } = await supabase.rpc("field_job_save_sheet", {
+        p_estimate_id: estimateId,
+        p_body: body,
+        p_rates: rates,
+        p_expected_updated_at: expectedUpdatedAt,
+      });
+      if (error) {
+        if (error.message.includes("sheet_conflict")) throw new SheetConflictError();
+        fail(error.message);
+      }
+      return data as string;
+    },
+
     async job(estimateId: string, day: string): Promise<FieldJob | null> {
       const { data, error } = await supabase.rpc("field_job", { p_estimate_id: estimateId, p_day: day });
       if (error) fail(error.message);
@@ -99,12 +160,25 @@ export function fieldJobApi(supabase: SupabaseClient) {
         statusAt: (r.status_at as string) ?? null,
         statusBy: (r.status_by as string) ?? null,
         canAddExpense: !!r.can_add_expense,
+        assignedBy: (r.assigned_by as string) ?? null,
       };
     },
 
     async setStatus(estimateId: string, day: string, status: FieldStatus): Promise<void> {
       const { error } = await supabase.rpc("field_job_set_status", { p_estimate_id: estimateId, p_day: day, p_status: status });
       if (error) fail(error.message);
+    },
+
+    /** Visit type per job (Service / Field bid / Inspection) plus the inspection fine print. Quiet before the migration runs. */
+    async tickets(estimateIds: string[]): Promise<Map<string, { type: string | null; disclaimer: string | null }>> {
+      const out = new Map<string, { type: string | null; disclaimer: string | null }>();
+      if (!estimateIds.length) return out;
+      const { data, error } = await supabase.rpc("field_job_tickets", { p_estimate_ids: estimateIds });
+      if (error) return out;
+      for (const r of (data ?? []) as Array<{ estimate_id: string; ticket_type: string | null; disclaimer: string | null }>) {
+        out.set(r.estimate_id, { type: r.ticket_type, disclaimer: r.disclaimer });
+      }
+      return out;
     },
 
     async dayStatuses(from: string, to: string): Promise<Map<string, FieldStatus>> {
@@ -136,17 +210,59 @@ export function fieldJobApi(supabase: SupabaseClient) {
     async photos(estimateId: string): Promise<FieldPhoto[]> {
       const { data, error } = await supabase.rpc("field_job_photos", { p_estimate_id: estimateId });
       if (error) fail(error.message);
-      return ((data ?? []) as Array<{ id: string; storage_path: string; photo_type: "before" | "after"; created_at: string }>).map((r) => ({
+      return ((data ?? []) as Array<{ id: string; storage_path: string; photo_type: "before" | "after"; created_at: string; defect_id?: string | null }>).map((r) => ({
         id: r.id,
         storagePath: r.storage_path,
         photoType: r.photo_type,
         createdAt: r.created_at,
+        defectId: r.defect_id ?? null,
       }));
     },
 
-    async addPhoto(estimateId: string, file: File): Promise<void> {
+    /** The field agent always picks the tag: it decides where the photo shows (estimate page, PDF, portal, report). */
+    async addPhoto(estimateId: string, file: File, photoType: PhotoTag, defectId: string | null = null): Promise<void> {
       const { storagePath } = await upload(estimateId, "photo", file);
-      const { error } = await supabase.rpc("field_job_add_photo", { p_estimate_id: estimateId, p_storage_path: storagePath });
+      const { error } = await supabase.rpc("field_job_add_photo", {
+        p_estimate_id: estimateId,
+        p_storage_path: storagePath,
+        p_photo_type: photoType,
+        p_defect_id: defectId,
+      });
+      if (error) fail(error.message);
+    },
+
+    async setPhotoType(photoId: string, photoType: PhotoTag): Promise<void> {
+      const { error } = await supabase.rpc("field_job_set_photo_type", { p_photo_id: photoId, p_photo_type: photoType });
+      if (error) fail(error.message);
+    },
+
+    async defects(estimateId: string): Promise<FieldDefect[]> {
+      const { data, error } = await supabase.rpc("field_job_defects", { p_estimate_id: estimateId });
+      // Database without the defects migration yet: show none.
+      if (error) return [];
+      return ((data ?? []) as Array<{ id: string; title: string; found: string | null; corrected: string | null; created_at: string }>).map((r) => ({
+        id: r.id,
+        title: r.title,
+        found: r.found,
+        corrected: r.corrected,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async saveDefect(estimateId: string, d: { id: string | null; title: string; found: string; corrected: string }): Promise<string> {
+      const { data, error } = await supabase.rpc("field_job_save_defect", {
+        p_estimate_id: estimateId,
+        p_id: d.id,
+        p_title: d.title,
+        p_found: d.found,
+        p_corrected: d.corrected,
+      });
+      if (error) fail(error.message);
+      return data as string;
+    },
+
+    async deleteDefect(estimateId: string, id: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_delete_defect", { p_estimate_id: estimateId, p_id: id });
       if (error) fail(error.message);
     },
 
@@ -183,6 +299,40 @@ export function fieldJobApi(supabase: SupabaseClient) {
         p_receipt_path: receipt?.storagePath ?? null,
         p_receipt_name: receipt?.fileName ?? null,
       });
+      if (error) fail(error.message);
+    },
+
+    /** Change one of the caller's own expenses on this job. A null
+     * category or paidBy keeps the stored value. receipt: a new file
+     * replaces the stored one; removeReceipt clears it. */
+    async updateExpense(input: {
+      estimateId: string;
+      expenseId: string;
+      amount: number;
+      category: ExpenseCategory | null;
+      description: string;
+      paidBy: "company" | "me" | null;
+      receipt: File | null;
+      removeReceipt: boolean;
+    }): Promise<void> {
+      const receipt = input.receipt ? await upload(input.estimateId, "receipt", input.receipt) : null;
+      const { error } = await supabase.rpc("field_job_update_expense", {
+        p_expense_id: input.expenseId,
+        p_amount: input.amount,
+        p_category: input.category,
+        p_description: input.description,
+        p_paid_by: input.paidBy,
+        p_receipt_url: receipt?.url ?? null,
+        p_receipt_path: receipt?.storagePath ?? null,
+        p_receipt_name: receipt?.fileName ?? null,
+        p_remove_receipt: !receipt && input.removeReceipt,
+      });
+      if (error) fail(error.message);
+    },
+
+    /** Delete one of the caller's own expenses (soft delete; the office can restore it). */
+    async deleteExpense(expenseId: string): Promise<void> {
+      const { error } = await supabase.rpc("field_job_delete_expense", { p_expense_id: expenseId });
       if (error) fail(error.message);
     },
   };

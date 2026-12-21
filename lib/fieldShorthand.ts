@@ -1,0 +1,179 @@
+/**
+ * The field sheet's shorthand: one line per thing, parsed into a tally.
+ *
+ *   m 145          materials, $145
+ *   2 i @ 75       2 items at $75 each
+ *   1 i = 150      items, $150 total
+ *   2 15882        2 of catalog SKU 15882 at its sell price
+ *   Defect: ...    defect / fix pair (text)
+ *   Fix: ...
+ *   Travel / Labor / Materials: / Total: lines are skipped, so a pasted
+ *   summary doesn't count twice. Anything else is a note.
+ *
+ * Numbers accept "$" and thousands commas ("$1,200", "2.5").
+ */
+
+export type LineTag = "" | "MAT" | "ITEM" | "SKU" | "PAIR" | "NOTE" | "SKIP" | "?";
+
+export interface Rates {
+  techs: number;
+  laborRate: number;
+  laborHours: number;
+  travelRate: number;
+  travelHours: number;
+}
+
+export const DEFAULT_RATE = 55;
+
+export function defaultRates(crewSize: number): Rates {
+  return { techs: Math.max(1, crewSize || 1), laborRate: DEFAULT_RATE, laborHours: 0, travelRate: DEFAULT_RATE, travelHours: 0 };
+}
+
+export interface ParsedSheet {
+  tags: LineTag[];
+  notes: string[];
+  materials: number;
+  items: number;
+  unknownSkus: string[];
+}
+
+export interface Tally {
+  materials: number;
+  labor: number;
+  travel: number;
+  total: number;
+}
+
+/** The owner's defect / fix pairs. Edit here to change the + Defect list. */
+export const DEFECT_PAIRS: Array<{ label: string; defect: string; fix: string }> = [
+  { label: "Pipe boot defect", defect: "Defect: Cracked or missing pipe boot flashing.", fix: "Fix: Installed new pipe boot flashing and sealed collar." },
+  { label: "Exposed fasteners", defect: "Defect: Backing-out / exposed ridge cap fasteners.", fix: "Fix: Reseated fasteners and sealed heads with elastomeric sealant." },
+  { label: "Soft decking", defect: "Defect: Localized soft/damaged roof decking.", fix: "Fix: Cut out compromised section, installed new sheathing, and tied in underlayment." },
+  { label: "Membrane puncture", defect: "Defect: Physical puncture/tear in roofing membrane.", fix: "Fix: Applied appropriate membrane patch set in approved adhesive and sealed edges." },
+  { label: "Seam separation", defect: "Defect: Failed or unsealed lap seams allowing moisture entry.", fix: "Fix: Cleaned seam area, applied fresh membrane primer, and heat-welded new seam seal." },
+  { label: "Clogged roof drain", defect: "Defect: Debris blocking roof drain strainer and restricting drainage.", fix: "Fix: Cleared debris from drain basket, flushed downspout, and verified free flow." },
+  { label: "Standing water", defect: "Defect: Ponding water due to localized low spots or poor drainage.", fix: "Fix: Installed tapered insulation crickets to redirect water flow toward active drains." },
+];
+
+const NUM = String.raw`\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+const RE_MAT = new RegExp(String.raw`^m\s+${NUM}$`, "i");
+const RE_EACH = new RegExp(String.raw`^${NUM}\s*i\s*@\s*${NUM}$`, "i");
+const RE_TOTAL = new RegExp(String.raw`^${NUM}\s*i\s*=\s*${NUM}$`, "i");
+const RE_SKU = new RegExp(String.raw`^${NUM}\s+([a-z0-9_-]+)$`, "i");
+const RE_SKIP = /^(travel\b|labor\b|materials:|total:|total estimate:|scope & repairs$)/i;
+
+export function num(s: string): number {
+  return parseFloat(s.replace(/[$,\s]/g, "")) || 0;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function parseSheet(text: string, lookup: (sku: string) => { price: number } | null): ParsedSheet {
+  const out: ParsedSheet = { tags: [], notes: [], materials: 0, items: 0, unknownSkus: [] };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      out.tags.push("");
+      continue;
+    }
+    if (RE_SKIP.test(line)) {
+      out.tags.push("SKIP");
+      continue;
+    }
+    let m: RegExpMatchArray | null;
+    if ((m = line.match(RE_MAT))) {
+      out.materials += num(m[1]);
+      out.tags.push("MAT");
+      continue;
+    }
+    if ((m = line.match(RE_EACH))) {
+      out.items += num(m[1]) * num(m[2]);
+      out.tags.push("ITEM");
+      continue;
+    }
+    if ((m = line.match(RE_TOTAL))) {
+      out.items += num(m[2]);
+      out.tags.push("ITEM");
+      continue;
+    }
+    if ((m = line.match(RE_SKU))) {
+      const item = lookup(m[2]);
+      if (item) {
+        out.items += num(m[1]) * item.price;
+        out.tags.push("SKU");
+        continue;
+      }
+      // Looks like "qty code" but the code isn't in the catalog: flag it
+      // instead of silently treating it as a note.
+      if (/\d/.test(m[2])) {
+        out.unknownSkus.push(m[2]);
+        out.tags.push("?");
+        continue;
+      }
+    }
+    out.notes.push(line);
+    out.tags.push(/^(defect:|fix:)/i.test(line) ? "PAIR" : "NOTE");
+  }
+  out.materials = round2(out.materials);
+  out.items = round2(out.items);
+  return out;
+}
+
+export function tally(p: ParsedSheet, r: Rates): Tally {
+  const techs = Math.max(1, r.techs || 1);
+  const materials = round2(p.materials + p.items);
+  const labor = round2(techs * (r.laborHours || 0) * (r.laborRate || 0));
+  const travel = round2(techs * (r.travelHours || 0) * (r.travelRate || 0));
+  return { materials, labor, travel, total: round2(materials + labor + travel) };
+}
+
+export function money(n: number): string {
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+function rate(n: number): string {
+  return Number.isInteger(n) ? `$${n}` : money(n);
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** The text Copy Summary puts on the clipboard. */
+export function summaryText(p: ParsedSheet, r: Rates, t: Tally): string {
+  const techs = Math.max(1, r.techs || 1);
+  return [
+    p.notes.length ? `Scope & Repairs\n${p.notes.join("\n")}` : "",
+    `Materials: ${money(t.materials)}`,
+    `Labor (${techs} ${plural(techs, "tech", "techs")} x ${r.laborHours} ${plural(r.laborHours, "hr", "hrs")}) ${rate(r.laborRate)} = ${money(t.labor)}`,
+    `Travel (${techs} ${plural(techs, "tech", "techs")} x ${r.travelHours} ${plural(r.travelHours, "hr", "hrs")}) ${rate(r.travelRate)} = ${money(t.travel)}`,
+    `Total: ${money(t.total)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Crew version: scope text only, no dollars. */
+export function scopeText(p: ParsedSheet): string {
+  return p.notes.length ? `Scope & Repairs\n${p.notes.join("\n")}` : "";
+}
+
+/** Insert a defect/fix pair at the cursor, on its own lines. Returns the new text and cursor. */
+export function insertPair(text: string, cursor: number, pair: { defect: string; fix: string }): { text: string; cursor: number } {
+  const at = Math.max(0, Math.min(cursor, text.length));
+  // Move to the end of the current line so a pair never splits a line.
+  const eol = text.indexOf("\n", at);
+  const pos = eol === -1 ? text.length : eol;
+  const before = text.slice(0, pos);
+  const after = text.slice(pos);
+  const lead = before.length && !before.endsWith("\n") ? "\n" : "";
+  const block = `${lead}${pair.defect}\n${pair.fix}`;
+  const tail = after.startsWith("\n") ? after : `\n${after}`;
+  return { text: before + block + tail, cursor: before.length + block.length };
+}
+
+export function parseRates(raw: unknown, crewSize: number): Rates {
+  const d = defaultRates(crewSize);
+  if (!raw || typeof raw !== "object") return d;
+  const r = raw as Record<string, unknown>;
+  const pick = (k: keyof Rates) => (typeof r[k] === "number" && Number.isFinite(r[k]) ? (r[k] as number) : d[k]);
+  return { techs: pick("techs"), laborRate: pick("laborRate"), laborHours: pick("laborHours"), travelRate: pick("travelRate"), travelHours: pick("travelHours") };
+}

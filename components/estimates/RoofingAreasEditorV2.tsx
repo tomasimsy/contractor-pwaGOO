@@ -150,6 +150,8 @@ export interface RoofingAreasEditorV2Ref {
   addFromTemplate: (template: RoofingAreaTemplate) => void;
   /** Adds an empty line item of the given category to one area. */
   addLineItem: (areaId: UUID, category: DraftAreaLineItem["category"]) => void;
+  /** Appends filled line rows to one area (Quick quote). False when that area's editor isn't mounted. */
+  appendLineItems: (areaId: UUID, rows: Omit<DraftAreaLineItem, "sequenceNumber">[]) => boolean;
   /** `estimateIdOverride` — pass the estimate's real id when this is
    * being called right after the PARENT estimate itself was just
    * created in the same submit (a brand-new estimate has no id yet
@@ -500,6 +502,12 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       },
       addLineItem(areaId: UUID, category: DraftAreaLineItem["category"]) {
         lineItemEditorRefs.current[areaId]?.addItem(category);
+      },
+      appendLineItems(areaId: UUID, rows: Omit<DraftAreaLineItem, "sequenceNumber">[]) {
+        const editor = lineItemEditorRefs.current[areaId];
+        if (!editor) return false;
+        editor.appendItems(rows);
+        return true;
       },
       async saveAll(estimateIdOverride?: UUID) {
         // SEQUENTIAL, not parallel: every area save recalculates the

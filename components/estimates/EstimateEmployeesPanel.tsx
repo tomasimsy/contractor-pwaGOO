@@ -1,4 +1,5 @@
 "use client";
+import { notifyAssigned } from "@/lib/fieldJobs/notifyAssigned";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -90,6 +91,7 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
     try {
       // Assigning only links the employee to this estimate. It never changes pay.
       await employeeService.assignToEstimate({ companyId, estimateId, employeeId: pick });
+      notifyAssigned(estimateId, { employeeIds: [pick] });
       setPick("");
       await load();
       onChanged?.();
