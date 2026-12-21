@@ -51,10 +51,12 @@ export function FieldClockBar({ estimateId }: { estimateId: string }) {
     setBusy(true);
     setError(null);
     try {
+      // Use what the save returns: re-reading employee + shift added two more round trips per tap.
       if (shift && !elsewhere) {
         await timeEntryService.clockOut(shift.id);
+        setShift(null);
       } else {
-        await timeEntryService.clockIn({
+        setShift(await timeEntryService.clockIn({
           companyId: profile.companyId,
           employeeId: employee.id,
           estimateId,
@@ -62,11 +64,11 @@ export function FieldClockBar({ estimateId }: { estimateId: string }) {
           rate: employee.hourlyRate,
           payType: employee.payType,
           enteredBy: profile.userId,
-        });
+        }));
       }
-      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't save.");
+      void load(); // resync, e.g. clocked in from another phone
     } finally {
       setBusy(false);
     }

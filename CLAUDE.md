@@ -5,7 +5,7 @@ No human reads this file. It is the map, the reuse index, and the scars. Scars, 
 # Owner's standing rules (read first)
 
 These come straight from the owner. Do not make them repeat themselves.
-Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
+Rules 1 and 2 apply to every UI change. Rules 3 to 6 and 8 apply to EVERYTHING.
 
 1. **Fit on mobile AND desktop before you ship.** Every UI change must look
    right at phone width (~375px) and desktop width (~1280px+). Nothing may
@@ -38,6 +38,17 @@ Rules 1 and 2 apply to every UI change. Rules 3 to 6 apply to EVERYTHING.
    portal, existing routes, existing API behaviour.
 6. **Plan tool calls and batch them.** Work out the calls up front and run
    independent ones together instead of one at a time.
+7. **Check speed on the whole page, not just the button reported.** Before
+   shipping a UI change, tap every control on the page and look for lag.
+   Scars (field job page /today/<id>, Dec 21): show/hide rows used
+   `router.push/replace`, which refetched the whole dynamic page from the
+   server per tap (use `window.history.pushState/replaceState` for UI-only
+   URL state); every save reloaded the whole job instead of the one list it
+   changed; photos uploaded at full phone size (run `compressImageForUpload`).
+8. **PRs: ready, then merge, no asking.** Open PRs as ready (not draft)
+   against `PWA-v2` and merge them yourself once checks pass. Don't ask the
+   owner to say "merge". Only exception: a PR with SQL the owner must run
+   first: wait until they say it ran.
 
 # OSRPros Frontend Design System
 

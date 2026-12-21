@@ -4,6 +4,7 @@
  * checks that the caller is on the job and returns no prices.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { compressImageForUpload } from "@/lib/imageResize";
 
 export type FieldStatus = "on_the_way" | "started" | "done";
 
@@ -221,7 +222,8 @@ export function fieldJobApi(supabase: SupabaseClient) {
 
     /** The field agent always picks the tag: it decides where the photo shows (estimate page, PDF, portal, report). */
     async addPhoto(estimateId: string, file: File, photoType: PhotoTag, defectId: string | null = null): Promise<void> {
-      const { storagePath } = await upload(estimateId, "photo", file);
+      // Phone photos are 8-12 MB: shrink first so uploads are quick on mobile data and stay under the 4.5 MB request cap.
+      const { storagePath } = await upload(estimateId, "photo", await compressImageForUpload(file));
       const { error } = await supabase.rpc("field_job_add_photo", {
         p_estimate_id: estimateId,
         p_storage_path: storagePath,

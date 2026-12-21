@@ -192,13 +192,14 @@ export default function FieldJobPage() {
 
   /** Sub-views live in the URL so the phone's back button closes them. */
   function setParam(key: "open" | "defect", value: string | null, push = false) {
-    const q = new URLSearchParams(search.toString());
+    const q = new URLSearchParams(window.location.search);
     if (value) q.set(key, value);
     else q.delete(key);
     const qs = q.toString();
     const url = `${pathname}${qs ? `?${qs}` : ""}`;
-    if (push) router.push(url, { scroll: false });
-    else router.replace(url, { scroll: false });
+    // Native history: router.push/replace refetched the whole dynamic page from the server on every tap (the lag).
+    if (push) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
   }
 
   async function saveDefect(d: DefectDraft): Promise<string | null> {
@@ -206,7 +207,7 @@ export default function FieldJobPage() {
     setError(null);
     try {
       const id = await api.saveDefect(estimateId, d);
-      await load();
+      await refresh(["defects"]);
       return id;
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't save. Try again.");
@@ -216,12 +217,24 @@ export default function FieldJobPage() {
     }
   }
 
-  async function run(key: string, fn: () => Promise<void>) {
+  /** Re-reads only the lists a save changed, so a note or photo doesn't wait on the whole job reloading. */
+  async function refresh(what: Array<"notes" | "photos" | "defects" | "expenses">) {
+    await Promise.all(
+      what.map(async (w) => {
+        if (w === "notes") setNotes(await api.notes(estimateId));
+        else if (w === "photos") setPhotos(await api.photos(estimateId));
+        else if (w === "defects") setDefects(await api.defects(estimateId));
+        else setExpenses(await api.expenses(estimateId));
+      }),
+    );
+  }
+
+  async function run(key: string, fn: () => Promise<void>, only?: Parameters<typeof refresh>[0]) {
     setBusy(key);
     setError(null);
     try {
       await fn();
-      await load();
+      await (only ? refresh(only) : load());
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't save. Try again.");
     } finally {
@@ -356,11 +369,11 @@ export default function FieldJobPage() {
             srcFor={srcFor}
             onOpenPhoto={openPhoto}
             onSave={saveDefect}
-            onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id))}
+            onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id), ["defects", "photos"])}
             onAddPhotos={(defectId, tag, files) =>
               run("photo", async () => {
                 for (const file of files) await api.addPhoto(estimateId, file, tag, defectId);
-              })
+              }, ["photos"])
             }
             onClose={() => router.back()}
           />
@@ -481,7 +494,7 @@ export default function FieldJobPage() {
             void run("summary-note", async () => {
               await api.addNote(estimateId, summaryText(parsed, sheet.rates, totals));
               showToast("Posted to job notes");
-            })
+            }, ["notes"])
           }
           className="min-h-11 rounded-lg border border-[var(--doc-line)] px-3 text-[13px] font-semibold text-[var(--doc-label)] hover:border-[var(--doc-accent)] disabled:opacity-40"
         >
@@ -546,7 +559,7 @@ export default function FieldJobPage() {
           void run("note", async () => {
             await api.addNote(estimateId, body);
             setNote("");
-          });
+          }, ["notes"]);
         }}
       >
         <input
@@ -742,7 +755,7 @@ export default function FieldJobPage() {
           if (files.length) {
             void run("photo", async () => {
               for (const file of files) await api.addPhoto(estimateId, file, photoTag.current);
-            });
+            }, ["photos"]);
           }
         }}
       />
@@ -771,7 +784,7 @@ export default function FieldJobPage() {
             ? async () => {
                 await api.deleteExpense(editingExpense.id);
                 closeExpense();
-                await load();
+                await refresh(["expenses"]);
               }
             : undefined
         }
@@ -788,7 +801,7 @@ export default function FieldJobPage() {
           }
           setExpenseOpen(false);
           setEditingExpense(null);
-          await load();
+          await refresh(["expenses"]);
         }}
       />
     </div>
