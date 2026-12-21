@@ -342,6 +342,24 @@ export default function FieldJobPage() {
     </dl>
   );
 
+  /** Inside the Scope box, under what the agent types: what the office will get, updating as they type. */
+  const officeLines = (
+    <div className="font-sans text-[12.5px] leading-[1.5] text-[var(--doc-muted)]">
+      <div className="text-[11px] font-bold uppercase tracking-[0.07em]">Sent to the office</div>
+      {parsed.notes.length > 0 && <p className="mt-1 whitespace-pre-line text-[var(--doc-label)]">{parsed.notes.join("\n")}</p>}
+      <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 tabular-nums">
+        <dt>Materials</dt>
+        <dd className="text-right">{sheetMoney(totals.materials)}</dd>
+        <dt>Labor · {sheet.rates.laborHours} hrs × ${sheet.rates.laborRate}</dt>
+        <dd className="text-right">{sheetMoney(totals.labor)}</dd>
+        <dt>Travel · {sheet.rates.travelHours} hrs × ${sheet.rates.travelRate}</dt>
+        <dd className="text-right">{sheetMoney(totals.travel)}</dd>
+        <dt className="font-semibold text-[var(--doc-ink)]">Total</dt>
+        <dd className="text-right font-semibold text-[var(--doc-ink)]">{sheetMoney(totals.total)}</dd>
+      </dl>
+    </div>
+  );
+
   // What the office gets besides the customer report: scope + costs, posted as a job note (agent only, never crew).
   const officeSummary = canEditRates && (parsed.notes.length > 0 || totals.total > 0) ? summaryText(parsed, sheet.rates, totals) : null;
   const submit = () =>
@@ -549,6 +567,7 @@ export default function FieldJobPage() {
           tags={parsed.tags}
           readOnly={!sheet.canEdit}
           placeholder={"Replaced pipe boot on north slope\nm 145\n2 i @ 75\n2 15882"}
+          footer={officeSummary && officeLines}
         />
       )}
       {sheet.canEdit && parsed.unknownSkus.length > 0 && (
