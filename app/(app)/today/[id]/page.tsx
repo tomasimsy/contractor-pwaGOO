@@ -31,7 +31,7 @@ import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldShe
 import { useToast } from "@/components/field/Toast";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
-import { parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
+import { hoursLine, parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   fieldJobApi,
   fieldPhotoUrl,
@@ -326,8 +326,8 @@ export default function FieldJobPage() {
     <dl className="text-[14px]">
       {[
         ["Materials", totals.materials, null],
-        ["Labor", totals.labor, `${rates.laborHours} hrs × $${rates.laborRate}`],
-        ["Travel", totals.travel, `${rates.travelHours} hrs × $${rates.travelRate}`],
+        ["Labor", totals.labor, hoursLine(rates.techs, rates.laborHours, rates.laborRate)],
+        ["Travel", totals.travel, hoursLine(rates.techs, rates.travelHours, rates.travelRate)],
       ].map(([label, value, hint]) => (
         <div key={label as string} className="flex items-baseline justify-between border-b border-[var(--doc-line)] py-2">
           <dt className="text-[var(--doc-label)]">
@@ -352,9 +352,9 @@ export default function FieldJobPage() {
       <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 tabular-nums">
         <dt>Materials</dt>
         <dd className="text-right">{sheetMoney(totals.materials)}</dd>
-        <dt>Labor · {rates.laborHours} hrs × ${rates.laborRate}</dt>
+        <dt>Labor: {hoursLine(rates.techs, rates.laborHours, rates.laborRate)}</dt>
         <dd className="text-right">{sheetMoney(totals.labor)}</dd>
-        <dt>Travel · {rates.travelHours} hrs × ${rates.travelRate}</dt>
+        <dt>Travel: {hoursLine(rates.techs, rates.travelHours, rates.travelRate)}</dt>
         <dd className="text-right">{sheetMoney(totals.travel)}</dd>
         <dt className="font-semibold text-[var(--doc-ink)]">Total</dt>
         <dd className="text-right font-semibold text-[var(--doc-ink)]">{sheetMoney(totals.total)}</dd>
