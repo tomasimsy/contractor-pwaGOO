@@ -225,7 +225,7 @@ export function DefectScreen({
   );
 }
 
-function Thumbs({ photos, srcFor, onOpen }: { photos: FieldPhoto[]; srcFor: (p: FieldPhoto) => string | undefined; onOpen: (p: FieldPhoto) => void }) {
+export function Thumbs({ photos, srcFor, onOpen }: { photos: FieldPhoto[]; srcFor: (p: FieldPhoto) => string | undefined; onOpen: (p: FieldPhoto) => void }) {
   if (!photos.length) return null;
   return (
     <div className="mt-2 grid grid-cols-4 gap-1.5">
