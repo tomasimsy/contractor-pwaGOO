@@ -122,6 +122,8 @@ export default function FieldJobPage() {
   const [ticket, setTicket] = useState<{ type: string | null; disclaimer: string | null } | null>(null);
   const [notes, setNotes] = useState<FieldNote[]>([]);
   const [photos, setPhotos] = useState<FieldPhoto[]>([]);
+  // Signed storage links for all photos, fetched in one call; null until the first answer.
+  const [links, setLinks] = useState<Record<string, string> | null>(null);
   const [defects, setDefects] = useState<FieldDefect[]>([]);
   const photoTag = useRef<PhotoTag>("before");
   const [expenses, setExpenses] = useState<FieldExpense[]>([]);
@@ -146,6 +148,16 @@ export default function FieldJobPage() {
     setEditingExpense(null);
   }, []);
 
+  const linkPhotos = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/field-jobs/photo-urls?estimateId=${encodeURIComponent(estimateId)}`);
+      const body = (await res.json()) as { urls?: Record<string, string> };
+      setLinks(body.urls ?? {});
+    } catch {
+      setLinks({});
+    }
+  }, [estimateId]);
+
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -166,13 +178,14 @@ export default function FieldJobPage() {
       setNotes(n);
       setDefects(d);
       setPhotos(p);
+      if (p.length) void linkPhotos();
       setExpenses(x);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load this job.");
     } finally {
       setLoading(false);
     }
-  }, [api, reports, estimateId, day]);
+  }, [api, reports, estimateId, day, linkPhotos]);
 
   useEffect(() => {
     if (!profile) return;
@@ -222,7 +235,10 @@ export default function FieldJobPage() {
     await Promise.all(
       what.map(async (w) => {
         if (w === "notes") setNotes(await api.notes(estimateId));
-        else if (w === "photos") setPhotos(await api.photos(estimateId));
+        else if (w === "photos") {
+          setPhotos(await api.photos(estimateId));
+          await linkPhotos();
+        }
         else if (w === "defects") setDefects(await api.defects(estimateId));
         else setExpenses(await api.expenses(estimateId));
       }),
@@ -268,7 +284,8 @@ export default function FieldJobPage() {
   const actionLabel = defectActionLabel(ticket?.type);
   const phase: "before" | "working" | "done" = job.status === "done" ? "done" : job.status === "started" ? "working" : "before";
   const jobPhotos = photos.filter((p) => !p.defectId);
-  const srcFor = (p: FieldPhoto) => fieldPhotoUrl(estimateId, p.storagePath);
+  // Straight from storage; the per-photo API route is only the fallback when no link came back.
+  const srcFor = (p: Pick<FieldPhoto, "storagePath">) => (links ? (links[p.storagePath] ?? fieldPhotoUrl(estimateId, p.storagePath)) : undefined);
   const openPhoto = (p: FieldPhoto) => setViewer(photos.findIndex((x) => x.id === p.id));
   const section: Section | null =
     openParam === "photos" || openParam === "notes" || (openParam === "expenses" && canEdit) ? openParam : null;
@@ -378,7 +395,7 @@ export default function FieldJobPage() {
             onClose={() => router.back()}
           />
         </div>
-        <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)} />
+        <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
         {toast}
       </div>
     );
@@ -773,7 +790,7 @@ export default function FieldJobPage() {
       )}
       {toast}
 
-      <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={(p) => fieldPhotoUrl(estimateId, p.storagePath)} />
+      <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
       <AddExpenseSheet
         open={expenseOpen}
         jobName={job.projectName ?? job.title}
