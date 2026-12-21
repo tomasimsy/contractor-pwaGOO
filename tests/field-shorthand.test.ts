@@ -33,7 +33,7 @@ describe("field shorthand", () => {
     const r = { ...defaultRates(2), laborHours: 3, travelHours: 1 };
     const t = tally(p, r);
     expect(t).toEqual({ materials: 100, labor: 330, travel: 110, total: 540 });
-    expect(summaryText(p, r, t)).toContain("Labor (2 techs x 3 hrs) $55 = $330.00");
+    expect(summaryText(p, r, t)).toContain("Labor: 2 Techs x 3 Hrs x $55 = $330.00");
     expect(summaryText(p, r, t)).toContain("Total: $540.00");
   });
 

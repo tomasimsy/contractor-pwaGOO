@@ -172,14 +172,20 @@ function rate(n: number): string {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+/** "2 Techs x 6 Hrs x $65": how labor and travel read everywhere the office sees them. */
+export function hoursLine(techs: number, hours: number, r: number): string {
+  const t = Math.max(1, techs || 1);
+  return `${t} ${plural(t, "Tech", "Techs")} x ${hours} ${plural(hours, "Hr", "Hrs")} x ${rate(r)}`;
+}
+
 /** The text Copy Summary puts on the clipboard. */
 export function summaryText(p: ParsedSheet, r: Rates, t: Tally): string {
   const techs = Math.max(1, r.techs || 1);
   return [
     p.notes.length ? `Scope & Repairs\n${p.notes.join("\n")}` : "",
     `Materials: ${money(t.materials)}`,
-    `Labor (${techs} ${plural(techs, "tech", "techs")} x ${r.laborHours} ${plural(r.laborHours, "hr", "hrs")}) ${rate(r.laborRate)} = ${money(t.labor)}`,
-    `Travel (${techs} ${plural(techs, "tech", "techs")} x ${r.travelHours} ${plural(r.travelHours, "hr", "hrs")}) ${rate(r.travelRate)} = ${money(t.travel)}`,
+    `Labor: ${hoursLine(techs, r.laborHours, r.laborRate)} = ${money(t.labor)}`,
+    `Travel: ${hoursLine(techs, r.travelHours, r.travelRate)} = ${money(t.travel)}`,
     `Total: ${money(t.total)}`,
   ]
     .filter(Boolean)
