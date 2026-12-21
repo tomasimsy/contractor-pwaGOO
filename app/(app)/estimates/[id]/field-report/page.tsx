@@ -18,12 +18,12 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
-import { DEFAULT_INSPECTION_DISCLAIMER, defectActionLabel, ticketTypeOf, type FieldTicketType } from "@/lib/fieldTicket";
+import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, defectActionLabel, ticketTypeOf } from "@/lib/fieldTicket";
 
 type Defect = { id: string; title: string; found: string | null; corrected: string | null; created_at: string };
 type Photo = { id: string; storage_path: string; photo_type: string; defect_id: string | null };
 
-const TITLE: Record<FieldTicketType, string> = { service: "Service report", field_bid: "Field bid", inspection: "Inspection report" };
+const TITLE = REPORT_TITLE;
 
 function photoSrc(path: string) {
   return `/api/estimate-photos/download?path=${encodeURIComponent(path)}`;

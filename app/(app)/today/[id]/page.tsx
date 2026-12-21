@@ -24,6 +24,7 @@ import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
+import { ReportPreview } from "@/components/fieldJob/ReportPreview";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
@@ -142,6 +143,7 @@ export default function FieldJobPage() {
   const { show: showToast, toast } = useToast();
   const openParam = search.get("open");
   const defectParam = search.get("defect");
+  const viewParam = search.get("view");
   // Stable, so the sheet's open/reset effect doesn't re-run each render.
   const closeExpense = useCallback(() => {
     setExpenseOpen(false);
@@ -204,7 +206,7 @@ export default function FieldJobPage() {
   }, [copied]);
 
   /** Sub-views live in the URL so the phone's back button closes them. */
-  function setParam(key: "open" | "defect", value: string | null, push = false) {
+  function setParam(key: "open" | "defect" | "view", value: string | null, push = false) {
     const q = new URLSearchParams(window.location.search);
     if (value) q.set(key, value);
     else q.delete(key);
@@ -274,6 +276,8 @@ export default function FieldJobPage() {
   const myName = profile?.fullName?.trim() || null;
   const others = job.crew.filter((n) => n !== myName);
   const showMoney = SHOW_TALLY && job.canAddExpense && sheet.canEdit;
+  // Rates & hours stay editable for the field agent even while the tally is hidden (owner, Dec 21).
+  const canEditRates = job.canAddExpense && sheet.canEdit;
   const canEdit = job.canAddExpense;
   const crewLine = others.length ? withLabel(job.crew, [myName ?? ""]) : null;
   const clientFirst = job.clientName?.trim().split(/\s+/)[0] || null;
@@ -360,6 +364,54 @@ export default function FieldJobPage() {
       )}
     </>
   );
+
+  // Report preview: the customer report as the office will see it, read-only, with Submit at the bottom.
+  if (viewParam === "report" && !defectParam && reportState) {
+    const canSubmit = !reportDone;
+    const submitBtn = canSubmit && (
+      <button type="button" disabled={busy !== null} onClick={() => void submit().then(() => router.back())} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
+        {busy === "submit" ? "…" : "Submit report"}
+      </button>
+    );
+    return (
+      <div className="text-[var(--doc-ink)]">
+        <div className="-mx-4 -mt-6 mb-4 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="mx-auto flex max-w-[760px] items-center gap-2">
+            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="inline-flex min-h-11 min-w-9 items-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
+              ‹
+            </button>
+            <h1 className="flex-1 truncate text-[17px] font-bold">Report preview</h1>
+            <div className="hidden lg:flex">{submitBtn}</div>
+          </div>
+        </div>
+        {error && <div role="alert" className="mx-auto mb-3 max-w-[760px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+        <div className="mx-auto max-w-[760px]">
+          <ReportPreview
+            ticketType={ticket?.type}
+            disclaimer={ticket?.disclaimer}
+            client={job.clientName ?? null}
+            address={job.address ?? null}
+            visitDate={job.startDate ?? day}
+            defects={defects}
+            photos={photos}
+            actionLabel={actionLabel}
+            srcFor={srcFor}
+            onOpenPhoto={openPhoto}
+          />
+        </div>
+        {submitBtn && (
+          <>
+            <div aria-hidden className="h-20 lg:hidden" />
+            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:hidden">
+              {submitBtn}
+            </div>
+          </>
+        )}
+        <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
+        {toast}
+      </div>
+    );
+  }
 
   // A defect opened from the list (or "new"): its own screen, everything for that defect.
   const defectOpen = defectParam ? (defectParam === "new" ? null : defects.find((d) => d.id === defectParam) ?? undefined) : undefined;
@@ -638,11 +690,20 @@ export default function FieldJobPage() {
   );
 
   const expenseTotal = expenses.reduce((a, x) => a + x.amount, 0);
+  const r = sheet.rates;
+  const ratesLine = `${r.techs} ${r.techs === 1 ? "tech" : "techs"} · ${r.laborHours + r.travelHours} hrs · $${r.laborRate}/hr`;
   const folds = (
     <div className={phase === "before" ? "" : `mt-5 border-t border-[var(--doc-line)] ${brief ? "lg:mt-0 lg:border-t-0" : ""}`}>
       {phase !== "before" && fold("photos", "Photos", jobPhotos.length ? String(jobPhotos.length) : "", photosBody)}
       {fold("notes", "Notes", notes.length ? String(notes.length) : "", notesBody)}
       {canEdit && fold("expenses", "Expenses", expenses.length ? money(expenseTotal) : "", expensesBody)}
+      {canEditRates && phase !== "before" && !showMoney && (
+        <button type="button" onClick={() => setRatesOpen(true)} className={ROW}>
+          <span className="flex-1 text-[15px] font-semibold">Rates &amp; hours</span>
+          <span className="text-[14px] tabular-nums text-[var(--doc-muted)]">{ratesLine}</span>
+          <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
+        </button>
+      )}
     </div>
   );
 
@@ -734,6 +795,13 @@ export default function FieldJobPage() {
                 ))}
               </section>
             )}
+            {phase === "done" && reportState && (
+              <button type="button" onClick={() => setParam("view", "report", true)} className={`${ROW} ${gaps.length ? "" : "mt-3"}`}>
+                <span className="flex-1 text-[15px] font-semibold">Preview report</span>
+                <span className="text-[14px] text-[var(--doc-muted)]">What the office sees</span>
+                <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
+              </button>
+            )}
             <div className="lg:hidden">{brief}</div>
             {defectsBlock}
             {scopeBlock}
@@ -777,7 +845,7 @@ export default function FieldJobPage() {
         }}
       />
 
-      {showMoney && (
+      {canEditRates && (
         <RatesDialog
           open={ratesOpen}
           rates={sheet.rates}
