@@ -103,7 +103,8 @@ export interface SubcontractorService {
    * getPayablesSummary's lifetime outstanding totals). Subcontractor
    * name is already joined in so FinancialEngine never cross-references
    * the roster itself just to label a payables line. */
-  listAssignments(scope: QueryScope): Promise<Array<SubcontractorAssignment & { subcontractorName: string; trade: string | null }>>;
+  /** `projectIds` narrows the company's assignments to several projects in one read. */
+  listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<Array<SubcontractorAssignment & { subcontractorName: string; trade: string | null }>>;
 
   assignToProject(input: {
     companyId: UUID;

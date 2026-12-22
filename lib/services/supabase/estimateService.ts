@@ -452,14 +452,11 @@ export function createSupabaseEstimateService(
     return (data as EstimateRow[]).map(rowToEstimate);
   }
 
-  async function listForProjects(projectIds: UUID[]): Promise<Estimate[]> {
+  async function listForProjects(projectIds: UUID[], includeDeleted = false): Promise<Estimate[]> {
     if (projectIds.length === 0) return [];
-    const { data, error } = await supabase
-      .from("estimates")
-      .select("*")
-      .in("project_id", projectIds)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false });
+    let query = supabase.from("estimates").select("*").in("project_id", projectIds);
+    if (!includeDeleted) query = query.is("deleted_at", null);
+    const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list estimates: ${error.message}`);
     return (data as EstimateRow[]).map(rowToEstimate);
   }

@@ -94,13 +94,14 @@ export function createSupabaseTeamAssignmentService(
     return withNames((data ?? []) as Row[]);
   }
 
-  async function listAssignments(scope: QueryScope): Promise<TeamAssignmentWithName[]> {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<TeamAssignmentWithName[]> {
     let query = supabase
       .from("estimate_team_members")
       .select(SELECT)
       .eq("company_id", scope.companyId)
       .is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
+    if (scope.projectIds) query = query.in("project_id", scope.projectIds);
 
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to load team assignments: ${error.message}`);

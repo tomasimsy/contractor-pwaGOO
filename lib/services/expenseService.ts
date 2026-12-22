@@ -257,6 +257,9 @@ export interface ExpenseService {
    * rows exist with a null project_id, and dropping them would silently
    * understate cost. */
   listForProject(projectId: UUID): Promise<Expense[]>;
+  /** listForProject for many projects in a fixed number of reads. Every
+   * requested project has an entry, empty when it has no expenses. */
+  listForProjects(projectIds: UUID[]): Promise<Map<UUID, Expense[]>>;
   listForEstimate(estimateId: UUID): Promise<Expense[]>;
   listForCompany(companyId: UUID): Promise<Expense[]>;
   /** One page of the company's expense register, searched, filtered and

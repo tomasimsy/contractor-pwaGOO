@@ -197,9 +197,10 @@ export function createSupabaseAgentCommissionService(
     if (error) throw new Error(`Failed to restore agent: ${error.message}`);
   }
 
-  async function listAssignments(scope: QueryScope): Promise<Array<AgentAssignment & { agentName: string }>> {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<Array<AgentAssignment & { agentName: string }>> {
     let query = supabase.from("estimate_agents").select("*").eq("company_id", scope.companyId).is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
+    if (scope.projectIds) query = query.in("project_id", scope.projectIds);
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to load agent assignments: ${error.message}`);
     const assignments = (data as AssignmentRow[]).map(rowToAssignment);

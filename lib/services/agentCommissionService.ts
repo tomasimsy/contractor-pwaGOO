@@ -70,7 +70,8 @@ export interface AgentCommissionService {
   /** The agent-side mirror of SubcontractorService.listAssignments —
    * same scope semantics (scope.projectId narrows to one project;
    * omitted scans the whole company). */
-  listAssignments(scope: QueryScope): Promise<Array<AgentAssignment & { agentName: string }>>;
+  /** `projectIds` narrows the company's assignments to several projects in one read. */
+  listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<Array<AgentAssignment & { agentName: string }>>;
 
   assignToProject(input: {
     companyId: UUID;

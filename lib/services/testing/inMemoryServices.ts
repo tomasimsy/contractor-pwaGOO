@@ -413,6 +413,9 @@ function createTransactionService(store: InMemoryStore, filteringService: Filter
 const subAssignmentPaymentLinks = new Map<UUID, UUID>();
 
 function createProjectService(store: InMemoryStore, validation: ValidationService): ProjectService {
+  async function listByIds(projectIds: UUID[]) {
+    return projectIds.map((id) => store.projects.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
+  }
   async function getById(projectId: UUID, includeDeleted = false) {
     const project = store.projects.get(projectId) ?? null;
     if (project && project.deletedAt && !includeDeleted) return null;
@@ -530,7 +533,7 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       changeOrderIds: Array.from(store.changeOrders.values()).filter((c) => c.projectId === projectId).map((c) => c.id),
     };
   }
-  return { getById, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, listByIds, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }
 
 function createEstimateService(store: InMemoryStore, validation: ValidationService): EstimateService {
@@ -551,11 +554,11 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   async function listForProject(projectId: UUID, includeDeleted = false) {
     return Array.from(store.estimates.values()).filter((e) => e.projectId === projectId && (includeDeleted || !e.deletedAt));
   }
-  async function listForProjects(projectIds: UUID[]) {
+  async function listForProjects(projectIds: UUID[], includeDeleted = false) {
     if (projectIds.length === 0) return [];
     const wanted = new Set(projectIds);
     return Array.from(store.estimates.values())
-      .filter((e) => wanted.has(e.projectId) && !e.deletedAt)
+      .filter((e) => wanted.has(e.projectId) && (includeDeleted || !e.deletedAt))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async function listByIds(estimateIds: UUID[]) {
@@ -1706,6 +1709,9 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
     );
     return active().filter((e) => e.projectId === projectId || (e.estimateId !== null && estimateIds.has(e.estimateId)));
   }
+  async function listForProjects(projectIds: UUID[]) {
+    return new Map(await Promise.all(projectIds.map(async (id) => [id, await listForProject(id)] as const)));
+  }
   async function listForEstimate(estimateId: UUID) {
     return active().filter((e) => e.estimateId === estimateId);
   }
@@ -1954,6 +1960,7 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
 
   return {
     listForProject,
+    listForProjects,
     listForEstimate,
     listForCompany,
     listPage,
@@ -2072,7 +2079,7 @@ function createSubcontractorService(store: InMemoryStore, validation: Validation
     if (!sub) throw new Error("Subcontractor not found");
     store.subcontractors.set(subcontractorId, { ...sub, deletedAt: null, deleteReason: null });
   }
-  async function listAssignments(scope: QueryScope) {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }) {
     // `!a.deletedAt` is load-bearing, not cosmetic: FinancialEngine
     // reads THIS list directly (getProjectFinancials/
     // getCompanyFinancials) and sums each assignment's committed cost
@@ -2084,7 +2091,11 @@ function createSubcontractorService(store: InMemoryStore, validation: Validation
     // returning to $0. Every other list* method in this file already
     // filtered deletedAt; these two were the outliers.
     return Array.from(store.subAssignments.values()).filter(
-      (a) => a.companyId === scope.companyId && !a.deletedAt && (!scope.projectId || a.projectId === scope.projectId)
+      (a) =>
+        a.companyId === scope.companyId &&
+        !a.deletedAt &&
+        (!scope.projectId || a.projectId === scope.projectId) &&
+        (!scope.projectIds || (!!a.projectId && scope.projectIds.includes(a.projectId)))
     );
   }
   async function assignToProject(input: { companyId: UUID; projectId: UUID; subcontractorId: UUID; contractedAmount: number; notes?: string }) {
@@ -2263,14 +2274,18 @@ function createAgentCommissionService(store: InMemoryStore, validation: Validati
     if (!agent) throw new Error("Agent not found");
     store.agents.set(agentId, { ...agent, deletedAt: null, deleteReason: null });
   }
-  async function listAssignments(scope: QueryScope) {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }) {
     // See SubcontractorService.listAssignments' comment — same
     // load-bearing deletedAt filter, same reason: FinancialEngine sums
     // this list into agentCosts -> totalExpenses -> netProfit, so a
     // soft-deleted assignment left uncounted here would otherwise keep
     // inflating project costs and understating profit forever.
     return Array.from(store.agentAssignments.values()).filter(
-      (a) => a.companyId === scope.companyId && !a.deletedAt && (!scope.projectId || a.projectId === scope.projectId)
+      (a) =>
+        a.companyId === scope.companyId &&
+        !a.deletedAt &&
+        (!scope.projectId || a.projectId === scope.projectId) &&
+        (!scope.projectIds || (!!a.projectId && scope.projectIds.includes(a.projectId)))
     );
   }
   async function assignToProject(input: { companyId: UUID; projectId: UUID; agentId: UUID; assignedAmount: number; notes?: string }) {
@@ -2479,9 +2494,13 @@ function createTeamAssignmentService(store: InMemoryStore, validation: Validatio
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async function listAssignments(scope: QueryScope): Promise<TeamAssignmentWithName[]> {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<TeamAssignmentWithName[]> {
     return Array.from(store.teamAssignments.values()).filter(
-      (a) => a.companyId === scope.companyId && !a.deletedAt && (!scope.projectId || a.projectId === scope.projectId)
+      (a) =>
+        a.companyId === scope.companyId &&
+        !a.deletedAt &&
+        (!scope.projectId || a.projectId === scope.projectId) &&
+        (!scope.projectIds || (!!a.projectId && scope.projectIds.includes(a.projectId)))
     );
   }
 
