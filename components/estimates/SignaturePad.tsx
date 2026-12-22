@@ -10,6 +10,7 @@
  * way.
  */
 import { useState, useRef, useEffect } from "react";
+import { useDialog } from "@/components/ui/useDialog";
 import type { Estimate } from "@/lib/services/estimateService";
 
 type Signature = NonNullable<Estimate["signature"]>;
@@ -56,6 +57,8 @@ export function SignaturePad({
   // control is disabled until onSave's promise actually resolves, and
   // only closes on a confirmed true.
   const [saving, setSaving] = useState(false);
+  const signRef = useDialog(showModal && !existingSignature, () => { if (!saving) setShowModal(false); });
+  const removeRef = useDialog(showRemoveConfirm, () => setShowRemoveConfirm(false));
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -202,7 +205,7 @@ export function SignaturePad({
 
         {showRemoveConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-sm rounded-xl bg-card p-5">
+            <div ref={removeRef} role="dialog" aria-modal="true" aria-label="Remove signature" tabIndex={-1} className="w-full max-w-sm outline-none rounded-xl bg-card p-5">
               <h3 className="mb-2 text-lg font-semibold text-foreground">Remove signature?</h3>
               <p className="mb-4 text-sm text-muted-foreground">This will remove the signature. The customer will need to sign again.</p>
               <div className="flex gap-3">
@@ -236,7 +239,7 @@ export function SignaturePad({
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-lg">
+          <div ref={signRef} role="dialog" aria-modal="true" aria-label="Customer signature" tabIndex={-1} className="w-full max-w-md outline-none rounded-xl border border-border bg-card p-5 shadow-lg">
             {errorMsg && <div className="mb-3 rounded-lg bg-danger/15 p-2 text-xs font-medium text-danger">{errorMsg}</div>}
             <h3 className="mb-3 text-base font-semibold text-foreground">Customer Signature</h3>
             <div className="mb-4 flex gap-2">
@@ -263,6 +266,7 @@ export function SignaturePad({
               <input
                 type="text"
                 placeholder="Type full name"
+                aria-label="Full name"
                 value={typedName}
                 onChange={(e) => setTypedName(e.target.value)}
                 autoFocus

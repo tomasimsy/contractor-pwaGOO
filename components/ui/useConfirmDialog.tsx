@@ -81,14 +81,14 @@ export function useConfirmDialog() {
             </label>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={close} className="rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted">
+            <button type="button" onClick={close} className="rounded-lg border border-border px-3 py-1.5 max-lg:min-h-11 text-sm text-foreground hover:bg-muted">
               Cancel
             </button>
             <button
               type="button"
               onClick={confirm}
               disabled={!!pending.reasonLabel && !reason.trim()}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
+              className={`rounded-lg px-3 py-1.5 max-lg:min-h-11 text-sm font-medium disabled:opacity-50 ${
                 pending.destructive ? "bg-danger text-danger-foreground" : "bg-primary text-primary-foreground"
               }`}
             >

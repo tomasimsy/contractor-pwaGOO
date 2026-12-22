@@ -86,7 +86,7 @@ export function AssignmentTab({
   return (
     <div className="space-y-3">
       {error && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="rounded-md border border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] px-3 py-2 text-sm text-[var(--doc-danger)]">
           {error}
         </div>
       )}
@@ -95,12 +95,12 @@ export function AssignmentTab({
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-[#4b6358]">{pickerLabel}</span>
+            <span className="truncate text-xs font-medium text-[var(--doc-muted)]">{pickerLabel}</span>
             {addNewForm && addNewLabel && !showNew && (
               <button
                 type="button"
                 onClick={() => setShowNew(true)}
-                className="shrink-0 whitespace-nowrap text-xs font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline"
+                className="-my-3 shrink-0 whitespace-nowrap py-3 text-xs font-medium lg:my-0 lg:py-0 text-[var(--doc-accent-strong)] underline-offset-2 hover:text-[var(--doc-accent-strong)] hover:underline"
               >
                 + {addNewLabel}
               </button>
@@ -134,7 +134,7 @@ export function AssignmentTab({
 
       {/* Table: one box, one header row, one row layout on every tab. */}
       {loading ? (
-        <p className="py-4 text-center text-sm text-[#4b6358]">Loading…</p>
+        <p className="py-4 text-center text-sm text-[var(--doc-muted)]">Loading…</p>
       ) : rows.length === 0 ? (
         <div className={EMPTY}>{emptyText}</div>
       ) : (
@@ -143,7 +143,7 @@ export function AssignmentTab({
             <span>Assigned</span>
             <span>Action</span>
           </div>
-          <ul className="max-h-80 divide-y divide-[#c5e3d3] overflow-y-auto">
+          <ul className="max-h-80 divide-y divide-[var(--doc-line)] overflow-y-auto">
             {rows.map((row) => {
               const open = !!openDetails[row.id];
               return (
@@ -157,7 +157,7 @@ export function AssignmentTab({
                           aria-label={open ? "Hide details" : "Show details"}
                           aria-expanded={open}
                           onClick={() => setOpenDetails((d) => ({ ...d, [row.id]: !open }))}
-                          className="rounded p-0.5 text-[#4b6358] hover:bg-[#e3f2ea] hover:text-[#105a3a]"
+                          className="-m-3 rounded p-3 lg:m-0 lg:p-0.5 text-[var(--doc-muted)] hover:bg-[var(--doc-tint)] hover:text-[var(--doc-accent-strong)]"
                         >
                           {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                         </button>
@@ -166,16 +166,16 @@ export function AssignmentTab({
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-2">
                         {row.badge && <span className={TAG_PILL}>{row.badge}</span>}
-                        <span className="truncate text-sm font-medium text-[#0f1f18]">{row.title}</span>
+                        <span className="truncate text-sm font-medium text-[var(--doc-ink)]">{row.title}</span>
                       </div>
-                      {row.meta && <div className="truncate text-xs text-[#4b6358]">{row.meta}</div>}
+                      {row.meta && <div className="truncate text-xs text-[var(--doc-muted)]">{row.meta}</div>}
                     </div>
                     {row.value && (
-                      <div className="shrink-0 text-right text-sm font-semibold tabular-nums text-[#0f1f18]">{row.value}</div>
+                      <div className="shrink-0 text-right text-sm font-semibold tabular-nums text-[var(--doc-ink)]">{row.value}</div>
                     )}
                     <span className="flex shrink-0 justify-end">
                       {row.locked ? (
-                        <span className="flex items-center gap-1 text-xs font-medium text-[#4b6358]" title="Locked">
+                        <span className="flex items-center gap-1 text-xs font-medium text-[var(--doc-muted)]" title="Locked">
                           <Lock className="size-3.5" /> Locked
                         </span>
                       ) : row.onRemove ? (
@@ -186,7 +186,7 @@ export function AssignmentTab({
                     </span>
                   </div>
                   {open && row.details && (
-                    <div className="mt-2 border-t border-[#c5e3d3] pt-2 pl-7 text-xs text-[#0f1f18]">{row.details}</div>
+                    <div className="mt-2 border-t border-[var(--doc-line)] pt-2 pl-7 text-xs text-[var(--doc-ink)]">{row.details}</div>
                   )}
                 </li>
               );

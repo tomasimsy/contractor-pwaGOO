@@ -18,13 +18,13 @@ import type { LaborLine } from "@/lib/services/laborBreakdown";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-const SECTION_LABEL = "mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500";
+const SECTION_LABEL = "mb-1 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]";
 
 function Row({ label, value, tone, strong }: { label: string; value: number; tone?: "good" | "bad"; strong?: boolean }) {
-  const toneClass = tone === "good" ? "text-emerald-700" : tone === "bad" ? "text-red-700" : "text-zinc-950";
+  const toneClass = tone === "good" ? "text-[var(--doc-accent-strong)]" : tone === "bad" ? "text-[var(--doc-danger)]" : "text-[var(--doc-ink)]";
   return (
     <div className={`flex items-center justify-between gap-3 py-1 text-sm ${strong ? "font-semibold" : ""}`}>
-      <span className="min-w-0 truncate text-zinc-600">{label}</span>
+      <span className="min-w-0 truncate text-[var(--doc-muted)]">{label}</span>
       <span className={`shrink-0 tabular-nums ${toneClass}`}>{money(value)}</span>
     </div>
   );
@@ -34,13 +34,13 @@ function Row({ label, value, tone, strong }: { label: string; value: number; ton
 export function LaborByPerson({ lines }: { lines: LaborLine[] }) {
   if (lines.length === 0) return null;
   return (
-    <ul className="mb-1 space-y-1 pl-3 text-xs text-zinc-500">
+    <ul className="mb-1 space-y-1 pl-3 text-xs text-[var(--doc-muted)]">
       {lines.map((l) => (
         <li key={l.employeeId} className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             {l.name} · <span className="tabular-nums">{l.hours.toFixed(2)}</span> h
             {l.jobPay > 0 && (
-              <span className="block text-[11px]">
+              <span className="block text-xs">
                 Job pay <span className="tabular-nums">{money(l.jobPay)}</span> · {l.jobPayEarned ? "earned" : "counts when complete"}
               </span>
             )}
@@ -59,12 +59,12 @@ export function EstimateProfitSummaryCard({ financials, laborLines = [] }: { fin
 
   return (
     <section>
-      <p className="mb-3 text-xs text-zinc-500">
+      <p className="mb-3 text-xs text-[var(--doc-muted)]">
         Scoped to this estimate only. Once it is invoiced, profit uses the same basis as the project page (invoices,
         then cash), with sales tax left out.
       </p>
 
-      <div className="divide-y divide-zinc-200">
+      <div className="divide-y divide-[var(--doc-line)]">
         <div className="pb-3">
           <div className={SECTION_LABEL}>Revenue &amp; earnings</div>
           <Row label="Estimate total" value={f.estimateTotal} />
@@ -98,14 +98,14 @@ export function EstimateProfitSummaryCard({ financials, laborLines = [] }: { fin
           <Row label="Gross profit" value={f.grossProfit} tone={f.grossProfit >= 0 ? "good" : "bad"} strong />
           <Row label="Net profit" value={f.netProfit} tone={isProfit ? "good" : "bad"} strong />
           <div className="flex items-center justify-between gap-3 py-1 text-sm">
-            <span className="text-zinc-600">Profit margin</span>
-            <span className={`tabular-nums font-semibold ${isProfit ? "text-emerald-700" : "text-red-700"}`}>{f.profitMargin.toFixed(1)}%</span>
+            <span className="text-[var(--doc-muted)]">Profit margin</span>
+            <span className={`tabular-nums font-semibold ${isProfit ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-danger)]"}`}>{f.profitMargin.toFixed(1)}%</span>
           </div>
-          <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm">
-            <span className="text-zinc-600">Status</span>
+          <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-tint)] px-3 py-2 text-sm">
+            <span className="text-[var(--doc-muted)]">Status</span>
             <span
               className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                isProfit ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700"
+                isProfit ? "border-[var(--doc-accent)]/30 bg-[var(--doc-accent-tint)] text-[var(--doc-accent-strong)]" : "border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] text-[var(--doc-danger)]"
               }`}
             >
               {isProfit ? "Profit" : "Loss"}

@@ -33,7 +33,7 @@ export function FieldBottomNav() {
               <Link
                 href={href}
                 aria-current={on ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-semibold text-[var(--doc-accent)]" : "text-[var(--doc-hint)]"}`}
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-semibold text-[var(--doc-accent-strong)]" : "text-[var(--doc-hint)]"}`}
               >
                 <Icon className="size-[22px]" />
                 {label}
@@ -61,7 +61,7 @@ export function FieldSidebar() {
               key={href}
               href={href}
               aria-current={on ? "page" : undefined}
-              className={`rounded-md px-2.5 py-[7px] ${on ? "bg-[var(--doc-accent-tint)] font-semibold text-[var(--doc-accent)]" : "text-[var(--doc-label)] hover:bg-[var(--doc-tint)]"}`}
+              className={`rounded-md px-2.5 py-[7px] ${on ? "bg-[var(--doc-accent-tint)] font-semibold text-[var(--doc-accent-strong)]" : "text-[var(--doc-label)] hover:bg-[var(--doc-tint)]"}`}
             >
               {deskLabel}
             </Link>
@@ -71,7 +71,7 @@ export function FieldSidebar() {
       <div className="mt-auto flex flex-col gap-0.5 text-[13px]">
         <Link
           href={account.href}
-          className={`rounded-md px-2.5 py-[7px] ${account.match(pathname) ? "bg-[var(--doc-accent-tint)] font-semibold text-[var(--doc-accent)]" : "text-[var(--doc-muted)] hover:bg-[var(--doc-tint)]"}`}
+          className={`rounded-md px-2.5 py-[7px] ${account.match(pathname) ? "bg-[var(--doc-accent-tint)] font-semibold text-[var(--doc-accent-strong)]" : "text-[var(--doc-muted)] hover:bg-[var(--doc-tint)]"}`}
         >
           Account
         </Link>

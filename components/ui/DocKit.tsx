@@ -19,10 +19,10 @@ export function DocCard({
   className?: string;
 }) {
   return (
-    <section className={`rounded-2xl border border-[#E2E5E0] bg-white p-5 ${className}`}>
+    <section className={`rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-5 ${className}`}>
       {(title || aside) && (
         <div className="mb-3 flex items-center gap-2">
-          {title && <h2 className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[#1B2430]">{title}</h2>}
+          {title && <h2 className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-ink)]">{title}</h2>}
           {aside && <div className="ml-auto flex items-center gap-2">{aside}</div>}
         </div>
       )}
@@ -42,11 +42,11 @@ export function DocPill({
   className?: string;
 }) {
   const tones = {
-    neutral: "bg-[#EEF0EC] text-[#5B6675]",
-    signed: "bg-[#E7F3F2] text-[#0B5F5E]",
-    done: "bg-[#0B5F5E] text-white",
-    warning: "bg-[#FDF0D5] text-[#8A4B0F]",
-    danger: "bg-[#FDECEA] text-[#B42318]",
+    neutral: "bg-[var(--doc-tint)] text-[var(--doc-muted)]",
+    signed: "bg-[var(--doc-accent-tint)] text-[var(--doc-accent-strong)]",
+    done: "bg-[var(--doc-accent)] text-white",
+    warning: "bg-[var(--doc-notice)] text-[var(--doc-notice-text)]",
+    danger: "bg-[var(--doc-danger-tint)] text-[var(--doc-danger)]",
   };
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${tones[tone]} ${className}`}>{children}</span>;
 }
@@ -54,7 +54,7 @@ export function DocPill({
 /** The completed banner shown under the document title once a job is done. */
 export function CompletedBanner({ text }: { text: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-[#E7F3F2] px-3.5 py-2.5 text-sm font-semibold text-[#0B5F5E]">
+    <div className="flex items-center gap-2 rounded-xl bg-[var(--doc-accent-tint)] px-3.5 py-2.5 text-sm font-semibold text-[var(--doc-accent-strong)]">
       <span aria-hidden="true">&#10003;</span>
       <span>{text}</span>
     </div>

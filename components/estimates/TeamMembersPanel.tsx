@@ -214,20 +214,20 @@ export const TeamMembersPanel = forwardRef<
     details: (
       <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
         <div>
-          <div className="text-[11px] text-zinc-500">Assigned labor</div>
-          <div className="font-semibold tabular-nums text-zinc-950">{money(c.amount)}</div>
+          <div className="text-xs text-[var(--doc-muted)]">Assigned labor</div>
+          <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(c.amount)}</div>
         </div>
         <div>
-          <div className="text-[11px] text-zinc-500">Personally paid</div>
-          <div className="font-semibold tabular-nums text-zinc-950">{money(c.personallyPaid)}</div>
+          <div className="text-xs text-[var(--doc-muted)]">Personally paid</div>
+          <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(c.personallyPaid)}</div>
         </div>
         <div>
-          <div className="text-[11px] text-zinc-500">Reimbursed</div>
-          <div className="font-semibold tabular-nums text-zinc-950">{money(c.reimbursed)}</div>
+          <div className="text-xs text-[var(--doc-muted)]">Reimbursed</div>
+          <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(c.reimbursed)}</div>
         </div>
         <div>
-          <div className="text-[11px] text-zinc-500">Pending reimbursement</div>
-          <div className="font-semibold tabular-nums text-zinc-950">{money(c.pending)}</div>
+          <div className="text-xs text-[var(--doc-muted)]">Pending reimbursement</div>
+          <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(c.pending)}</div>
         </div>
       </div>
     ),
@@ -242,7 +242,7 @@ export const TeamMembersPanel = forwardRef<
         pickerLabel="Team member"
         picker={
           // CreateOrSelect takes no className, so its theme colours are mapped to the card's zinc palette here.
-          <div className="[&_button]:h-9 [&_button]:min-h-9 [&_button]:border-zinc-300 [&_button]:bg-white [&_.bg-background]:bg-white [&_.bg-card]:bg-white [&_.text-foreground]:text-zinc-950 [&_.text-muted-foreground]:text-zinc-500">
+          <div className="[&_button]:h-9 [&_button]:min-h-9 [&_button]:border-[var(--doc-line)] [&_button]:bg-[var(--doc-surface)] [&_.bg-background]:bg-[var(--doc-surface)] [&_.bg-card]:bg-[var(--doc-surface)] [&_.text-foreground]:text-[var(--doc-ink)] [&_.text-muted-foreground]:text-[var(--doc-muted)]">
             <CreateOrSelect
               adapter={memberDir}
               value={memberId}

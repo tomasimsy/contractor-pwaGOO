@@ -10,7 +10,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { FIELD_STATUS_LABEL } from "@/lib/fieldJob";
-import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
+import type { FieldStatusTap } from "@/lib/fieldStatusReads";
 
 function stamp(iso: string): string {
   const d = new Date(iso);
@@ -19,28 +19,23 @@ function stamp(iso: string): string {
   return sameDay ? `${time} today` : `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
 }
 
-export function FieldStatusLine({ estimateId }: { estimateId: string }) {
-  const [tap, setTap] = useState<FieldStatusTap | null>(null);
+export function FieldStatusLine({ tap }: { tap: FieldStatusTap | null }) {
   const [who, setWho] = useState<string | null>(null);
+  const createdBy = tap?.createdBy ?? null;
 
   useEffect(() => {
+    if (!createdBy) return;
     let cancelled = false;
-    (async () => {
-      const [latest] = await latestTapsForEstimate(supabase, estimateId, 1);
-      if (cancelled) return;
-      setTap(latest ?? null);
-      if (latest?.createdBy) {
-        const { data } = await supabase.from("profiles").select("full_name").eq("id", latest.createdBy).maybeSingle();
-        if (!cancelled) setWho((data?.full_name as string | null)?.trim() || null);
-      }
-    })();
+    supabase.from("profiles").select("full_name").eq("id", createdBy).maybeSingle().then(({ data }) => {
+      if (!cancelled) setWho((data?.full_name as string | null)?.trim() || null);
+    });
     return () => { cancelled = true; };
-  }, [estimateId]);
+  }, [createdBy]);
 
   if (!tap) return null;
   return (
-    <div className="mb-2 flex items-baseline gap-2 rounded-[10px] border border-[#c5e3d3] bg-[#f6fbf8] px-3 py-2 text-[13px] text-[#0f1f18]">
-      <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.06em] text-[#4b6358]">In the field</span>
+    <div className="mb-2 flex items-baseline gap-2 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] px-3 py-2 text-[13px] text-[var(--doc-ink)]">
+      <span className="shrink-0 whitespace-nowrap text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">In the field</span>
       <span className="min-w-0 truncate">
         <b className="font-semibold">{FIELD_STATUS_LABEL[tap.status]}</b> {stamp(tap.createdAt)}
         {who ? ` by ${who}` : ""}
