@@ -51,7 +51,10 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
-  const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
+  const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup") || pathname === "/forgot-password";
+  // Opened from the emailed link, signed in or not. The page itself does
+  // nothing without the session that link carries.
+  const isPasswordResetRoute = pathname === "/reset-password";
 
   // The ONLY two public pages: the customer portal and the public
   // invoice view. Both are reached from a share link (Copy link, Send
@@ -93,7 +96,7 @@ export async function proxy(request: NextRequest) {
   // session cookie themselves via createServerSupabaseClient).
   const isApiRoute = pathname.startsWith("/api/");
 
-  if (!user && !isAuthRoute && !isApiRoute && !isPublicShareRoute && !isPublicMarketingRoute) {
+  if (!user && !isAuthRoute && !isPasswordResetRoute && !isApiRoute && !isPublicShareRoute && !isPublicMarketingRoute) {
     const loginUrl = new URL("/login", request.url);
     return NextResponse.redirect(loginUrl);
   }
