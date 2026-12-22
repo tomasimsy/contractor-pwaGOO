@@ -27,6 +27,7 @@
 import { useState, useCallback, useRef, useEffect, useImperativeHandle, forwardRef } from "react";
 import { formatMoney } from "@/lib/format";
 import { Plus, Trash2, Upload, Camera, ChevronDown } from "lucide-react";
+import { NumberField } from "@/components/ui/NumberField";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { useToast } from "@/components/ui/useToast";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -82,7 +83,7 @@ const LABEL_DOC = "block text-[13px] font-medium text-[var(--doc-label)]";
 const LABEL_STACK = LABEL_DOC;
 const INPUT_DEFAULT = "w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
 // Field: white control with a visible hairline border; teal ring on focus.
-const FIELD_BOX_DOC = "w-full min-w-0 min-h-10 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 text-[14px] leading-5 text-[var(--doc-ink)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--doc-hint)] hover:border-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/20";
+const FIELD_BOX_DOC = "w-full min-w-0 min-h-11 lg:min-h-10 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 text-[14px] leading-5 text-[var(--doc-ink)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--doc-hint)] hover:border-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/20";
 const INPUT_DOC = `${FIELD_BOX_DOC} tabular-nums`;
 const FIELD_DOC_LIGHT = FIELD_BOX_DOC;
 const TEXTAREA_DEFAULT = "w-full resize-none overflow-hidden rounded-lg border border-input bg-card px-2 py-1.5 text-sm text-foreground focus:border-ring focus:outline-none";
@@ -92,12 +93,12 @@ const TEXTAREA_DOC = `${FIELD_BOX_DOC} resize-none overflow-hidden py-2.5`;
 const ROW_DOC = "flex min-w-0 flex-col gap-1.5";
 const GRID_DOC = "grid grid-cols-1 gap-4 lg:grid-cols-2";
 // Buttons: one filled primary per area at most; everything else outlined or ghost.
-const BTN_DOC_PRIMARY = "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--doc-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50";
-const BTN_DOC_OUTLINE = "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-medium text-[var(--doc-accent-strong)] transition-colors hover:border-[var(--doc-accent)] hover:bg-[var(--doc-accent-tint)] disabled:cursor-not-allowed disabled:opacity-50";
+const BTN_DOC_PRIMARY = "inline-flex h-11 lg:h-10 items-center justify-center gap-2 rounded-lg bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--doc-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50";
+const BTN_DOC_OUTLINE = "inline-flex h-11 lg:h-8 items-center justify-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-[13px] font-medium text-[var(--doc-accent-strong)] transition-colors hover:border-[var(--doc-accent)] hover:bg-[var(--doc-accent-tint)] disabled:cursor-not-allowed disabled:opacity-50";
 // Collapsible section header inside an area: a plain row with a Show/Hide
 // action in teal, not another box. No border, no fill, so areas stay the
 // only card on the page.
-const SECTION_HEAD_DOC = "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 py-2 text-left text-[14px] font-semibold text-[var(--doc-ink)] transition-colors hover:text-[var(--doc-accent-strong)] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--doc-accent)]";
+const SECTION_HEAD_DOC = "flex min-h-11 lg:min-h-10 w-full cursor-pointer items-center justify-between gap-2 py-2 text-left text-[14px] font-semibold text-[var(--doc-ink)] transition-colors hover:text-[var(--doc-accent-strong)] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--doc-accent)]";
 // Estimated cost: a read-only tinted readout, clearly not an input.
 const CALC_DOC = "flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-3";
 
@@ -709,7 +710,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
                 )}
               </span>
             </h3>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-1 lg:gap-2">
               {summaryFor(area).needsDetails && (
                 <span className={doc ? "rounded-full bg-[var(--doc-notice)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--doc-notice-text)]" : "rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900"}>Needs details</span>
               )}
@@ -726,14 +727,14 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
                 aria-label="Delete area"
                 title="Delete area"
                 className={doc
-                  ? "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-danger-tint)] hover:text-[var(--doc-danger)] disabled:opacity-50"
+                  ? "inline-flex size-11 lg:size-8 shrink-0 items-center justify-center rounded-lg text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-danger-tint)] hover:text-[var(--doc-danger)] disabled:opacity-50"
                   : "shrink-0 rounded-md p-1 text-primary-foreground/80 transition-colors hover:bg-primary-foreground/15 hover:text-primary-foreground disabled:opacity-50"}
               >
                 <Trash2 className="size-4" />
               </button>
               <span
                 aria-hidden
-                className={doc ? "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--doc-muted)]" : "contents"}
+                className={doc ? "inline-flex w-5 shrink-0 items-center justify-center text-[var(--doc-muted)] lg:size-8" : "contents"}
               >
                 <ChevronDown
                   className={`size-4 shrink-0 transition-transform ${doc ? "" : "text-primary-foreground/80"} ${collapsedAreas[area.id] ? "-rotate-90" : ""}`}
@@ -851,12 +852,10 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       <div className={doc ? "grid grid-cols-2 gap-3 lg:grid-cols-4" : "grid grid-cols-2 gap-2 lg:grid-cols-4"}>
         <div className="min-w-0">
           <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Qty</label>
-          <input
-            type="number"
+          <NumberField
             min="0"
-            step="any"
             value={area.quantity ?? 1}
-            onChange={(e) => handleUpdateArea(area.id, { quantity: parseFloat(e.target.value) || 0 })}
+            onValueChange={(n) => handleUpdateArea(area.id, { quantity: n })}
             className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>
@@ -875,23 +874,19 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         </div>
         <div className="min-w-0">
           <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Material $</label>
-          <input
-            type="number"
+          <NumberField
             min="0"
-            step="any"
             value={area.materialCost ?? 0}
-            onChange={(e) => handleUpdateArea(area.id, { materialCost: parseFloat(e.target.value) || 0 })}
+            onValueChange={(n) => handleUpdateArea(area.id, { materialCost: n })}
             className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>
         <div className="min-w-0">
           <label className={doc ? LABEL_STACK : LABEL_DEFAULT}>Labor $</label>
-          <input
-            type="number"
+          <NumberField
             min="0"
-            step="any"
             value={area.laborCost ?? 0}
-            onChange={(e) => handleUpdateArea(area.id, { laborCost: parseFloat(e.target.value) || 0 })}
+            onValueChange={(n) => handleUpdateArea(area.id, { laborCost: n })}
             className={doc ? `${INPUT_DOC} mt-1` : INPUT_DEFAULT}
           />
         </div>

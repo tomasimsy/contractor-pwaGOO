@@ -26,6 +26,7 @@
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { NumberField } from "@/components/ui/NumberField";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { calculateLineItemTotal, calculateSubtotal } from "@/lib/services/financialCalculations";
 import type { EstimateAreaLineItem, EstimateAreaLineItemCreateInput } from "@/lib/services/estimateAreaLineItemService";
@@ -214,13 +215,13 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                 value={item.name}
                 onChange={(e) => updateItem(i, { name: e.target.value })}
                 placeholder="Item name"
-                className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs outline-none focus:border-blue-500"
+                className="h-11 w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs outline-none focus:border-blue-500"
               />
               <button
                 type="button"
                 onClick={() => removeItem(i)}
                 aria-label="Remove line item"
-                className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
               >
                 <Trash2 className="size-4" />
               </button>
@@ -232,7 +233,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                 <select
                   value={item.category}
                   onChange={(e) => updateItem(i, { category: e.target.value as DraftAreaLineItem["category"] })}
-                  className="w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -241,13 +242,11 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
               </label>
               <label className="block">
                 <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Qty</span>
-                <input
-                  type="number"
+                <NumberField
                   min="0"
-                  step="any"
                   value={item.quantity}
-                  onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })}
-                  className="w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  onValueChange={(n) => updateItem(i, { quantity: n })}
+                  className="h-11 w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
                 />
               </label>
               <label className="block">
@@ -255,7 +254,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                 <select
                   value={item.unit ?? ""}
                   onChange={(e) => updateItem(i, { unit: (e.target.value || null) as DraftAreaLineItem["unit"] })}
-                  className="w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
                 >
                   <option value="">—</option>
                   {UNITS.map((u) => (
@@ -268,13 +267,11 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
             <div className="grid grid-cols-2 items-end gap-2">
               <label className="block">
                 <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Unit Price</span>
-                <input
-                  type="number"
+                <NumberField
                   min="0"
-                  step="any"
                   value={item.unitPrice}
-                  onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })}
-                  className="w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  onValueChange={(n) => updateItem(i, { unitPrice: n })}
+                  className="h-11 w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
                 />
               </label>
               <div className="text-right">
@@ -327,12 +324,10 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                   />
                 </td>
                 <td className="px-2 py-1">
-                  <input
-                    type="number"
+                  <NumberField
                     min="0"
-                    step="any"
                     value={item.quantity}
-                    onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })}
+                    onValueChange={(n) => updateItem(i, { quantity: n })}
                     className="w-16 rounded-md border border-gray-300 px-1.5 py-1 text-xs outline-none focus:border-blue-500"
                   />
                 </td>
@@ -349,12 +344,10 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                   </select>
                 </td>
                 <td className="px-2 py-1">
-                  <input
-                    type="number"
+                  <NumberField
                     min="0"
-                    step="any"
                     value={item.unitPrice}
-                    onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })}
+                    onValueChange={(n) => updateItem(i, { unitPrice: n })}
                     className="w-20 rounded-md border border-gray-300 px-1.5 py-1 text-xs outline-none focus:border-blue-500"
                   />
                 </td>
@@ -384,7 +377,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
               key={q.category}
               type="button"
               onClick={() => addItem(q.category)}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-gray-300 px-3 py-1 sm:min-h-0 sm:px-2 text-xs font-medium text-gray-700 hover:bg-gray-100"
             >
               <Plus className="size-3.5" /> {q.label}
             </button>

@@ -184,7 +184,7 @@ export const HOW_IT_WORKS = {
         ],
       },
       {
-        label: "Price and send",
+        label: "Price",
         steps: [
           { title: "Set profit %, discount and tax", detail: "The total updates on screen. A discount can't be more than the subtotal." },
           { title: "Ask for a deposit", detail: "Enter the deposit John pays at signing. The balance after deposit shows below." },

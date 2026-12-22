@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatMoney } from "@/lib/format";
+import { NumberField } from "@/components/ui/NumberField";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { Plus, Trash2, ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import type { EstimateLineItem } from "@/lib/services/estimateService";
@@ -105,7 +106,7 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end">
-        <div className={`text-xs font-medium text-muted-foreground px-2.5 py-1 rounded-md border border-border/40 ${light ? "bg-[#EEF0EC]" : "bg-muted/60"}`}>
+        <div className={`text-xs font-medium text-muted-foreground ${light ? "" : "rounded-md border border-border/40 bg-muted/60 px-2.5 py-1"}`}>
           Items: <span className="font-semibold text-foreground">{items.length}</span>
         </div>
       </div>
@@ -183,7 +184,7 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
       {/* Footer Controls & Subtotal Breakdown */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-border/60">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => addItem("material")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 shadow-2xs transition-all">
+          <button type="button" onClick={() => addItem("material")} className="inline-flex items-center gap-1.5 rounded-lg min-h-11 bg-[var(--doc-accent)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--doc-accent-hover)] sm:min-h-0 shadow-2xs transition-all">
             <Plus className="size-3.5 text-white" /> Add Item
           </button>
           {(["labor", "material", "travel"] as const).map((category) => (
@@ -191,16 +192,16 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
               key={category}
               type="button"
               onClick={() => addItem(category)}
-              className="inline-flex items-center gap-1 rounded-lg border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              className="inline-flex items-center gap-1 min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-xs sm:min-h-0 font-medium text-foreground hover:bg-muted transition-colors"
             >
               <Plus className="size-3" /> {DEFAULT_LINE_ITEM_NAME[category]}
             </button>
           ))}
-          <button type="button" onClick={addProject} className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-background px-3.5 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors">
+          <button type="button" onClick={addProject} className="inline-flex items-center gap-1.5 min-h-11 rounded-lg border border-input bg-background px-3.5 py-2 text-xs sm:min-h-0 font-medium text-foreground hover:bg-muted transition-colors">
             <FolderPlus className="size-3.5" /> Add Project
           </button>
         </div>
-        <div className={`flex items-center gap-2 rounded-lg px-3 py-1.5 border border-border/50 text-xs ${light ? "bg-[#EEF0EC]" : "bg-muted/40"}`}>
+        <div className={`flex items-center gap-2 text-xs ${light ? "" : "rounded-lg border border-border/50 bg-muted/40 px-3 py-1.5"}`}>
           <span className="text-muted-foreground">Subtotal:</span>
           <span className="font-semibold text-foreground text-sm">{formatMoney(subtotal)}</span>
         </div>
@@ -229,7 +230,7 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
         {cards && (
           <div className="hidden text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid sm:grid-cols-[110px_minmax(0,2fr)_64px_84px_96px_96px_32px] sm:gap-2 sm:px-2">
             <span>Category</span>
-            <span>Description</span>
+            <span>Item</span>
             <span>Qty</span>
             <span>Unit</span>
             <span>Unit price</span>
@@ -243,7 +244,7 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               value={item.category}
               onChange={(e) => onUpdate(index, { category: e.target.value as DraftLineItem["category"] })}
               aria-label="Category"
-              className="order-1 col-span-3 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 capitalize sm:order-none sm:col-span-1"
+              className="order-1 col-span-3 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 capitalize sm:order-none sm:col-span-1"
             >
               {categoryChoices(item.category).map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -253,47 +254,43 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               value={item.name}
               onChange={(e) => onUpdate(index, { name: e.target.value })}
               placeholder={DEFAULT_LINE_ITEM_NAME[item.category]}
-              aria-label="Description"
-              className="order-4 col-span-6 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
+              aria-label="Item"
+              className="order-4 col-span-6 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
             <button
               type="button"
               onClick={() => onRemove(index)}
               aria-label="Remove line item"
-              className="order-3 col-span-1 flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger sm:order-last"
+              className="order-3 col-span-1 flex h-11 items-center sm:h-auto justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger sm:order-last"
             >
               <Trash2 className="size-4" />
             </button>
-            <input
-              type="number"
+            <NumberField
               min="0"
-              step="any"
               value={item.quantity}
-              onChange={(e) => onUpdate(index, { quantity: parseFloat(e.target.value) || 0 })}
+              onValueChange={(n) => onUpdate(index, { quantity: n })}
               aria-label="Qty"
-              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
+              className="order-5 col-span-2 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
             <select
               value={item.unit ?? ""}
               onChange={(e) => onUpdate(index, { unit: (e.target.value || null) as DraftLineItem["unit"] })}
               aria-label="Unit"
-              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
+              className="order-5 col-span-2 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             >
               <option value="">—</option>
               {UNITS.map((u) => (
                 <option key={u} value={u}>{u}</option>
               ))}
             </select>
-            <input
-              type="number"
+            <NumberField
               min="0"
-              step="any"
               value={item.unitPrice}
-              onChange={(e) => onUpdate(index, { unitPrice: parseFloat(e.target.value) || 0 })}
+              onValueChange={(n) => onUpdate(index, { unitPrice: n })}
               aria-label="Unit price"
-              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
+              className="order-5 col-span-2 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
-            <span className="order-2 col-span-2 py-1.5 text-right text-xs font-semibold tabular-nums text-foreground sm:order-none sm:col-span-1">{formatMoney(calculateLineItemTotal(item))}</span>
+            <span className="order-2 col-span-2 self-center py-1.5 text-right text-xs font-semibold tabular-nums text-foreground sm:order-none sm:col-span-1">{formatMoney(calculateLineItemTotal(item))}</span>
           </div>
         ))}
       </div>
@@ -302,61 +299,64 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
         <table className="w-full text-sm">
           <thead className="bg-muted/60 border-b border-border/80">
             <tr>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qty</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unit</th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unit Price</th>
-              <th className="px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Item</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qty</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unit</th>
+              <th className="px-2 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unit Price</th>
+              <th className="px-2 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total</th>
               <th className="px-2 py-2.5"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
             {entries.map(({ item, index }) => (
               <tr key={index} className="group hover:bg-muted/30 transition-colors">
-                <td className="px-3 py-2">
+                <td className="px-2 py-2">
                   <select
                     value={item.category}
                     onChange={(e) => onUpdate(index, { category: e.target.value as DraftLineItem["category"] })}
-                    className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs font-medium capitalize outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    aria-label="Category"
+                    className="w-full min-w-24 rounded-md border border-input bg-background px-1.5 py-1.5 text-xs font-medium capitalize outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   >
                     {categoryChoices(item.category).map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-2 py-2">
                   <input
                     value={item.name}
                     onChange={(e) => onUpdate(index, { name: e.target.value })}
                     placeholder={DEFAULT_LINE_ITEM_NAME[item.category]}
-                    className="w-full min-w-[140px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    aria-label="Item"
+                    className="w-full min-w-[116px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-2 py-2">
                   <input
                     value={item.description ?? ""}
                     onChange={(e) => onUpdate(index, { description: e.target.value || null })}
-                    placeholder="Optional — shown on the PDF"
-                    className="w-full min-w-[160px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    placeholder="Shown on the PDF"
+                    aria-label="Description"
+                    className="w-full min-w-[124px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   />
                 </td>
-                <td className="px-3 py-2">
-                  <input
-                    type="number"
+                <td className="px-2 py-2">
+                  <NumberField
                     min="0"
-                    step="any"
                     value={item.quantity}
-                    onChange={(e) => onUpdate(index, { quantity: parseFloat(e.target.value) || 0 })}
-                    className="w-20 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    onValueChange={(n) => onUpdate(index, { quantity: n })}
+                    aria-label="Qty"
+                    className="w-16 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-2 py-2">
                   <select
                     value={item.unit ?? ""}
                     onChange={(e) => onUpdate(index, { unit: (e.target.value || null) as DraftLineItem["unit"] })}
-                    className="w-20 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    aria-label="Unit"
+                    className="w-[68px] rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   >
                     <option value="">—</option>
                     {UNITS.map((u) => (
@@ -364,17 +364,16 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
                     ))}
                   </select>
                 </td>
-                <td className="px-3 py-2">
-                  <input
-                    type="number"
+                <td className="px-2 py-2">
+                  <NumberField
                     min="0"
-                    step="any"
                     value={item.unitPrice}
-                    onChange={(e) => onUpdate(index, { unitPrice: parseFloat(e.target.value) || 0 })}
-                    className="w-24 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                    onValueChange={(n) => onUpdate(index, { unitPrice: n })}
+                    aria-label="Unit price"
+                    className="w-[84px] rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
                   />
                 </td>
-                <td className="px-3 py-2 text-right text-xs font-semibold text-foreground">{formatMoney(calculateLineItemTotal(item))}</td>
+                <td className="px-2 py-2 text-right text-xs font-semibold tabular-nums text-foreground">{formatMoney(calculateLineItemTotal(item))}</td>
                 <td className="px-2 py-2 text-right">
                   <button type="button" onClick={() => onRemove(index)} aria-label="Remove line item" className="rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger transition-colors">
                     <Trash2 className="size-3.5" />
