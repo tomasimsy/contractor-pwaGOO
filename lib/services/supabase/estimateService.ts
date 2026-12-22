@@ -61,6 +61,7 @@
  * changes, and every ChangeOrderService create/update/approve/reject/
  * delete/restore) already does.
  */
+import { lineItemsToScopeLines } from "../estimateService";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLOSABLE_ESTIMATE_STATUSES, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
@@ -325,20 +326,7 @@ export function createSupabaseEstimateService(
     const { data: itemRows, error } = await supabase
       .from("estimate_items").select("*").eq("estimate_id", estimateId).is("deleted_at", null);
     if (error) throw new Error(`Failed to load estimate line items: ${error.message}`);
-    return (itemRows as EstimateItemRow[]).map(itemRowToLineItem).map((li) => ({
-      id: li.id,
-      category: li.category,
-      name: li.name,
-      description: li.description,
-      quantity: li.quantity,
-      unitPrice: li.unitPrice,
-      unit: li.unit ?? null,
-      total: li.total,
-      source: "estimate_item" as const,
-      areaId: null,
-      areaName: null,
-      groupName: li.groupName ?? null,
-    }));
+    return lineItemsToScopeLines((itemRows as EstimateItemRow[]).map(itemRowToLineItem));
   }
 
   /** See the interface doc. The ONE place the estimate_type branch for
@@ -443,7 +431,7 @@ export function createSupabaseEstimateService(
     // would compare its correct, already-persisted subtotal against 0
     // (since `lineItems`/estimate_items are unused for roofing) and
     // force a spurious recalculation on every read.
-    const subtotal = calculateSubtotal(await getScopeLines(estimateId, estimate.estimateType));
+    const subtotal = calculateSubtotal(estimate.estimateType === "roofing" ? await getScopeLines(estimateId, "roofing") : lineItems);
     const { total } = calculateDocumentTotal(subtotal, estimate.markup, estimate.discount, estimate.taxRate);
 
     if (needsTotalRecalculation(estimate, { subtotal, total })) {

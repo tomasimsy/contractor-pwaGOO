@@ -94,7 +94,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
   return (
     <div className={`@container ${CARD}`}>
       {/* One row of tabs at every width. */}
-      <div role="tablist" className="grid grid-cols-4 gap-1">
+      <div role="tablist" aria-label="People on this job" className="grid grid-cols-4 gap-1">
           {TABS.map((t) => {
             const active = tab === t.key;
             return (
@@ -146,7 +146,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
               onSummaryChange={onSummary.team}
             />
           ) : (
-            <p className="text-sm text-[#4b6358]">Team assignments require an estimate.</p>
+            <p className="text-sm text-[var(--doc-muted)]">Team assignments require an estimate.</p>
           )}
         </div>
         <div className={tab === "employees" ? "" : "hidden"}>
@@ -159,7 +159,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
               onSummaryChange={onSummary.employees}
             />
           ) : (
-            <p className="text-sm text-[#4b6358]">Employee assignments require an estimate.</p>
+            <p className="text-sm text-[var(--doc-muted)]">Employee assignments require an estimate.</p>
           )}
         </div>
       </div>

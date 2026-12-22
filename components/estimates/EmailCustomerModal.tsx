@@ -13,6 +13,7 @@
  * flow, just with an actual send button instead of a mail client
  * hand-off.
  */
+import { useDialog } from "@/components/ui/useDialog";
 import { useEffect, useState } from "react";
 import { X, Mail, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 
@@ -86,6 +87,7 @@ export function EmailCustomerModal({
   const [subject, setSubject] = useState(`Your Proposal from ${companyName} — #${estimateNumber}`);
   const [message, setMessage] = useState(buildDefaultMessage(clientName, companyName, messageTemplate));
   const [state, setState] = useState<SendState>({ status: "idle" });
+  const dialogRef = useDialog(open, onClose);
 
   // Reset to fresh defaults every time the modal is (re)opened, so a
   // previous send's success/error state never lingers into the next one.
@@ -125,21 +127,21 @@ export function EmailCustomerModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Email customer">
-      <div className="w-full max-w-lg rounded-xl bg-card shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Email customer" tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-y-auto rounded-xl bg-card shadow-xl outline-none">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2">
             <Mail className="size-4 text-primary" />
             <h2 className="text-sm font-semibold text-foreground">Email Customer</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+          <button type="button" onClick={onClose} aria-label="Close" className="-my-2 -mr-2 inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
             <X className="size-4" />
           </button>
         </div>
 
         <div className="space-y-3 px-5 py-4">
           {!hasPortalLink && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">
+            <div className="flex items-start gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] p-3 text-xs text-[var(--doc-notice-text)]">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               This estimate has no portal link yet. Re-save it, then try again.
             </div>
@@ -165,7 +167,7 @@ export function EmailCustomerModal({
               placeholder="customer@example.com"
               className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
-            {!clientEmail && <p className="mt-1 text-[11px] text-muted-foreground">No email on file for this client — enter one manually.</p>}
+            {!clientEmail && <p className="mt-1 text-xs text-muted-foreground">No email on file for this client — enter one manually.</p>}
           </div>
 
           <div>
@@ -192,7 +194,7 @@ export function EmailCustomerModal({
               rows={7}
               className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               The proposal PDF is attached automatically, and a link to view it online is added below your message.
             </p>
           </div>
@@ -204,18 +206,18 @@ export function EmailCustomerModal({
             </div>
           )}
           {state.status === "success" && (
-            <div className="flex items-start gap-2 rounded-lg border border-green-300 bg-green-50 p-3 text-xs text-green-800">
+            <div className="flex items-start gap-2 rounded-lg border border-[var(--doc-accent)]/30 bg-[var(--doc-accent-tint)] p-3 text-xs text-[var(--doc-accent-strong)]">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
               <div>
                 Email sent to {to}.
-                {state.note && <div className="mt-1 text-amber-700">{state.note}</div>}
+                {state.note && <div className="mt-1 text-[var(--doc-notice-text)]">{state.note}</div>}
               </div>
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-4">
-          <button type="button" onClick={onClose} className="rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+          <button type="button" onClick={onClose} className="rounded-lg border border-input px-3 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground hover:bg-muted">
             {state.status === "success" ? "Close" : "Cancel"}
           </button>
           {state.status !== "success" && (
@@ -223,7 +225,7 @@ export function EmailCustomerModal({
               type="button"
               onClick={handleSend}
               disabled={!canSend}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 max-lg:min-h-11 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {state.status === "sending" ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
               {state.status === "sending" ? "Sending…" : "Send Email"}

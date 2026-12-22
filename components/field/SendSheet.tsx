@@ -163,7 +163,7 @@ export function SendSheet({
                 </label>
                 <div className="flex justify-between border-b border-[var(--doc-line)] py-2.5 text-[13px]">
                   <span className="text-[var(--doc-muted)]">Attach PDF</span>
-                  <span className="font-medium text-[var(--doc-accent)]">On</span>
+                  <span className="font-medium text-[var(--doc-accent-strong)]">On</span>
                 </div>
                 {state.status === "error" && <p role="alert" className="text-[13px] text-[var(--doc-danger)]">{state.message}</p>}
                 <button type="button" disabled={!canEmail} onClick={sendEmail} className={`${PILL_DARK} !mt-3 w-full py-3.5 text-[15px]`}>

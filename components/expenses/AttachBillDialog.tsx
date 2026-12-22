@@ -25,6 +25,7 @@ import { businessDateString } from "@/lib/businessDate";
  */
 import { useState } from "react";
 import { X, FileText } from "lucide-react";
+import { useDialog } from "@/components/ui/useDialog";
 import { useServices } from "@/components/providers/ServicesProvider";
 import type { Expense } from "@/lib/services/expenseService";
 
@@ -50,6 +51,7 @@ export function AttachBillDialog({
   const [billNumber, setBillNumber] = useState(expense.billNumber ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialog(true, onClose);
 
   async function save(detach = false) {
     setSaving(true);
@@ -72,7 +74,7 @@ export function AttachBillDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="w-full overflow-hidden rounded-t-xl border border-border bg-card shadow-lg sm:max-w-sm sm:rounded-xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={isAttached ? "Edit bill details" : "Attach invoice"} tabIndex={-1} className="outline-none w-full overflow-hidden rounded-t-xl border border-border bg-card shadow-lg sm:max-w-sm sm:rounded-xl">
         <header className="flex items-center justify-between gap-3 border-b border-border px-3 py-2.5">
           <div className="min-w-0">
             <h2 className="flex items-center gap-1.5 truncate text-sm font-bold text-foreground">
