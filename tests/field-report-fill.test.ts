@@ -14,10 +14,10 @@ describe("submit fills the estimate", () => {
       ["Item", 2, 75],
       ["Items", 1, 150],
       [catalogItem("15882")!.name, 2, catalogItem("15882")!.price],
-      ["Labor", 12, 65],
-      ["Travel", 3, 55],
+      ["Labor (2 Techs x 6 Hours)", 12, 65],
+      ["Travel (2 Techs x 1.5 Hours)", 3, 55],
     ]);
-    expect(lines[4].description).toBe("2 Techs x 6 Hrs x $65");
+    expect(lines[4].description).toBeNull();
     const sum = Math.round(lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0) * 100) / 100;
     expect(sum).toBe(tally(p, r).total);
   });

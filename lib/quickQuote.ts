@@ -3,7 +3,7 @@
  * estimate lines. Pure, so it is tested without the form.
  */
 import { catalogItem } from "@/lib/fieldCatalog";
-import { hoursLine, type ParsedSheet, type Rates } from "@/lib/fieldShorthand";
+import { type ParsedSheet, type Rates } from "@/lib/fieldShorthand";
 
 export const DEFAULT_LABOR_RATE = 55;
 const UNITS = ["EA", "SF", "SQFT", "SQ", "LF", "FT", "HR", "DAY", "LS"] as const;
@@ -76,7 +76,7 @@ export function quoteTotals(input: QuoteInput): { sell: number; cost: number } {
 /**
  * The agent's submitted Scope sheet as estimate lines (sell prices), for
  * the office to check: one line per money entry, then labor and travel
- * from the sheet's rates ("2 Techs x 6 Hrs x $65").
+ * from the sheet's rates, named "Labor (2 Techs x 6 Hours)".
  */
 export function reportQuoteLines(p: ParsedSheet, r: Rates): QuoteLine[] {
   const lines: QuoteLine[] = [];
@@ -97,7 +97,7 @@ export function reportQuoteLines(p: ParsedSheet, r: Rates): QuoteLine[] {
   const techs = Math.max(1, r.techs || 1);
   for (const [category, name, hours, rate] of [["labor", "Labor", r.laborHours, r.laborRate], ["travel", "Travel", r.travelHours, r.travelRate]] as const) {
     if (hours > 0 && rate > 0) {
-      lines.push({ category, name, description: hoursLine(techs, hours, rate), quantity: round2(techs * hours), unitPrice: rate, unit: "HR", taxable: false });
+      lines.push({ category, name: `${name} (${techs} ${techs === 1 ? "Tech" : "Techs"} x ${hours} ${hours === 1 ? "Hour" : "Hours"})`, description: null, quantity: round2(techs * hours), unitPrice: rate, unit: "HR", taxable: false });
     }
   }
   return lines;
