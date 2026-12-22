@@ -86,7 +86,7 @@ export default function LoginPage() {
 
       <p className="text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link href="/signup" className="font-medium text-primary hover:underline">
+        <Link href="/signup" className="tap-area font-medium text-primary hover:underline">
           Create a company account
         </Link>
       </p>

@@ -9,7 +9,7 @@
  * day worked; paid hours never change. Saving re-applies the history to
  * unpaid hours in the database and reports how many entries changed.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Employee } from "@/lib/services/employeeService";
@@ -26,6 +26,7 @@ const longDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString
 const per = (t: "hourly" | "daily") => (t === "daily" ? "/day" : "/hr");
 
 export function PayRateSection({ employee, onChanged }: { employee: Employee; onChanged?: () => void }) {
+  const uid = useId();
   const { employeeService } = useServices();
   const { profile } = useAuth();
   const [history, setHistory] = useState<PayRate[] | null>(null);
@@ -143,23 +144,23 @@ export function PayRateSection({ employee, onChanged }: { employee: Employee; on
         <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className={LABEL}>New rate</label>
+              <label htmlFor={`${uid}-new-rate`} className={LABEL}>New rate</label>
               <div className="relative">
                 <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">$</span>
-                <input autoFocus inputMode="decimal" value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} placeholder="0.00" className={`${INPUT} pl-6`} />
+                <input id={`${uid}-new-rate`} autoFocus inputMode="decimal" value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} placeholder="0.00" className={`${INPUT} pl-6`} />
               </div>
             </div>
             <div>
-              <label className={LABEL}>Paid</label>
-              <select value={draft.payType} onChange={(e) => setDraft({ ...draft, payType: e.target.value as "hourly" | "daily" })} className={INPUT}>
+              <label htmlFor={`${uid}-paid`} className={LABEL}>Paid</label>
+              <select id={`${uid}-paid`} value={draft.payType} onChange={(e) => setDraft({ ...draft, payType: e.target.value as "hourly" | "daily" })} className={INPUT}>
                 <option value="hourly">Per hour</option>
                 <option value="daily">Per day</option>
               </select>
             </div>
           </div>
           <div>
-            <label className={LABEL}>Starts</label>
-            <div className="flex flex-col gap-1.5 text-sm">
+            <div id={`${uid}-starts`} className={LABEL}>Starts</div>
+            <div role="radiogroup" aria-labelledby={`${uid}-starts`} className="flex flex-col gap-1.5 text-sm">
               <label className="flex items-center gap-2">
                 <input type="radio" checked={draft.startMode === "next"} onChange={() => setDraft({ ...draft, startMode: "next" })} />
                 Next pay period · {longDate(nextPeriod)}
@@ -168,14 +169,14 @@ export function PayRateSection({ employee, onChanged }: { employee: Employee; on
                 <input type="radio" checked={draft.startMode === "date"} onChange={() => setDraft({ ...draft, startMode: "date" })} />
                 On a date
                 {draft.startMode === "date" && (
-                  <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} className="ml-1 rounded-md border border-input bg-background px-2 py-1 text-sm" />
+                  <input type="date" aria-label="Start date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} className="ml-1 rounded-md border border-input bg-background px-2 py-1 text-sm" />
                 )}
               </label>
             </div>
           </div>
           <div>
-            <label className={LABEL}>Note</label>
-            <input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="e.g. Annual raise (optional)" className={INPUT} />
+            <label htmlFor={`${uid}-note`} className={LABEL}>Note</label>
+            <input id={`${uid}-note`} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="e.g. Annual raise (optional)" className={INPUT} />
           </div>
           <p className="text-[11px] text-muted-foreground">
             Hours worked from the start date that aren&apos;t paid yet switch to the new rate. Hours already paid keep the rate they were paid at; if

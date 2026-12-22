@@ -243,19 +243,25 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
           alerts, amber as the one deliberate contrasting accent) so
           nothing on this page looks like a light component dropped
           onto a dark background. */}
-      <div className="-mx-4 -my-6 rounded-b-2xl bg-gradient-to-b from-emerald-950 via-[#0a1f16] to-[#050d09] px-4 pb-24 pt-4 sm:-mx-6 sm:-my-6 sm:rounded-2xl sm:px-6 sm:py-6 lg:-mx-8 lg:px-8">
+      <div className="-mx-4 -my-6 rounded-b-2xl bg-gradient-to-b from-emerald-950 via-[#0a1f16] to-[#050d09] px-4 pb-6 pt-4 sm:-mx-6 sm:-my-6 sm:rounded-2xl sm:px-6 sm:py-6 lg:-mx-8 lg:px-8">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-6">
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-emerald-50">
               Good morning, {firstName}
             </h1>
-            <p className="mt-1 hidden text-sm text-emerald-300/60 sm:block">
+            <p className="mt-1 hidden text-sm text-emerald-200/80 sm:block">
               Here&apos;s what&apos;s happening with your business.
             </p>
             <HowItWorks guide={HOW_IT_WORKS.dashboard} variant="dark" className="mt-1.5" />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
             <DateRangeFilter value={preset} onChange={setPreset} dark />
+            <Link
+              href="/estimates/new"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-400 px-3 text-sm font-semibold text-emerald-950 hover:bg-emerald-300"
+            >
+              <Plus className="size-4 shrink-0" aria-hidden="true" /> New estimate
+            </Link>
           </div>
         </div>
 
@@ -273,7 +279,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
             <FolderKanban className="size-6 text-emerald-400" aria-hidden="true" />
           </div>
           <p className="text-sm font-semibold text-emerald-50">Nothing to show yet</p>
-          <p className="max-w-sm text-sm text-emerald-300/60">Once you have projects, estimates, or invoices, your business summary will appear here.</p>
+          <p className="max-w-sm text-sm text-emerald-200/80">Once you have projects, estimates, or invoices, your business summary will appear here.</p>
         </div>
         ) : (
         <div className="space-y-6">
@@ -284,7 +290,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               from the shared emerald identity into red — color marks
               meaning, not decoration. */}
           <div className="rounded-xl border border-emerald-700/40 bg-emerald-900/30 p-3 sm:p-4">
-            <h2 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wider text-emerald-300">
               <DollarSign className="size-3.5" /> Financial Summary
             </h2>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 sm:gap-3">
@@ -300,7 +306,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                 <StatCard label="Outstanding Invoices" value={money(financials.totalOutstanding)} icon={FileWarning}
                   tone={financials.totalOutstanding> 0 ? "danger" : "neutral"} size="sm" dark />
                 <StatCard label="Expenses" value={money(financials.totalExpenses)} icon={Receipt} tone="neutral"
-                  hint="This month vs last" trendPercent={expensesMoM} size="sm" dark />
+                  hint="This month vs last" trendPercent={expensesMoM} trendUpIs="bad" size="sm" dark />
                 <StatCard label="Net Profit" value={money(financials.netProfit)} icon={TrendingUp}
                   tone={financials.netProfit>= 0 ? "success" : "danger"}
                   hint={`${financials.profitMargin.toFixed(1)}% margin`}
@@ -330,7 +336,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                 </h3>
               </div>
               {loading ? (
-                <div className="px-4 py-6 text-center text-xs text-emerald-300/50">Loading…</div>
+                <div className="px-4 py-6 text-center text-xs text-emerald-200/80">Loading…</div>
               ) : (
                 <ul className="divide-y divide-white/5">
                   {[
@@ -355,7 +361,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                           <span className="text-emerald-200/70">{row.label}</span>
                           <span className="flex items-center gap-1.5">
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
                                 isZero ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"
                               }`}
                             >
@@ -392,12 +398,12 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                 <div className="h-16 animate-pulse rounded-lg bg-white/5" />
               ) : (
                 <>
-                  <p className="text-[11px] text-emerald-300/50">Net profit as a share of revenue</p>
+                  <p className="text-[12px] text-emerald-200/80">Net profit as a share of revenue</p>
                   <div className="mt-3 flex items-baseline gap-2">
                     <span className={`text-2xl font-bold ${financials.profitMargin >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                       {financials.profitMargin.toFixed(1)}%
                     </span>
-                    <span className="text-xs font-medium text-emerald-300/60">
+                    <span className="text-xs font-medium text-emerald-200/80">
                       {financials.profitMargin >= 20 ? "Excellent" : financials.profitMargin >= 10 ? "Good" : financials.profitMargin >= 0 ? "Fair" : "Needs attention"}
                     </span>
                   </div>
@@ -433,7 +439,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                       <div className="truncate text-sm font-semibold text-emerald-50">
                         {invoice.invoiceNumber || invoice.id.slice(0, 8)}
                       </div>
-                      <div className="truncate text-xs text-emerald-300/50">
+                      <div className="truncate text-xs text-emerald-200/80">
                         {projectsById[invoice.projectId]?.name ?? "—"}
                         {invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}
                       </div>
@@ -441,11 +447,11 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-sm font-bold text-emerald-50">{formatMoney(unpaidBalances[invoice.id] ?? invoice.total)}</span>
                       {invoice.status === "partially_paid" ? (
-                        <span className="inline-flex items-center rounded-full bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+                        <span className="inline-flex items-center rounded-full bg-amber-400/15 px-2.5 py-1 text-[12px] font-bold uppercase tracking-wide text-amber-300">
                           Partial
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-full bg-rose-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-rose-300">
+                        <span className="inline-flex items-center rounded-full bg-rose-400/15 px-2.5 py-1 text-[12px] font-bold uppercase tracking-wide text-rose-300">
                           {invoice.status === "overdue" ? "Overdue" : "Unpaid"}
                         </span>
                       )}
@@ -467,7 +473,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               {recentEstimates.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-emerald-800/50 px-6 py-10 text-center">
                   <p className="text-sm font-semibold text-emerald-100">No estimates yet</p>
-                  <p className="max-w-sm text-xs text-emerald-300/60">New estimates will appear here.</p>
+                  <p className="max-w-sm text-xs text-emerald-200/80">New estimates will appear here.</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-white/5">
@@ -501,19 +507,19 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
             </h3>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-lg border-l-2 border-l-emerald-600 bg-white/5 p-3 text-center">
-                <div className="text-[11px] text-emerald-300/60">Pending Estimates</div>
+                <div className="text-[12px] text-emerald-200/80">Pending Estimates</div>
                 <div className="text-lg font-bold text-emerald-50">{pendingEstimatesCount}</div>
               </div>
               <div className="rounded-lg border-l-2 border-l-emerald-500 bg-white/5 p-3 text-center">
-                <div className="text-[11px] text-emerald-300/60">Signed Estimates</div>
+                <div className="text-[12px] text-emerald-200/80">Signed Estimates</div>
                 <div className="text-lg font-bold text-emerald-50">{signedEstimatesCount}</div>
               </div>
               <div className="rounded-lg border-l-2 border-l-emerald-400 bg-white/5 p-3 text-center">
-                <div className="text-[11px] text-emerald-300/60">Active Projects</div>
+                <div className="text-[12px] text-emerald-200/80">Active Projects</div>
                 <div className="text-lg font-bold text-emerald-50">{activeProjectsCount}</div>
               </div>
               <div className="rounded-lg border-l-2 border-l-emerald-300 bg-white/5 p-3 text-center">
-                <div className="text-[11px] text-emerald-300/60">Completed</div>
+                <div className="text-[12px] text-emerald-200/80">Completed</div>
                 <div className="text-lg font-bold text-emerald-50">{completedProjectsCount}</div>
               </div>
             </div>
@@ -522,16 +528,6 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
 
         )}
       </div>
-
-      {/* Mobile New Estimate FAB — always mounted */}
-<Link
-  href="/estimates/new"
-  aria-label="New Estimate"
-  className="fixed right-4 bottom-16 z-[999999] flex items-center gap-2 rounded-full bg-gradient-to-b from-emerald-600 to-emerald-800 px-5 py-3.5 text-sm font-semibold text-white shadow-xl"
->
-  <Plus className="h-5 w-5 shrink-0" />
-  <span>New Estimate</span>
-</Link>
 
     </PageContainer>
 

@@ -16,7 +16,7 @@ import { businessDateString } from "@/lib/businessDate";
  * arithmetic, and never sets subtotal/tax/total — those are derived
  * server-side from the line items it submits.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
@@ -35,6 +35,7 @@ const PHONE_FIELD = "h-11 w-full min-w-0 rounded-md border border-input bg-backg
 const PHONE_ICON = "inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30";
 
 export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoice?: Invoice; lineItems?: InvoiceLineItem[] }) {
+  const uid = useId();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { invoiceService, projectService, estimateService } = useServices();
@@ -143,8 +144,9 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Project *</label>
+          <label htmlFor={`${uid}-project`} className="text-xs font-medium text-foreground">Project *</label>
           <select
+            id={`${uid}-project`}
             value={projectId}
             onChange={(e) => { setProjectId(e.target.value); setSourceEstimateId(""); }}
             required
@@ -158,8 +160,9 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
         {!invoice && (
           <div className="space-y-1">
-            <label className="text-xs font-medium text-foreground">Generate from approved estimate</label>
+            <label htmlFor={`${uid}-generate-from-approved-estimate`} className="text-xs font-medium text-foreground">Generate from approved estimate</label>
             <select
+              id={`${uid}-generate-from-approved-estimate`}
               value={sourceEstimateId}
               onChange={(e) => setSourceEstimateId(e.target.value)}
               disabled={!projectId}
@@ -179,12 +182,12 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Issue date</label>
-          <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
+          <label htmlFor={`${uid}-issue-date`} className="text-xs font-medium text-foreground">Issue date</label>
+          <input id={`${uid}-issue-date`} type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Due date</label>
-          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
+          <label htmlFor={`${uid}-due-date`} className="text-xs font-medium text-foreground">Due date</label>
+          <input id={`${uid}-due-date`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
         </div>
       </div>
 
@@ -195,7 +198,7 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
         </div>
       ) : (
         <div className="space-y-2">
-          <label className="text-xs font-medium text-foreground">Line items</label>
+          <div className="text-xs font-medium text-foreground">Line items</div>
           {/* Phones: one block per line item. The table's fixed-width inputs
               need sideways scrolling there. Same state and handlers. */}
           <div className="divide-y divide-border rounded-xl border border-border sm:hidden">
@@ -244,7 +247,7 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
                 {items.map((item, i) => (
                   <tr key={i}>
                     <td className="px-2 py-1.5">
-                      <select value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} className="w-full min-w-[110px] rounded-md border border-input bg-background px-2 py-1 text-xs capitalize outline-none focus-visible:border-ring">
+                      <select aria-label="Category" value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} className="w-full min-w-[110px] rounded-md border border-input bg-background px-2 py-1 text-xs capitalize outline-none focus-visible:border-ring">
                         <option value="">—</option>
                         <option value="material">Material</option>
                         <option value="labor">Labor</option>
@@ -252,16 +255,16 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
                       </select>
                     </td>
                     <td className="px-2 py-1.5">
-                      <input value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} placeholder="Item name" className="w-full min-w-[140px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Item name" value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} placeholder="Item name" className="w-full min-w-[140px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} placeholder="Optional — shown on the PDF" className="w-full min-w-[160px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Description" value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} placeholder="Optional — shown on the PDF" className="w-full min-w-[160px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="number" min="0" step="any" value={item.quantity} onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })} className="w-20 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Quantity" type="number" min="0" step="any" value={item.quantity} onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })} className="w-20 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="number" step="any" value={item.unitPrice} onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })} className="w-24 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Unit price" type="number" step="any" value={item.unitPrice} onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })} className="w-24 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5 text-right text-xs font-medium text-foreground">{formatMoney(calculateLineItemTotal(item))}</td>
                     <td className="px-2 py-1.5">

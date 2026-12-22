@@ -66,7 +66,7 @@ function TrashedEstimatesContent() {
         title="Deleted Estimates"
         description="Soft-deleted estimates — restore any of these to bring it back to the main Estimates list."
         actions={
-          <Link href="/estimates" className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white shadow-xs hover:bg-emerald-700 transition-colors">
+          <Link href="/estimates" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors">
             <ArrowLeft className="size-3.5" /> <span className="hidden sm:inline">Back to Estimates</span>
           </Link>
         }
@@ -117,7 +117,7 @@ function TrashedEstimatesContent() {
                         type="button"
                         disabled={restoringId === estimate.id}
                         onClick={() => handleRestore(estimate)}
-                        className="inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 text-[11px] font-medium shadow-xs disabled:opacity-50 transition-colors"
+                        className="inline-flex items-center gap-1 rounded bg-primary hover:bg-primary/90 text-primary-foreground px-2 py-0.5 text-[11px] font-medium shadow-xs disabled:opacity-50 transition-colors"
                       >
                         <RotateCcw className={`size-3 ${restoringId === estimate.id ? "animate-spin" : ""}`} />
                         {restoringId === estimate.id ? "Restoring…" : "Restore"}
@@ -161,7 +161,7 @@ function TrashedEstimatesContent() {
                   type="button"
                   disabled={restoringId === estimate.id}
                   onClick={() => handleRestore(estimate)}
-                  className="inline-flex items-center gap-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 text-[11px] font-medium shadow-xs disabled:opacity-50 transition-colors shrink-0"
+                  className="inline-flex items-center gap-1 rounded bg-primary hover:bg-primary/90 text-primary-foreground px-2 py-1 text-[11px] font-medium shadow-xs disabled:opacity-50 transition-colors shrink-0"
                 >
                   <RotateCcw className={`size-3 ${restoringId === estimate.id ? "animate-spin" : ""}`} />
                   {restoringId === estimate.id ? "…" : "Restore"}

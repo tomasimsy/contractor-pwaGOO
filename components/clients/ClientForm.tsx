@@ -8,15 +8,17 @@
  * same way components/projects/ProjectForm.tsx was extracted earlier
  * for "+ Add New Project".
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
 import type { Client } from "@/lib/services/clientService";
 
 function Field({ label, value, onChange, type = "text", required }: { label: string; value: string; onChange: (v: string) => void; type?: string; required?: boolean }) {
+  const uid = useId();
   return (
     <div className="space-y-1">
-      <label className="text-xs font-medium text-foreground">{label}</label>
+      <label htmlFor={`${uid}-field`} className="text-xs font-medium text-foreground">{label}</label>
       <input
+        id={`${uid}-field`}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}

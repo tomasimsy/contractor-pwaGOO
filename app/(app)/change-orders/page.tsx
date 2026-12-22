@@ -123,6 +123,7 @@ function ChangeOrdersListContent() {
         </div>
         <select
           value={statusFilter}
+          aria-label="Change order status"
           onChange={(e) => setStatusFilter(e.target.value as ChangeOrderListStatus)}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
@@ -133,6 +134,7 @@ function ChangeOrdersListContent() {
         </select>
         <select
           value={sortKey}
+          aria-label="Sort change orders"
           onChange={(e) => setSortKey(e.target.value as ChangeOrderListSort)}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >

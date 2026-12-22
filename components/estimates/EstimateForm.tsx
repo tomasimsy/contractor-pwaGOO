@@ -809,6 +809,7 @@ function JobSection({
           <label className={LABEL}>Project</label>
           <select
             value={projectId}
+            aria-label="Project"
             onChange={(e) => setProjectId(e.target.value)}
             className={FIELD}
           >
@@ -842,6 +843,7 @@ function JobSection({
             <>
               <select
                 value={manualClientId}
+                aria-label="Client"
                 onChange={(e) => setManualClientId(e.target.value)}
                 className={FIELD}
               >
@@ -865,7 +867,7 @@ function JobSection({
           {!projectId && manualClientId && (
             <div className="space-y-1.5 pt-1">
               <label className={LABEL}>Property</label>
-              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={FIELD}>
+              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Property" className={FIELD}>
                 <option value="">{clientProperties.length > 1 ? "Choose a property…" : "No property"}</option>
                 {clientProperties.map((p) => (
                   <option key={p.id} value={p.id}>{p.nickname || formatPropertyAddress(p)}</option>
@@ -2347,6 +2349,7 @@ export function EstimateForm({
           <label className={LABEL}>Terms &amp; Conditions</label>
           <select
             value={termsTemplate}
+            aria-label="Terms and conditions"
             onChange={(e) => setTermsTemplate(e.target.value as EstimateTermsTemplateKey)}
             className={FIELD}
           >

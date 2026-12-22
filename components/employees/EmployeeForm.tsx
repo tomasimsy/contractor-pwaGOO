@@ -1,7 +1,7 @@
 "use client";
 
 import { PayRateSection } from "@/components/employees/PayRateSection";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useId, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
@@ -57,6 +57,7 @@ export function EmployeeForm({
   onSaved: (employee: Employee, addAnother: boolean) => void;
   onCancel: () => void;
 }) {
+  const uid = useId();
   const { employeeService } = useServices();
   const { profile } = useAuth();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -210,8 +211,9 @@ export function EmployeeForm({
         <h3 className={SECTION_TITLE}>Who</h3>
         <div className="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label className={LABEL}>Full name *</label>
+            <label htmlFor={`${uid}-full-name`} className={LABEL}>Full name *</label>
             <input
+              id={`${uid}-full-name`}
               ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -221,8 +223,9 @@ export function EmployeeForm({
             />
           </div>
           <div>
-            <label className={LABEL}>Job title</label>
+            <label htmlFor={`${uid}-job-title`} className={LABEL}>Job title</label>
             <input
+              id={`${uid}-job-title`}
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
               list="employee-job-titles"
@@ -236,8 +239,9 @@ export function EmployeeForm({
             </datalist>
           </div>
           <div>
-            <label className={LABEL}>Employee number</label>
+            <label htmlFor={`${uid}-employee-number`} className={LABEL}>Employee number</label>
             <input
+              id={`${uid}-employee-number`}
               value={employeeNumber}
               onChange={(e) => setEmployeeNumber(e.target.value.toUpperCase())}
               onBlur={() => employeeNumber.trim() && setEmployeeNumber(normalizeEmployeeNumber(employeeNumber))}
@@ -246,8 +250,9 @@ export function EmployeeForm({
             />
           </div>
           <div>
-            <label className={LABEL}>Phone</label>
+            <label htmlFor={`${uid}-phone`} className={LABEL}>Phone</label>
             <input
+              id={`${uid}-phone`}
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -258,8 +263,9 @@ export function EmployeeForm({
             />
           </div>
           <div>
-            <label className={LABEL}>Email</label>
+            <label htmlFor={`${uid}-email`} className={LABEL}>Email</label>
             <input
+              id={`${uid}-email`}
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -295,10 +301,11 @@ export function EmployeeForm({
             </div>
           </div>
           <div>
-            <label className={LABEL}>{payType === "hourly" ? "Hourly rate" : "Day rate"}</label>
+            <label htmlFor={`${uid}-rate`} className={LABEL}>{payType === "hourly" ? "Hourly rate" : "Day rate"}</label>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">$</span>
               <input
+                id={`${uid}-rate`}
                 inputMode="decimal"
                 value={hourlyRate}
                 onChange={(e) => setHourlyRate(e.target.value)}
@@ -313,15 +320,15 @@ export function EmployeeForm({
             </>
           )}
           <div>
-            <label className={LABEL}>Pay frequency</label>
-            <select value={payFrequency} onChange={(e) => setPayFrequency(e.target.value as "weekly" | "biweekly")} className={INPUT}>
+            <label htmlFor={`${uid}-pay-frequency`} className={LABEL}>Pay frequency</label>
+            <select id={`${uid}-pay-frequency`} value={payFrequency} onChange={(e) => setPayFrequency(e.target.value as "weekly" | "biweekly")} className={INPUT}>
               <option value="weekly">Weekly</option>
               <option value="biweekly">Every two weeks</option>
             </select>
           </div>
           <div>
-            <label className={LABEL}>Hire date</label>
-            <input type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} className={INPUT} />
+            <label htmlFor={`${uid}-hire-date`} className={LABEL}>Hire date</label>
+            <input id={`${uid}-hire-date`} type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} className={INPUT} />
           </div>
         </div>
       </section>
@@ -330,16 +337,16 @@ export function EmployeeForm({
         <h3 className={SECTION_TITLE}>Home address</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
           <div className="sm:col-span-6">
-            <label className={LABEL}>Street</label>
-            <input value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" className={INPUT} />
+            <label htmlFor={`${uid}-street`} className={LABEL}>Street</label>
+            <input id={`${uid}-street`} value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" className={INPUT} />
           </div>
           <div className="sm:col-span-3">
-            <label className={LABEL}>City</label>
-            <input value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" className={INPUT} />
+            <label htmlFor={`${uid}-city`} className={LABEL}>City</label>
+            <input id={`${uid}-city`} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" className={INPUT} />
           </div>
           <div className="sm:col-span-1">
-            <label className={LABEL}>State</label>
-            <select value={state} onChange={(e) => setState(formatState(e.target.value))} autoComplete="address-level1" className={INPUT}>
+            <label htmlFor={`${uid}-state`} className={LABEL}>State</label>
+            <select id={`${uid}-state`} value={state} onChange={(e) => setState(formatState(e.target.value))} autoComplete="address-level1" className={INPUT}>
               <option value="">—</option>
               {US_STATES.map((s) => (
                 <option key={s.code} value={s.code}>{s.code} · {s.name}</option>
@@ -347,8 +354,9 @@ export function EmployeeForm({
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label className={LABEL}>ZIP</label>
+            <label htmlFor={`${uid}-zip`} className={LABEL}>ZIP</label>
             <input
+              id={`${uid}-zip`}
               inputMode="numeric"
               autoComplete="postal-code"
               value={zip}
@@ -365,12 +373,13 @@ export function EmployeeForm({
           <h3 className={SECTION_TITLE}>Emergency contact</h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={LABEL}>Name</label>
-              <input value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} autoComplete="off" className={INPUT} />
+              <label htmlFor={`${uid}-name`} className={LABEL}>Name</label>
+              <input id={`${uid}-name`} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} autoComplete="off" className={INPUT} />
             </div>
             <div>
-              <label className={LABEL}>Phone</label>
+              <label htmlFor={`${uid}-phone-2`} className={LABEL}>Phone</label>
               <input
+                id={`${uid}-phone-2`}
                 type="tel"
                 inputMode="tel"
                 value={emergencyPhone}
@@ -385,8 +394,9 @@ export function EmployeeForm({
           <h3 className={SECTION_TITLE}>Tax</h3>
           <div>
             <div>
-              <label className={LABEL}>Social Security number</label>
+              <label htmlFor={`${uid}-social-security-number`} className={LABEL}>Social Security number</label>
               <input
+                id={`${uid}-social-security-number`}
                 inputMode="numeric"
                 autoComplete="off"
                 value={ssn}
@@ -414,15 +424,15 @@ export function EmployeeForm({
         )}
         {createLogin && !employee && (
           <div>
-            <label className={LABEL}>Starting password</label>
-            <input value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} className={INPUT} />
+            <label htmlFor={`${uid}-starting-password`} className={LABEL}>Starting password</label>
+            <input id={`${uid}-starting-password`} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} className={INPUT} />
             <p className="mt-1 text-[11px] text-muted-foreground">Shown once after saving.</p>
           </div>
         )}
         {!createLogin && (
           <div>
-            <label className={LABEL}>Existing login</label>
-            <select value={profileId} onChange={(e) => setProfileId(e.target.value)} className={INPUT}>
+            <label htmlFor={`${uid}-existing-login`} className={LABEL}>Existing login</label>
+            <select id={`${uid}-existing-login`} value={profileId} onChange={(e) => setProfileId(e.target.value)} className={INPUT}>
               <option value="">No login</option>
               {logins.map((l) => (
                 <option key={l.id} value={l.id}>{l.fullName || l.email || "Unnamed login"}</option>
@@ -435,8 +445,8 @@ export function EmployeeForm({
 
       <section className={SECTION}>
         <div>
-          <label className={LABEL}>Notes</label>
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={INPUT} />
+          <label htmlFor={`${uid}-notes`} className={LABEL}>Notes</label>
+          <textarea id={`${uid}-notes`} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={INPUT} />
         </div>
         {employee && (
           <label className="flex items-start gap-2 text-sm">

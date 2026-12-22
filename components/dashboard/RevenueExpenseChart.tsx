@@ -99,7 +99,7 @@ export function RevenueExpenseChart({ data }: { data: MonthlyPoint[] }) {
         ))}
       </svg>
 
-      <div className="mt-1 flex justify-between overflow-x-auto text-[10px] text-emerald-300/50">
+      <div className="mt-1 flex justify-between overflow-x-auto text-[11px] text-emerald-200/70">
         {data.map((d) => (
           <span key={d.label} className="whitespace-nowrap px-0.5">{d.label}</span>
         ))}

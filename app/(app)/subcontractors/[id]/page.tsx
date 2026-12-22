@@ -385,7 +385,7 @@ function SubcontractorDetail() {
         {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
         {notice && <div className="rounded-lg bg-success/10 px-3 py-2 text-[13px] text-success">{notice}</div>}
         {docsError && (
-          <div className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning">
+          <div className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning-foreground">
             Documents aren&apos;t available yet: run migration 20261029020000_subcontractor_profile_and_documents.sql in Supabase.
           </div>
         )}
@@ -648,7 +648,7 @@ function SubcontractorDetail() {
             {owedLines.length > 0 && (
               <p className="mt-1.5 text-[12px] text-muted-foreground">
                 {owedLines.length} {owedLines.length === 1 ? "job" : "jobs"} unpaid.{" "}
-                <Link href={`/payroll?person=sub:${sub.id}`} className="text-primary hover:underline">Pay in Payroll →</Link>
+                <Link href={`/payroll?person=sub:${sub.id}`} className="tap-area text-primary hover:underline">Pay in Payroll →</Link>
               </p>
             )}
           </section>
@@ -726,8 +726,8 @@ function SubcontractorDetail() {
                   {dd("Entity type", sub.entityType ? SUB_ENTITY_TYPE_LABEL[sub.entityType] : null)}
                   {dd("EIN/SSN", sub.taxIdLast4 ? `•••• ${sub.taxIdLast4}` : null)}
                   {dd("Contact", sub.contactPerson)}
-                  {dd("Phone", sub.phone ? <a href={`tel:${sub.phone}`} className="hover:underline">{sub.phone}</a> : null)}
-                  {dd("Email", sub.email ? <a href={`mailto:${sub.email}`} className="hover:underline">{sub.email}</a> : null)}
+                  {dd("Phone", sub.phone ? <a href={`tel:${sub.phone}`} className="tap-area hover:underline">{sub.phone}</a> : null)}
+                  {dd("Email", sub.email ? <a href={`mailto:${sub.email}`} className="tap-area hover:underline">{sub.email}</a> : null)}
                   {dd("Address", sub.address)}
                   {dd("License", sub.licenseNumber ? [sub.licenseNumber, sub.licenseState].filter(Boolean).join(" · ") : null)}
                   {dd("Pays by", [sub.paymentMethod, sub.payToName && `to ${sub.payToName}`].filter(Boolean).join(" ") || null)}

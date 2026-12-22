@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
@@ -14,6 +14,7 @@ import { EmailAutomationRow } from "@/components/settings/EmailAutomationRow";
 import { EditAutomationModal } from "@/components/settings/EditAutomationModal";
 
 function EmailAutomationsContent() {
+  const uid = useId();
   const { emailAutomationService, companyProfileService } = useServices();
   const { profile } = useAuth();
   const [profiles, setProfiles] = useState<CompanyProfile[]>([]);
@@ -61,8 +62,9 @@ function EmailAutomationsContent() {
       />
 
       <div className="mb-4">
-        <label className="mb-1 block text-xs font-medium text-foreground">Editing settings for</label>
+        <label htmlFor={`${uid}-editing-settings-for`} className="mb-1 block text-xs font-medium text-foreground">Editing settings for</label>
         <select
+          id={`${uid}-editing-settings-for`}
           value={selectedProfileId ?? ""}
           onChange={(e) => setSelectedProfileId(e.target.value || null)}
           className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm"

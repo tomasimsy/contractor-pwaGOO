@@ -29,7 +29,7 @@ import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 /** Invoices get their own blue so they never read as an estimate (which uses the slate ink). */
 const BAND = "bg-[#b4530e] text-white";
-const SECTION_LABEL = "text-[11px] font-bold uppercase tracking-[0.08em] text-[#b4530e]";
+const SECTION_LABEL = "text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--inv-accent)]";
 const BUTTON_SOLID = "inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-[#b4530e] hover:bg-white/90";
 const BUTTON_GHOST = "inline-flex items-center gap-1.5 rounded-lg border border-white/35 px-3 py-1.5 text-sm font-medium text-white hover:bg-white/10";
 const BUTTON_GHOST_DANGER = "inline-flex items-center gap-1.5 rounded-lg border border-white/35 px-3 py-1.5 text-sm font-medium text-[#ffc2ba] hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50";
@@ -78,9 +78,9 @@ function MoneyCell({ label, value, sub, subTone = "muted", emphasis = false, fir
 }) {
   return (
     <div className={`min-w-0 py-2.5 sm:px-5 ${first ? "sm:pl-0" : ""}`}>
-      <div className="text-[12px] text-[#7a5238]">{label}</div>
-      <div className={`text-lg font-bold tabular-nums sm:text-xl ${emphasis ? "text-[#b4530e]" : "text-[#2a1c10]"}`}>{value}</div>
-      {sub && <div className={`text-[12px] ${subTone === "danger" ? "text-danger" : "text-[#7a5238]"}`}>{sub}</div>}
+      <div className="text-[12px] text-[var(--inv-muted)]">{label}</div>
+      <div className={`text-lg font-bold tabular-nums sm:text-xl ${emphasis ? "text-[var(--inv-accent)]" : "text-[var(--inv-ink)]"}`}>{value}</div>
+      {sub && <div className={`text-[12px] ${subTone === "danger" ? "text-danger" : "text-[var(--inv-muted)]"}`}>{sub}</div>}
     </div>
   );
 }
@@ -306,7 +306,7 @@ function InvoiceDetailContent() {
   return (
     <PageContainer className="pb-4 sm:pb-0">
       {/* Phone only: sticky top bar (same pattern as the estimate page) */}
-      <div className="sticky top-14 z-30 -mx-4 mb-3 flex items-center justify-between gap-2 border-b border-border bg-white px-4 py-2 sm:hidden">
+      <div className="sticky top-14 z-30 -mx-4 mb-3 flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/invoices" className="shrink-0 text-xs font-medium text-muted-foreground">←</Link>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_PILL[invoice.status]}`}>{statusLabel(invoice.status)}</span>
@@ -340,7 +340,7 @@ function InvoiceDetailContent() {
 
       {/* Phone only: primary actions in a bottom bar above the app nav */}
       {(canRecord || canIssueOrEdit) && (
-        <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-around gap-1 border-t border-border bg-white px-2 py-1 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:hidden">
+        <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-around gap-1 border-t border-border bg-card px-2 py-1 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:hidden">
           {canRecord && (
             <button type="button" onClick={() => paymentsRef.current?.openNewPayment()} className={PHONE_BAR_BUTTON}>
               <Wallet className="size-4" /> Record payment
@@ -367,7 +367,7 @@ function InvoiceDetailContent() {
               <h1 className="text-xl font-bold tracking-tight">{client?.name ? `${client.name} · ` : ""}{invoice.invoiceNumber || invoice.id.slice(0, 8)}</h1>
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_PILL[invoice.status]}`}>{statusLabel(invoice.status)}</span>
             </div>
-            <p className="mt-0.5 text-[13px] text-[#fde3c8]">
+            <p className="mt-0.5 text-[13px] text-[#fff4ea]">
               {[
                 project ? project.name : "No project",
                 invoice.issueDate ? `Issued ${invoice.issueDate}` : null,
@@ -454,12 +454,12 @@ function InvoiceDetailContent() {
       )}
 
       {/* Money strip, on a light blue tint */}
-      <div className="mt-4 grid grid-cols-2 gap-x-6 rounded-xl bg-[#fdf1e5] px-4 sm:grid-cols-4 sm:gap-0 sm:px-0">
+      <div className="mt-4 grid grid-cols-2 gap-x-6 rounded-xl bg-[var(--inv-tint)] px-4 sm:grid-cols-4 sm:gap-0 sm:px-0">
         <MoneyCell label="Invoice total" value={formatMoney(invoice.total)} first />
-        <div className="sm:border-l sm:border-[#f0d2b4]">
+        <div className="sm:border-l sm:border-[var(--inv-line)]">
           <MoneyCell label="Paid" value={formatMoney(summary?.totalPaid ?? 0)} sub={`${payments.length} ${payments.length === 1 ? "payment" : "payments"}`} />
         </div>
-        <div className="sm:border-l sm:border-[#f0d2b4]">
+        <div className="sm:border-l sm:border-[var(--inv-line)]">
           <MoneyCell
             label="Balance due"
             value={formatMoney(balance)}
@@ -469,7 +469,7 @@ function InvoiceDetailContent() {
           />
         </div>
         {contractRemaining !== null && (
-          <div className="sm:border-l sm:border-[#f0d2b4]">
+          <div className="sm:border-l sm:border-[var(--inv-line)]">
             <MoneyCell
               label="Contract left to invoice"
               value={formatMoney(contractRemaining)}
@@ -480,23 +480,23 @@ function InvoiceDetailContent() {
       </div>
 
       <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-9 rounded-xl border border-[#f0d2b4] p-4 sm:p-5">
+        <div className="min-w-0 space-y-9 rounded-xl border border-[var(--inv-line)] p-4 sm:p-5">
           {/* Scope of work, carried from the estimate this invoice came from */}
           {estimate?.description && (
             <section>
               <div className={SECTION_LABEL}>Scope of work</div>
-              {estimate.estimateNumber && <div className="mt-0.5 text-[12px] text-[#7a5238]">From estimate {estimate.estimateNumber}</div>}
+              {estimate.estimateNumber && <div className="mt-0.5 text-[12px] text-[var(--inv-muted)]">From estimate {estimate.estimateNumber}</div>}
               {estimate.description.length > SCOPE_PREVIEW_CHARS ? (
-                <details className="group mt-2.5 border-l-[3px] border-[#fbc98f] pl-3.5 text-sm leading-relaxed text-foreground">
+                <details className="group mt-2.5 border-l-[3px] border-[var(--inv-quote)] pl-3.5 text-sm leading-relaxed text-foreground">
                   <summary className="cursor-pointer list-none">
                     <span className="whitespace-pre-line group-open:hidden">{estimate.description.slice(0, SCOPE_PREVIEW_CHARS).trimEnd()}…</span>
                     <span className="hidden whitespace-pre-line group-open:inline">{estimate.description}</span>
-                    <span className="mt-1 block text-[12px] font-semibold text-[#b4530e] group-open:hidden">Show full scope</span>
-                    <span className="mt-1 hidden text-[12px] font-semibold text-[#b4530e] group-open:block">Show less</span>
+                    <span className="mt-1 block text-[12px] font-semibold text-[var(--inv-accent)] group-open:hidden">Show full scope</span>
+                    <span className="mt-1 hidden text-[12px] font-semibold text-[var(--inv-accent)] group-open:block">Show less</span>
                   </summary>
                 </details>
               ) : (
-                <div className="mt-2.5 whitespace-pre-line border-l-[3px] border-[#fbc98f] pl-3.5 text-sm leading-relaxed text-foreground">
+                <div className="mt-2.5 whitespace-pre-line border-l-[3px] border-[var(--inv-quote)] pl-3.5 text-sm leading-relaxed text-foreground">
                   {estimate.description}
                 </div>
               )}
@@ -508,7 +508,7 @@ function InvoiceDetailContent() {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="text-[15px] font-bold text-foreground">Line items</div>
               {invoice.estimateId && (
-                <div className="text-[12px] text-[#7a5238]">Snapshot at creation · later estimate edits do not change it</div>
+                <div className="text-[12px] text-[var(--inv-muted)]">Snapshot at creation · later estimate edits do not change it</div>
               )}
             </div>
             {invoice.lineItems.length === 0 ? (
@@ -516,17 +516,17 @@ function InvoiceDetailContent() {
                 <EmptyState title="No line items" description={isDraft ? "Edit this invoice to add items." : "This invoice has no line items."} />
               </div>
             ) : (
-              <div className="mt-2.5 overflow-x-auto border-t-2 border-[#b4530e]">
+              <div className="mt-2.5 overflow-x-auto border-t-2 border-[var(--inv-accent)]">
                 <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#f0d2b4] text-[11px] font-bold uppercase tracking-[0.06em] text-[#7a5238]">
+                    <tr className="border-b border-[var(--inv-line)] text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--inv-muted)]">
                       <th className="px-1 py-1.5 text-left">Item</th>
                       <th className="px-1 py-1.5 text-right">Qty</th>
                       <th className="px-1 py-1.5 text-right">Unit price</th>
                       <th className="px-1 py-1.5 text-right">Total</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f7e4cf]">
+                  <tbody className="divide-y divide-[var(--inv-line)]">
                     {invoice.lineItems.map((item) => {
                       const isChangeOrder = (item.description?.startsWith(CHANGE_ORDER_KEY_PREFIX) ?? false) || /^change order/i.test(item.name);
                       const tag = isChangeOrder ? "Change order" : item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : null;
@@ -537,10 +537,10 @@ function InvoiceDetailContent() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-foreground">{item.name}</span>
                               {tag && (
-                                <span className="rounded-full bg-[#fbe3cc] px-1.5 py-px text-[10px] font-semibold text-[#b4530e]">{tag}</span>
+                                <span className="rounded-full bg-[var(--inv-tag)] px-1.5 py-px text-[10px] font-semibold text-[var(--inv-accent)]">{tag}</span>
                               )}
                             </div>
-                            {description && <div className="text-[11px] leading-snug text-[#7a5238]">{description}</div>}
+                            {description && <div className="text-[11px] leading-snug text-[var(--inv-muted)]">{description}</div>}
                           </td>
                           <td className="px-1 py-1.5 text-right tabular-nums text-muted-foreground">{item.quantity}</td>
                           <td className="px-1 py-1.5 text-right tabular-nums text-muted-foreground">{formatMoney(item.unitPrice)}</td>
@@ -561,7 +561,7 @@ function InvoiceDetailContent() {
                     <span>{formatMoney(invoice.tax)}</span>
                   </div>
                 )}
-                <div className="flex justify-between border-t-2 border-[#b4530e] pt-1.5 font-bold text-[#b4530e]">
+                <div className="flex justify-between border-t-2 border-[var(--inv-accent)] pt-1.5 font-bold text-[var(--inv-accent)]">
                   <span>Invoice total</span>
                   <span>{formatMoney(invoice.total)}</span>
                 </div>
@@ -603,7 +603,7 @@ function InvoiceDetailContent() {
         </div>
 
         {/* Right rail: who, the customer's link, and where it came from */}
-        <aside className="space-y-7 rounded-xl border border-[#f0d2b4] p-4 sm:p-5">
+        <aside className="space-y-7 rounded-xl border border-[var(--inv-line)] p-4 sm:p-5">
           <section>
             <div className={SECTION_LABEL}>Bill to</div>
             {client ? (
@@ -624,7 +624,7 @@ function InvoiceDetailContent() {
               A public, no-login page where the customer can view this invoice, download the PDF, and see payment history.
             </p>
             {invoice.customerToken ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-[#b4530e]">
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-[var(--inv-accent)]">
                 <Link href={`/invoice/${invoice.id}?token=${encodeURIComponent(invoice.customerToken)}`} target="_blank" className="hover:underline">
                   Open public page ↗
                 </Link>
@@ -663,7 +663,7 @@ function InvoiceDetailContent() {
                 <dt className="text-muted-foreground">Project</dt>
                 <dd className="min-w-0 truncate">
                   {project ? (
-                    <Link href={`/projects/${project.id}`} className="font-semibold text-[#b4530e] hover:underline">{project.name}</Link>
+                    <Link href={`/projects/${project.id}`} className="tap-area font-semibold text-[var(--inv-accent)] hover:underline">{project.name}</Link>
                   ) : (
                     "—"
                   )}
@@ -673,7 +673,7 @@ function InvoiceDetailContent() {
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">Estimate</dt>
                   <dd>
-                    <Link href={`/estimates/${invoice.estimateId}`} className="font-semibold text-[#b4530e] hover:underline">
+                    <Link href={`/estimates/${invoice.estimateId}`} className="tap-area font-semibold text-[var(--inv-accent)] hover:underline">
                       {estimate?.estimateNumber ? `${estimate.estimateNumber} ↗` : "View ↗"}
                     </Link>
                   </dd>
@@ -685,7 +685,7 @@ function InvoiceDetailContent() {
       </div>
 
       {/* Reference sections, closed by default */}
-      <div className="mt-10 divide-y divide-[#f0d2b4] border-y border-[#f0d2b4]">
+      <div className="mt-10 divide-y divide-[var(--inv-line)] border-y border-[var(--inv-line)]">
         {estimate && (
           <details className="group py-3">
             <summary className="tap-area flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
@@ -726,7 +726,7 @@ function InvoiceDetailContent() {
                       const counted = co.status === "approved";
                       return (
                         <li key={co.id} className="flex items-center justify-between gap-2 text-xs">
-                          <Link href={`/change-orders/${co.id}`} className="font-medium text-[#b4530e] hover:underline">
+                          <Link href={`/change-orders/${co.id}`} className="font-medium text-[var(--inv-accent)] hover:underline">
                             {co.changeOrderNumber}
                           </Link>
                           <span className="flex items-center gap-2">
@@ -760,10 +760,10 @@ function InvoiceDetailContent() {
             {activity.length === 0 ? (
               <EmptyState title="No activity recorded yet" description="Created/sent/viewed/cancelled/voided events will appear here." />
             ) : (
-              <ol className="space-y-3 border-l-2 border-[#f0d2b4] pl-4">
+              <ol className="space-y-3 border-l-2 border-[var(--inv-line)] pl-4">
                 {activity.map((entry) => (
                   <li key={entry.id} className="relative">
-                    <span className="absolute -left-[21px] top-1 size-2.5 rounded-full bg-[#b4530e]" />
+                    <span className="absolute -left-[21px] top-1 size-2.5 rounded-full bg-[var(--inv-accent)]" />
                     <div className="text-sm font-medium capitalize text-foreground">{entry.action.replace(/_/g, " ")}</div>
                     <div className="text-xs text-muted-foreground">{new Date(entry.occurredAt).toLocaleString()}</div>
                   </li>

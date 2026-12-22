@@ -387,6 +387,7 @@ function TeamContent() {
                     {canManage && m.id !== profile?.userId ? (
                       <select
                         value={m.role ?? ""}
+                        aria-label={`Role for ${m.fullName || m.email || "team member"}`}
                         disabled={updatingId === m.id}
                         onChange={(e) => handleRoleChange(m.id, e.target.value)}
                         className="rounded-md border border-input bg-card px-1.5 py-0.5 text-[11px] capitalize disabled:opacity-50"
@@ -463,8 +464,9 @@ function TeamContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Email</label>
+                <label htmlFor="invite-email" className="mb-1 block text-xs font-medium text-foreground">Email</label>
                 <input
+                  id="invite-email"
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -474,8 +476,9 @@ function TeamContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Role</label>
+                <label htmlFor="invite-role" className="mb-1 block text-xs font-medium text-foreground">Role</label>
                 <select
+                  id="invite-role"
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value)}
                   className="w-full rounded-lg border border-input bg-card px-2.5 py-1.5 text-sm capitalize"
@@ -487,9 +490,10 @@ function TeamContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Password</label>
+                <label htmlFor="invite-password" className="mb-1 block text-xs font-medium text-foreground">Password</label>
                 <div className="flex gap-2">
                   <input
+                    id="invite-password"
                     type="text"
                     value={invitePassword}
                     onChange={(e) => setInvitePassword(e.target.value)}

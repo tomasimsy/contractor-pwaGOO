@@ -331,7 +331,7 @@ export default async function CustomerPortalPage({
     // (PDF_STYLES' body/.document), so the portal and the PDF now look
     // like the same document instead of a phone-app UI next to a
     // printed page.
-    <div className={`min-h-screen bg-[#eef0f2] ${isSigned ? "pb-16" : "pb-32 lg:pb-16"}`}>
+    <div className={`theme-light min-h-screen bg-[#eef0f2] text-foreground ${isSigned ? "pb-16" : "pb-32 lg:pb-16"}`}>
       {!isSigned && (
         <div className="bg-amber-500 px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-amber-950">
           Your approval is needed
@@ -878,7 +878,7 @@ export default async function CustomerPortalPage({
                         </div>
                         <div className="flex justify-between text-gray-500">
                           <span>Paid:</span>
-                          <span className="font-medium text-emerald-600">-{money(paid)}</span>
+                          <span className="font-medium text-emerald-700">-{money(paid)}</span>
                         </div>
                         <div className="flex justify-between font-bold text-[#1f2429]">
                           <span>Balance:</span>

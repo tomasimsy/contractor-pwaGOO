@@ -151,7 +151,7 @@ function ClientsContent() {
               {clients.map((client) => (
                 <tr key={client.id} className="hover:bg-muted/40">
                   <td className="px-3 py-2.5">
-                    <Link href={`/clients/${client.id}`} className="font-medium text-foreground hover:text-primary">
+                    <Link href={`/clients/${client.id}`} className="tap-area font-medium text-foreground hover:text-primary">
                       {client.name}
                     </Link>
                     {client.address && <div className="text-xs text-muted-foreground">{client.address}</div>}

@@ -145,7 +145,7 @@ function ReconciliationContent() {
         howItWorks={HOW_IT_WORKS.reconciliation}
         actions={
           <div className="flex items-center gap-3">
-            <Link href="/accounting" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+            <Link href="/accounting" className="tap-area inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
               <ArrowLeft className="size-3.5" /> Accounting
             </Link>
           </div>

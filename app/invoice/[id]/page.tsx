@@ -35,8 +35,8 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 
 /** Same orange as the staff invoice page, so a customer and staff see one invoice identity. */
 const BAND = "bg-[#b4530e] text-white";
-const LABEL = "text-[10px] font-bold uppercase tracking-[0.08em] text-[#7a5238]";
-const TABLE_HEAD = "px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#7a5238]";
+const LABEL = "text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--inv-muted)]";
+const TABLE_HEAD = "px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--inv-muted)]";
 
 export default async function PublicInvoicePage({
   params,
@@ -136,15 +136,16 @@ export default async function PublicInvoicePage({
   const pdfHref = `/api/invoices/${id}/pdf?customerToken=${encodeURIComponent(token ?? "")}`;
 
   return (
+    <div className="theme-light min-h-screen bg-background">
     <main className="mx-auto max-w-3xl px-4 py-6 text-[13px] text-foreground sm:px-6 sm:py-8">
       {/* Invoice band: sender, the invoice number and its status */}
       <header className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-4 py-3 sm:px-5 ${BAND}`}>
         <div className="min-w-0">
           <div className="text-[15px] font-semibold">{company.company_name}</div>
-          <div className="text-[11px] text-[#fde3c8]">{[company.company_phone, company.company_email].filter(Boolean).join(" · ")}</div>
+          <div className="text-[11px] text-[#fff4ea]">{[company.company_phone, company.company_email].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="flex items-center gap-2.5 text-right">
-          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#fde3c8]">Invoice</div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#fff4ea]">Invoice</div>
           <div className="text-[15px] font-bold">#{invoice.invoice_number || id.slice(0, 8)}</div>
           <span className="rounded-full bg-[#ffd98a] px-2 py-0.5 text-[11px] font-semibold capitalize text-[#2a1c10]">{status.replace(/_/g, " ")}</span>
         </div>
@@ -155,9 +156,9 @@ export default async function PublicInvoicePage({
         <div>
           <div className={LABEL}>Bill to</div>
           <div className="mt-0.5 font-semibold">{client?.name ?? "—"}</div>
-          {client?.email && <div className="text-[12px] text-[#7a5238]">{client.email}</div>}
-          {client?.phone && <div className="text-[12px] text-[#7a5238]">{client.phone}</div>}
-          {client?.address && <div className="text-[12px] text-[#7a5238]">{client.address}</div>}
+          {client?.email && <div className="text-[12px] text-[var(--inv-muted)]">{client.email}</div>}
+          {client?.phone && <div className="text-[12px] text-[var(--inv-muted)]">{client.phone}</div>}
+          {client?.address && <div className="text-[12px] text-[var(--inv-muted)]">{client.address}</div>}
         </div>
         <div className="sm:text-right">
           <div className={LABEL}>Dates</div>
@@ -170,15 +171,15 @@ export default async function PublicInvoicePage({
       {jobDescription && (
         <section className="mt-4">
           <div className={LABEL}>Job description</div>
-          <p className="mt-1 whitespace-pre-line border-l-[3px] border-[#f0a866] pl-3 text-[12px] leading-relaxed text-[#2a1c10]">{jobDescription}</p>
+          <p className="mt-1 whitespace-pre-line border-l-[3px] border-[#f0a866] pl-3 text-[12px] leading-relaxed text-[var(--inv-ink)]">{jobDescription}</p>
         </section>
       )}
 
       {/* Line items */}
       <section className="mt-4">
-        <div className="overflow-x-auto rounded-lg border border-[#f0d2b4]">
+        <div className="overflow-x-auto rounded-lg border border-[var(--inv-line)]">
           <table className="w-full text-[12px]">
-            <thead className="bg-[#fdf1e5]">
+            <thead className="bg-[var(--inv-tint)]">
               <tr>
                 <th className={`${TABLE_HEAD} text-left`}>Item</th>
                 <th className={`${TABLE_HEAD} text-right`}>Qty</th>
@@ -186,20 +187,20 @@ export default async function PublicInvoicePage({
                 <th className={`${TABLE_HEAD} text-right`}>Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#f7e4cf]">
+            <tbody className="divide-y divide-[var(--inv-line)]">
               {lineItems.length === 0 ? (
-                <tr><td colSpan={4} className="px-2 py-4 text-center text-[12px] text-[#7a5238]">No items on this invoice.</td></tr>
+                <tr><td colSpan={4} className="px-2 py-4 text-center text-[12px] text-[var(--inv-muted)]">No items on this invoice.</td></tr>
               ) : (
                 lineItems.map((item) => (
                   <tr key={item.id} className="align-top">
                     <td className="px-2 py-1.5">
                       <div className="font-semibold">{item.name}</div>
                       {item.description && !item.description.startsWith("change-order:") && (
-                        <div className="text-[11px] leading-snug text-[#7a5238]">{item.description}</div>
+                        <div className="text-[11px] leading-snug text-[var(--inv-muted)]">{item.description}</div>
                       )}
                     </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums text-[#7a5238]">{item.quantity ?? 0}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums text-[#7a5238]">{money(item.unit_price ?? 0)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-[var(--inv-muted)]">{item.quantity ?? 0}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-[var(--inv-muted)]">{money(item.unit_price ?? 0)}</td>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(item.total ?? 0)}</td>
                   </tr>
                 ))
@@ -213,25 +214,25 @@ export default async function PublicInvoicePage({
       {changeOrders.length > 0 && (
         <section className="mt-4">
           <div className={LABEL}>Approved change orders</div>
-          <p className="mt-0.5 text-[11px] text-[#7a5238]">Included in the invoice total below.</p>
-          <div className="mt-1.5 overflow-x-auto rounded-lg border border-[#f0d2b4]">
+          <p className="mt-0.5 text-[11px] text-[var(--inv-muted)]">Included in the invoice total below.</p>
+          <div className="mt-1.5 overflow-x-auto rounded-lg border border-[var(--inv-line)]">
             <table className="w-full text-[12px]">
-              <thead className="bg-[#fdf1e5]">
+              <thead className="bg-[var(--inv-tint)]">
                 <tr>
                   <th className={`${TABLE_HEAD} text-left`}>Change order</th>
                   <th className={`${TABLE_HEAD} text-left`}>Approved</th>
                   <th className={`${TABLE_HEAD} text-right`}>Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f7e4cf]">
+              <tbody className="divide-y divide-[var(--inv-line)]">
                 {changeOrders.map((co, i) => (
                   <tr key={co.change_order_number ?? i} className="align-top">
                     <td className="px-2 py-1.5">
                       <div className="font-semibold">{co.change_order_number ?? "—"}</div>
-                      {co.title && <div className="text-[11px] text-[#7a5238]">{co.title}</div>}
-                      {co.description && <div className="text-[11px] text-[#7a5238]">{co.description}</div>}
+                      {co.title && <div className="text-[11px] text-[var(--inv-muted)]">{co.title}</div>}
+                      {co.description && <div className="text-[11px] text-[var(--inv-muted)]">{co.description}</div>}
                     </td>
-                    <td className="px-2 py-1.5 text-[11px] text-[#7a5238]">
+                    <td className="px-2 py-1.5 text-[11px] text-[var(--inv-muted)]">
                       {co.approved_at ? new Date(co.approved_at).toLocaleDateString() : "—"}
                     </td>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(co.amount ?? 0)}</td>
@@ -245,12 +246,12 @@ export default async function PublicInvoicePage({
 
       {/* Totals and balance */}
       <section className="mt-4 flex justify-end">
-        <div className="w-full max-w-[260px] space-y-0.5 rounded-lg bg-[#fdf1e5] px-3 py-2.5 text-[12px] tabular-nums">
-          <div className="flex justify-between text-[#7a5238]"><span>Subtotal</span><span>{money(subtotal)}</span></div>
-          {tax !== 0 && <div className="flex justify-between text-[#7a5238]"><span>Tax</span><span>{money(tax)}</span></div>}
-          <div className="flex justify-between border-t border-[#f0d2b4] pt-1 font-semibold"><span>Total</span><span>{money(total)}</span></div>
-          <div className="flex justify-between text-[#7a5238]"><span>Amount paid</span><span>−{money(amountPaid)}</span></div>
-          <div className="flex justify-between border-t-2 border-[#b4530e] pt-1 text-[14px] font-bold text-[#b4530e]"><span>Balance due</span><span>{money(balanceDue)}</span></div>
+        <div className="w-full max-w-[260px] space-y-0.5 rounded-lg bg-[var(--inv-tint)] px-3 py-2.5 text-[12px] tabular-nums">
+          <div className="flex justify-between text-[var(--inv-muted)]"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+          {tax !== 0 && <div className="flex justify-between text-[var(--inv-muted)]"><span>Tax</span><span>{money(tax)}</span></div>}
+          <div className="flex justify-between border-t border-[var(--inv-line)] pt-1 font-semibold"><span>Total</span><span>{money(total)}</span></div>
+          <div className="flex justify-between text-[var(--inv-muted)]"><span>Amount paid</span><span>−{money(amountPaid)}</span></div>
+          <div className="flex justify-between border-t-2 border-[var(--inv-accent)] pt-1 text-[14px] font-bold text-[var(--inv-accent)]"><span>Balance due</span><span>{money(balanceDue)}</span></div>
         </div>
       </section>
 
@@ -258,12 +259,12 @@ export default async function PublicInvoicePage({
       <section className="mt-4">
         <div className={LABEL}>Payments received</div>
         {paymentRows.length === 0 ? (
-          <p className="mt-1 text-[12px] text-[#7a5238]">No payments received yet.</p>
+          <p className="mt-1 text-[12px] text-[var(--inv-muted)]">No payments received yet.</p>
         ) : (
-          <ul className="mt-1.5 divide-y divide-[#f7e4cf] rounded-lg border border-[#f0d2b4]">
+          <ul className="mt-1.5 divide-y divide-[var(--inv-line)] rounded-lg border border-[var(--inv-line)]">
             {paymentRows.map((p, i) => (
               <li key={i} className="flex items-center justify-between px-2.5 py-1.5 text-[12px]">
-                <span className="text-[#7a5238]">{p.payment_date ?? "—"}{p.method ? ` · ${formatPaymentMethod(p.method)}` : ""}</span>
+                <span className="text-[var(--inv-muted)]">{p.payment_date ?? "—"}{p.method ? ` · ${formatPaymentMethod(p.method)}` : ""}</span>
                 <span className="font-semibold tabular-nums">{money(p.amount ?? 0)}</span>
               </li>
             ))}
@@ -277,10 +278,11 @@ export default async function PublicInvoicePage({
         </Link>
       </section>
 
-      <footer className="mt-8 border-t border-[#f0d2b4] pt-3 text-center text-[11px] text-[#7a5238]">
+      <footer className="mt-8 border-t border-[var(--inv-line)] pt-3 text-center text-[11px] text-[var(--inv-muted)]">
         <p>{company.company_name} · {company.company_phone}</p>
         <p className="mt-0.5">{company.footer_message}</p>
       </footer>
     </main>
+    </div>
   );
 }

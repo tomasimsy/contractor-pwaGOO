@@ -28,7 +28,7 @@ export default function CatalogPage() {
 
   return (
     <div className="mx-auto max-w-2xl text-[var(--doc-ink)]">
-      <Link href="/today" className="text-[13px] font-semibold text-[var(--doc-accent-strong)]">‹ Today</Link>
+      <Link href="/today" className="tap-area text-[13px] font-semibold text-[var(--doc-accent-strong)]">‹ Today</Link>
       <div className="mb-3 mt-1 flex items-end justify-between gap-3">
         <h1 className="text-[24px] font-bold leading-none tracking-[-0.02em]">Catalog</h1>
         <span className="text-xs text-[var(--doc-muted)] tabular-nums">{items.length} of {CATALOG.length}</span>

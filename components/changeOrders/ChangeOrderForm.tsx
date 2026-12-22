@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -22,6 +22,7 @@ import type { Estimate } from "@/lib/services/estimateService";
  * UI not offering an invalid combination in the first place).
  */
 export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { changeOrder?: ChangeOrder; lineItems?: ChangeOrderLineItem[] }) {
+  const uid = useId();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { changeOrderService, projectService, estimateService } = useServices();
@@ -98,8 +99,9 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Project *</label>
+          <label htmlFor={`${uid}-project`} className="text-xs font-medium text-foreground">Project *</label>
           <select
+            id={`${uid}-project`}
             value={projectId}
             onChange={(e) => { setProjectId(e.target.value); setEstimateId(""); }}
             required
@@ -114,8 +116,9 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
         </div>
 
         <div className="space-y-1 capitalize">
-          <label className="text-xs font-medium text-foreground">Estimate *</label>
+          <label htmlFor={`${uid}-estimate`} className="text-xs font-medium text-foreground">Estimate *</label>
           <select
+            id={`${uid}-estimate`}
             value={estimateId}
             onChange={(e) => setEstimateId(e.target.value)}
             required
@@ -132,8 +135,9 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Title *</label>
+        <label htmlFor={`${uid}-title`} className="text-xs font-medium text-foreground">Title *</label>
         <input
+          id={`${uid}-title`}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           required
@@ -143,8 +147,9 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Description</label>
+        <label htmlFor={`${uid}-description`} className="text-xs font-medium text-foreground">Description</label>
         <textarea
+          id={`${uid}-description`}
           value={description ?? ""}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
@@ -153,14 +158,15 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
       </div>
 
       <div className="space-y-2">
-        <label className="text-xs font-medium text-foreground">Line items (optional — itemized breakdown)</label>
+        <div className="text-xs font-medium text-foreground">Line items (optional — itemized breakdown)</div>
         <ChangeOrderLineItemEditor items={lineItems} onChange={setLineItems} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Flat amount ($)</label>
+          <label htmlFor={`${uid}-flat-amount`} className="text-xs font-medium text-foreground">Flat amount ($)</label>
           <input
+            id={`${uid}-flat-amount`}
             type="number"
             step="any"
             value={totalAmount}
@@ -171,8 +177,8 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
           {lineItems.length > 0 && <p className="text-xs text-muted-foreground">Derived from line items above.</p>}
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Tax ($)</label>
-          <input type="number" step="any" value={tax} onChange={(e) => setTax(parseFloat(e.target.value) || 0)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
+          <label htmlFor={`${uid}-tax`} className="text-xs font-medium text-foreground">Tax ($)</label>
+          <input id={`${uid}-tax`} type="number" step="any" value={tax} onChange={(e) => setTax(parseFloat(e.target.value) || 0)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
         </div>
       </div>
 

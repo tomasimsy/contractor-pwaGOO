@@ -177,6 +177,7 @@ function ExpensesContent() {
         </div>
         <select
           value={typeFilter}
+          aria-label="Expense type"
           onChange={(e) => setTypeFilter(e.target.value as ExpenseType | "all")}
           className="h-9 shrink-0 max-sm:min-w-0 max-sm:flex-1 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
         >
@@ -187,6 +188,7 @@ function ExpensesContent() {
         </select>
         <select
           value={sortKey}
+          aria-label="Sort expenses"
           onChange={(e) => setSortKey(e.target.value as SortKey)}
           className="h-9 shrink-0 max-sm:min-w-0 max-sm:flex-1 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
         >
@@ -253,7 +255,7 @@ function ExpensesContent() {
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 {e.projectId && (
-                  <Link href={`/projects/${e.projectId}`} className="text-xs font-medium text-primary hover:underline">
+                  <Link href={`/projects/${e.projectId}`} className="tap-area text-xs font-medium text-primary hover:underline">
                     Project →
                   </Link>
                 )}
