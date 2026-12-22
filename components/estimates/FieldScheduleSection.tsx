@@ -15,13 +15,16 @@
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { loadFieldAgents } from "@/lib/fieldAgents";
 import type { Project } from "@/lib/services/projectService";
+import { supabase } from "@/lib/supabase/client";
+import { FIELD_TICKET_TYPES, ticketTypeOf, type FieldTicketType } from "@/lib/fieldTicket";
 import { busyByPerson, planScheduleSync, type CurrentAgent } from "@/lib/fieldSchedule";
 
 const CONTROL =
-  "h-9 lg:h-8 w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 lg:px-2.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none";
+  "h-11 lg:h-8 w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 lg:px-2.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none";
 const LABEL = "flex items-baseline gap-2 text-xs font-medium text-[var(--doc-muted)]";
 
 interface Option {
@@ -39,7 +42,11 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   estimateId: string | null;
   projectId: string;
   projects: Project[];
-}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects }, ref) {
+  /** Names of the people picked (field agents, then crew); feeds Quick quote's tech count. */
+  onPeopleChange?: (names: string[]) => void;
+  /** Called when the user changes anything here (not when data loads). */
+  onEdited?: () => void;
+}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects, onPeopleChange, onEdited }, ref) {
   const { teamAssignmentService, employeeService, projectService } = useServices();
 
   const [agentOptions, setAgentOptions] = useState<Option[]>([]);
@@ -53,7 +60,24 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [details, setDetails] = useState("");
+  const [open, setOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [ticketType, setTicketType] = useState<FieldTicketType | null>(null);
+  const [savedTicketType, setSavedTicketType] = useState<FieldTicketType | null>(null);
+
+  // The visit type lives on the estimate (field_ticket_type). Missing column = migration not run yet; stay quiet.
+  useEffect(() => {
+    if (!estimateId) return;
+    let cancelled = false;
+    supabase.from("estimates").select("field_ticket_type").eq("id", estimateId).maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const t = ticketTypeOf((data as { field_ticket_type?: unknown }).field_ticket_type);
+        setTicketType(t);
+        setSavedTicketType(t);
+      });
+    return () => { cancelled = true; };
+  }, [estimateId]);
 
   // Who can go: field agents (logins) and crew (employees).
   useEffect(() => {
@@ -94,9 +118,19 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
     return () => { cancelled = true; };
   }, [estimateId, teamAssignmentService, employeeService]);
 
+  const peopleKey = useMemo(() => {
+    const label = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? "";
+    return [...agentIds.map((id) => label(agentOptions, id)), ...crewIds.map((id) => label(crewOptions, id))].filter(Boolean).join("\u0000");
+  }, [agentIds, crewIds, agentOptions, crewOptions]);
+  useEffect(() => {
+    onPeopleChange?.(peopleKey ? peopleKey.split("\u0000") : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peopleKey]);
+
   // Dates and details come from the chosen project, and follow it when it changes.
   const project = projects.find((p) => p.id === projectId) ?? null;
   const loadedFor = useRef<string | null>(null);
+  const detailsRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const key = project?.id ?? "";
     if (loadedFor.current === key) return;
@@ -128,6 +162,11 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
         { agentIds, crewIds }
       );
       if (!companyId) return null;
+      if (ticketType !== (estimateId === savedEstimateId ? savedTicketType : null)) {
+        const { error } = await supabase.from("estimates").update({ field_ticket_type: ticketType }).eq("id", savedEstimateId);
+        if (error) problems.push(`Visit type not saved: ${error.message}`);
+        else setSavedTicketType(ticketType);
+      }
       for (const userId of plan.addAgents) {
         try {
           await teamAssignmentService.assign({ companyId, estimateId: savedEstimateId, projectId: savedProjectId, userId, amount: 0 });
@@ -163,9 +202,12 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
         const end = startDate ? (endDate && endDate >= startDate ? endDate : startDate) : null;
         const text = details.trim() || null;
         const changes: { startDate?: string | null; endDate?: string | null; description?: string | null } = {};
-        if ((before?.startDate ?? null) !== start) changes.startDate = start;
-        if ((before?.endDate ?? null) !== end) changes.endDate = end;
-        if ((before?.description ?? null) !== text && (text || before)) changes.description = text;
+        // On Auto the job was found at save, so its dates were never on screen:
+        // a blank here means "not filled in", never "clear what the job has".
+        const canClear = !!projectId;
+        if ((before?.startDate ?? null) !== start && (start || canClear)) changes.startDate = start;
+        if ((before?.endDate ?? null) !== end && (end || canClear)) changes.endDate = end;
+        if ((before?.description ?? null) !== text && (text || (before && canClear))) changes.description = text;
         if (Object.keys(changes).length) {
           try {
             await projectService.update(savedProjectId, changes as Parameters<typeof projectService.update>[1]);
@@ -185,21 +227,56 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
       }
       return problems.length ? `Estimate saved. ${problems.join(" ")}` : null;
     },
-  }), [companyId, estimateId, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);
+  }), [companyId, estimateId, ticketType, savedTicketType, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projectId, projects, teamAssignmentService, employeeService, projectService]);
+
+  // What is already set, so nothing is hidden by the section being closed.
+  const summary = [
+    FIELD_TICKET_TYPES.find((t) => t.value === ticketType)?.label,
+    peopleKey.split("\u0000").join(", "),
+    startDate && new Date(`${startDate}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    details.trim() && "Crew notes",
+  ].filter(Boolean).join(" · ");
 
   return (
-    <div className="border-t border-[var(--doc-line)] pt-3">
-      <div className="mb-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-label)]">Who goes and when</span>
-        <span className="text-[11px] text-[var(--doc-hint)]">Optional. Fill in now or once the job is sold. The crew sees it on their phone on these days.</span>
-      </div>
+    <div className="border-t border-[var(--doc-line)] pt-3" onChange={onEdited}>
+      {/* Collapsed until needed: it is optional, and pricing the job comes first. */}
+      <button type="button" onClick={() => {
+        setOpen(!open);
+        requestAnimationFrame(() => autoResizeTextarea(detailsRef.current));
+      }} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between gap-3 text-left lg:min-h-8">
+        <span className="shrink-0 text-[13px] font-semibold text-[var(--doc-ink)]">Who goes and when</span>
+        <span className="min-w-0 truncate text-xs text-[var(--doc-muted)]">{open ? "Hide" : summary || "Optional"}</span>
+      </button>
       {loadError && <p role="alert" className="mb-2 text-[11px] text-danger">{loadError}</p>}
+      <div className={open ? "pt-1" : "hidden"}>
+      <p className="mb-2 text-[11px] text-[var(--doc-hint)]">Fill in now or once the job is sold. The crew sees it on their phone on these days.</p>
+      <div className="mb-2 flex flex-col gap-1">
+        <span className={LABEL}>Visit type</span>
+        <div role="radiogroup" aria-label="Visit type" className="flex flex-wrap gap-1.5">
+          {[{ value: null, label: "None" }, ...FIELD_TICKET_TYPES].map((t) => {
+            const on = ticketType === t.value;
+            return (
+              <button
+                key={t.label}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => { setTicketType(t.value as FieldTicketType | null); onEdited?.(); }}
+                className={`h-11 rounded-md border px-3 text-[13px] lg:h-8 ${on ? "border-[var(--doc-ink)] bg-[var(--doc-ink)] text-[var(--doc-surface)]" : "border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] hover:border-[var(--doc-accent-strong)]"}`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {ticketType && <span className="text-[11px] text-[var(--doc-hint)]">{FIELD_TICKET_TYPES.find((t) => t.value === ticketType)?.hint}</span>}
+      </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 lg:grid-cols-[1.25fr_1.25fr_0.7fr_0.7fr]">
         <PeoplePicker
           label="Field agent"
           options={agentOptions}
           value={agentIds}
-          onChange={setAgentIds}
+          onChange={(ids) => { setAgentIds(ids); onEdited?.(); }}
           locked={locked}
           firstGroup={onThisJob}
           hint={(id) => {
@@ -207,7 +284,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
             return n ? { text: `${n} other job${n === 1 ? "" : "s"} these days`, warn: true } : startDate ? { text: "free" } : null;
           }}
         />
-        <PeoplePicker label="Crew" sublabel="employees" options={crewOptions} value={crewIds} onChange={setCrewIds} />
+        <PeoplePicker label="Crew" sublabel="employees" options={crewOptions} value={crewIds} onChange={(ids) => { setCrewIds(ids); onEdited?.(); }} />
         <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
           Start
           <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={CONTROL} />
@@ -223,6 +300,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
           <span className="text-[11px] font-normal text-[var(--doc-hint)]">Shared by every estimate on this project. Never shows prices.</span>
         </span>
         <textarea
+          ref={detailsRef}
           value={details}
           onChange={(e) => setDetails(e.target.value)}
           rows={2}
@@ -230,6 +308,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
           className="w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 py-1.5 text-[13px] text-[var(--doc-ink)] focus:border-[var(--doc-accent-strong)] focus:outline-none"
         />
       </label>
+      </div>
     </div>
   );
 });
@@ -278,7 +357,7 @@ function PeoplePicker({
         key={o.id}
         type="button"
         onClick={() => { onChange([...value, o.id]); setOpen(false); }}
-        className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px] text-[var(--doc-ink)] hover:bg-[var(--doc-accent-tint)]"
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 lg:min-h-0 text-left text-[13px] text-[var(--doc-ink)] hover:bg-[var(--doc-accent-tint)]"
       >
         <span className="min-w-0 truncate">{o.label}</span>
         {h && <span className={`shrink-0 text-[11px] ${h.warn ? "text-[var(--doc-warn)]" : "text-[var(--doc-hint)]"}`}>{h.text}</span>}
@@ -292,7 +371,7 @@ function PeoplePicker({
         {label}
         {sublabel && <span className="text-[11px] font-normal text-[var(--doc-hint)]">{sublabel}</span>}
       </span>
-      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-1.5 py-1 lg:min-h-8">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-1.5 py-1 lg:min-h-8">
         {value.map((id) => (
           <span key={id} className="inline-flex items-center gap-1 rounded-md border border-[var(--doc-line)] bg-[var(--doc-tint)] py-0.5 pl-2 pr-1 text-[12.5px] text-[var(--doc-ink)]">
             <span className="max-w-[10rem] truncate">{byId.get(id)?.label ?? "…"}</span>

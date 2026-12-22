@@ -34,7 +34,7 @@ function TruncatedText({ text, className = "" }: { text: string; className?: str
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="mt-0.5 text-[11px] font-medium text-[#0B5F5E] hover:underline"
+          className="mt-0.5 text-xs font-medium text-[var(--doc-accent-strong)] hover:underline"
         >
           {expanded ? "Show less" : "Show more"}
         </button>
@@ -47,9 +47,9 @@ function Field({ label, value, emphasize = false }: { label: string; value: stri
   if (!value) return null;
   return (
     <div>
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">{label}</span>
-      <div className={`mt-0.5 text-[13px] leading-snug ${emphasize ? "font-semibold text-[#1B2430]" : "text-[#1B2430]"}`}>
-        <TruncatedText text={value} className={emphasize ? "font-semibold text-[#1B2430]" : ""} />
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">{label}</span>
+      <div className={`mt-0.5 text-[13px] leading-snug ${emphasize ? "font-semibold text-[var(--doc-ink)]" : "text-[var(--doc-ink)]"}`}>
+        <TruncatedText text={value} className={emphasize ? "font-semibold text-[var(--doc-ink)]" : ""} />
       </div>
     </div>
   );
@@ -61,7 +61,10 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
   const hasImages = (area.beforePhotos?.length ?? 0) > 0 || (area.afterPhotos?.length ?? 0) > 0;
   const hasDetail = area.defect || area.location || area.correctiveAction || area.materialsIncluded;
   const hasQuantity = !!area.quantity;
-  const repairCost = area.estimatedRepairCost || areaSubtotal || area.areaTotal;
+  // Repair cost + this area's line items: the same area figure the
+  // customer sees on the portal and PDF (areaSubtotal = its line items).
+  // areaTotal is the legacy V1 figure, for areas with neither.
+  const repairCost = (area.estimatedRepairCost || 0) + areaSubtotal || area.areaTotal;
   const filledItems = items.filter(isFilledAreaLineItem);
   const costSplit = [
     { label: "Material", value: area.materialCost ?? 0 },
@@ -70,28 +73,28 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
   ].filter((c) => Math.abs(c.value) > 0.005);
 
   return (
-    <div className="border-t border-[#E2E5E0] first:border-t-0">
+    <div className="border-t border-[var(--doc-line)] first:border-t-0">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`${ROOF_AREA_ROW_GRID} w-full px-3 py-3 text-left hover:bg-[#F8F9F7]`}
+        className={`${ROOF_AREA_ROW_GRID} w-full px-3 py-3 text-left hover:bg-[var(--doc-tint)]`}
       >
-        <span className="text-xs font-semibold text-[#8A93A0]">{String(index + 1).padStart(2, "0")}</span>
+        <span className="text-xs font-semibold text-[var(--doc-hint)]">{String(index + 1).padStart(2, "0")}</span>
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-[#1B2430]">{area.areaName}</span>
-          {area.location && <span className="block truncate text-xs text-[#5B6675]">{area.location}</span>}
+          <span className="block truncate text-sm font-semibold text-[var(--doc-ink)]">{area.areaName}</span>
+          {area.location && <span className="block truncate text-xs text-[var(--doc-muted)]">{area.location}</span>}
         </span>
-        <span className="hidden text-right text-xs text-[#5B6675] sm:block">
+        <span className="hidden text-right text-xs text-[var(--doc-muted)] sm:block">
           {hasQuantity ? `${area.quantity}${area.quantityUnit ? ` ${area.quantityUnit}` : ""}` : null}
         </span>
-        <span className="text-right text-sm font-semibold text-[#1B2430]">{repairCost ? formatMoney(repairCost) : null}</span>
-        <ChevronDown className={`size-4 text-[#5B6675] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        <span className="text-right text-sm font-semibold text-[var(--doc-ink)]">{repairCost ? formatMoney(repairCost) : null}</span>
+        <ChevronDown className={`size-4 text-[var(--doc-muted)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
       {open && (
         <div className="space-y-3 px-3 pb-4 pl-[52px] sm:pl-[52px]">
-          {area.measurements && <div className="text-xs text-[#5B6675]">Measurements: {area.measurements}</div>}
+          {area.measurements && <div className="text-xs text-[var(--doc-muted)]">Measurements: {area.measurements}</div>}
 
           {(hasDetail || hasQuantity) && (
             <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -101,8 +104,8 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
               <Field label="Materials included" value={area.materialsIncluded} />
               {hasQuantity && (
                 <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">Quantity</span>
-                  <div className="mt-0.5 text-[13px] text-[#1B2430]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">Quantity</span>
+                  <div className="mt-0.5 text-[13px] text-[var(--doc-ink)]">
                     {area.quantity}{area.quantityUnit ? ` ${area.quantityUnit}` : ""}
                   </div>
                 </div>
@@ -116,22 +119,22 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
               on those. */}
           {filledItems.length > 0 && (
             <div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">Line items</span>
-              <ul className="mt-1 divide-y divide-[#E2E5E0]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">Line items</span>
+              <ul className="mt-1 divide-y divide-[var(--doc-line)]">
                 {filledItems.map((li) => (
                   <li key={li.id} className="py-2 text-[13px]">
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 text-[#1B2430]">
+                      <span className="min-w-0 text-[var(--doc-ink)]">
                         <span className="font-medium">{li.name || "—"}</span>
-                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">{li.category}</span>
+                        <span className="ml-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">{li.category}</span>
                       </span>
-                      <strong className="shrink-0 text-[#1B2430]">{formatMoney(li.total)}</strong>
+                      <strong className="shrink-0 text-[var(--doc-ink)]">{formatMoney(li.total)}</strong>
                     </div>
-                    <div className="text-xs text-[#5B6675]">
+                    <div className="text-xs text-[var(--doc-muted)]">
                       {li.quantity}
                       {li.unit ? ` ${li.unit}` : ""} × {formatMoney(li.unitPrice)}
                     </div>
-                    {li.description && <p className="mt-0.5 whitespace-pre-wrap text-xs text-[#5B6675]">{li.description}</p>}
+                    {li.description && <p className="mt-0.5 whitespace-pre-wrap text-xs text-[var(--doc-muted)]">{li.description}</p>}
                   </li>
                 ))}
               </ul>
@@ -140,17 +143,17 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
 
           {/* Only the cost splits and the photo note that have something in them. */}
           {(costSplit.length > 0 || hasImages) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E5E0] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--doc-line)] pt-3">
               {costSplit.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5B6675]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--doc-muted)]">
                   {costSplit.map((c) => (
                     <span key={c.label}>
-                      {c.label} <strong className="text-[#1B2430]">{formatMoney(c.value)}</strong>
+                      {c.label} <strong className="text-[var(--doc-ink)]">{formatMoney(c.value)}</strong>
                     </span>
                   ))}
                 </div>
               )}
-              {hasImages && <span className="text-xs font-medium text-[#0B5F5E]">Images available</span>}
+              {hasImages && <span className="text-xs font-medium text-[var(--doc-accent-strong)]">Images available</span>}
             </div>
           )}
         </div>

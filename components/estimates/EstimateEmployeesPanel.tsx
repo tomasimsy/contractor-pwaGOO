@@ -1,4 +1,5 @@
 "use client";
+import { notifyAssigned } from "@/lib/fieldJobs/notifyAssigned";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -90,6 +91,7 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
     try {
       // Assigning only links the employee to this estimate. It never changes pay.
       await employeeService.assignToEstimate({ companyId, estimateId, employeeId: pick });
+      notifyAssigned(estimateId, { employeeIds: [pick] });
       setPick("");
       await load();
       onChanged?.();
@@ -163,7 +165,7 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
               type="button"
               disabled={busy}
               onClick={() => savePay(e.id, null)}
-              className="font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline disabled:opacity-40"
+              className="font-medium text-[var(--doc-accent-strong)] underline-offset-2 hover:text-[var(--doc-accent-strong)] hover:underline disabled:opacity-40"
             >
               Switch to hourly
             </button>
@@ -180,6 +182,7 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
               </select>
               <input
                 inputMode="decimal"
+                aria-label="Job pay amount"
                 placeholder="Job pay $"
                 value={payDraft[e.id] ?? ""}
                 onChange={(ev) => setPayDraft((d) => ({ ...d, [e.id]: ev.target.value }))}
@@ -208,7 +211,7 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
         error={error}
         pickerLabel="Employee"
         picker={
-          <select value={pick} onChange={(e) => setPick(e.target.value)} className={FIELD_CLASS}>
+          <select value={pick} onChange={(e) => setPick(e.target.value)} className={FIELD_CLASS} aria-label="Employee">
             <option value="">Choose an employee…</option>
             {available.map((e) => (
               <option key={e.id} value={e.id}>{e.name}</option>

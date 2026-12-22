@@ -50,7 +50,7 @@ export function ExpenseBreakdownDonut({ byType, total }: ExpenseBreakdownDonutPr
 
   if (total === 0 || segments.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-8 text-center text-xs text-emerald-300/50">
+      <div className="flex flex-col items-center justify-center py-8 text-center text-xs text-emerald-200/80">
         No expenses recorded for this period.
       </div>
     );
@@ -89,7 +89,7 @@ export function ExpenseBreakdownDonut({ byType, total }: ExpenseBreakdownDonutPr
 
       <div className="w-full min-w-0">
         <div className="mb-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300/60">Total Expense</div>
+          <div className="text-[12px] font-medium text-emerald-200/80">Total Expense</div>
           <div className="text-xl font-bold text-emerald-50">{money(total)}</div>
         </div>
         <ul className="space-y-2">
@@ -101,7 +101,7 @@ export function ExpenseBreakdownDonut({ byType, total }: ExpenseBreakdownDonutPr
                   style={{ backgroundColor: SEGMENT_COLORS[i] ?? SEGMENT_COLORS[SEGMENT_COLORS.length - 1] }}
                 />
                 <span className="truncate font-medium text-emerald-50">{seg.label}</span>
-                <span className="shrink-0 text-emerald-300/50">{money(seg.amount)}</span>
+                <span className="shrink-0 text-emerald-200/80">{money(seg.amount)}</span>
               </span>
               <span className="shrink-0 font-semibold text-emerald-100">{Math.round((seg.amount / total) * 100)}%</span>
             </li>

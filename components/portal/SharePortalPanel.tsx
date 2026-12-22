@@ -89,7 +89,7 @@ export function SharePortalPanel({
           </a>
         ) : (
           <span
-            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} ${SM_BTN_BASE} cursor-not-allowed border-[#c5e3d3] bg-[#f6fbf8] font-medium text-[#8A93A0]`}
+            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} ${SM_BTN_BASE} cursor-not-allowed border-[var(--doc-line)] bg-[var(--doc-tint)] font-medium text-[var(--doc-hint)]`}
             title="No phone number on file"
           >
             <MessageSquare className="size-2.5" /> SMS
@@ -107,9 +107,9 @@ export function SharePortalPanel({
       </div>
 
       {/* URL display - super compact */}
-      <div className="rounded bg-[#F8F9F7] px-1.5 py-0.5">
+      <div className="rounded bg-[var(--doc-tint)] px-1.5 py-0.5">
         <p
-          className="truncate font-mono text-[9px] text-[#0B5F5E]"
+          className="truncate font-mono text-[11px] text-[var(--doc-accent-strong)]"
           title={portalUrl}
         >
           {maskPortalUrl(portalUrl)}
@@ -117,11 +117,11 @@ export function SharePortalPanel({
       </div>
 
       {error && (
-        <p className="text-[9px] text-rose-600">{error}</p>
+        <p className="text-[11px] text-[var(--doc-danger)]">{error}</p>
       )}
       
       {!phone && (
-        <p className="text-[8px] text-[#0B5F5E]">
+        <p className="text-[11px] text-[var(--doc-accent-strong)]">
           No phone on file
         </p>
       )}

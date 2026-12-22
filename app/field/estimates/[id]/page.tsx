@@ -389,7 +389,7 @@ function FieldEstimatePage() {
     );
 
   const photosSection = photos.length > 0 && (
-    <Section label={`Photos · ${photos.length}`} aside={<button type="button" onClick={() => setViewer(0)} className="text-[12.5px] font-semibold text-[var(--doc-accent)]">See all</button>}>
+    <Section label={`Photos · ${photos.length}`} aside={<button type="button" onClick={() => setViewer(0)} className="text-[12.5px] font-semibold text-[var(--doc-accent-strong)]">See all</button>}>
       <div className={`${SURFACE} p-3`}>
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
           {photos.map((p, i) => (
@@ -427,13 +427,13 @@ function FieldEstimatePage() {
         className={`fixed inset-x-0 top-0 z-30 border-b border-[var(--doc-line)] bg-[var(--doc-page)]/95 pt-[env(safe-area-inset-top)] backdrop-blur transition-opacity duration-150 lg:left-[200px] ${compact ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         <div className="mx-auto flex h-12 max-w-[1180px] items-center gap-3 px-4 lg:px-7">
-          <Link href="/field" className="text-sm font-semibold text-[var(--doc-accent)]" tabIndex={compact ? 0 : -1}>‹</Link>
+          <Link href="/field" className="tap-area text-sm font-semibold text-[var(--doc-accent-strong)]" tabIndex={compact ? 0 : -1}>‹</Link>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{heading}</span>
           <span className="text-sm font-semibold tabular-nums">{formatMoney(estimate.total)}</span>
         </div>
       </div>
 
-      <Link href="/field" className="mb-2 inline-flex min-h-8 items-center text-sm font-semibold text-[var(--doc-accent)]">
+      <Link href="/field" className="tap-area mb-2 inline-flex min-h-8 items-center text-sm font-semibold text-[var(--doc-accent-strong)]">
         ‹ Active<span className="hidden lg:inline">&nbsp;estimates</span>
       </Link>
 
@@ -459,7 +459,7 @@ function FieldEstimatePage() {
         <div className="mb-3 rounded-[14px] bg-[var(--doc-ink)] p-4 text-[var(--doc-surface)] lg:mb-5 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:rounded-xl lg:px-5 lg:py-3">
           <div className="min-w-0">
             <span className="block text-[15px] font-semibold lg:inline">{barTitle}</span>
-            <span className="mt-0.5 block text-[13px] text-[#c9d0d8] lg:ml-2 lg:mt-0 lg:inline">{contact}</span>
+            <span className="mt-0.5 block text-[13px] opacity-80 lg:ml-2 lg:mt-0 lg:inline">{contact}</span>
           </div>
           <div className="mt-3 flex shrink-0 gap-2 lg:mt-0">
             <button type="button" onClick={() => setSendMode("email")} className="min-h-11 flex-1 rounded-full bg-[var(--doc-surface)] px-5 text-sm font-semibold text-[var(--doc-ink)] lg:min-h-9 lg:flex-none">

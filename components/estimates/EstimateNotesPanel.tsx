@@ -102,20 +102,20 @@ export function EstimateNotesPanel({
   }
 
   return (
-    <section className="rounded-xl border border-[#E2E5E0] bg-white">
+    <section className="rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)]">
       {/* Header — the whole row toggles the notes open and closed */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`flex w-full items-center justify-between px-4 py-2.5 text-left ${open ? "border-b border-[#E2E5E0]" : ""}`}
+        className={`flex w-full items-center justify-between min-h-11 px-4 py-2.5 text-left ${open ? "border-b border-[var(--doc-line)]" : ""}`}
       >
-        <h2 className="flex items-center gap-2 font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">
-          <StickyNote className="size-3.5 text-[#0B5F5E]" /> Notes
+        <h2 className="flex items-center gap-2 font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">
+          <StickyNote className="size-3.5 text-[var(--doc-accent-strong)]" /> Notes
         </h2>
-        <span className="flex items-center gap-2 text-[10px] font-medium text-[#8A93A0]">
+        <span className="flex items-center gap-2 text-[11px] font-medium text-[var(--doc-hint)]">
           {notes?.length || 0}
-          <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown aria-hidden="true" className={`size-4 text-[var(--doc-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
 
@@ -130,7 +130,7 @@ export function EstimateNotesPanel({
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Write a note…"
               rows={2}
-              className="w-full resize-none rounded-lg border border-[#D0D5CD] bg-white px-3 py-2 pr-20 text-sm text-[#1B2430] placeholder:text-[#8A93A0] focus:border-[#0E7C7B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E7C7B]/20 transition-all"
+              className="w-full resize-none rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 pr-20 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:bg-[var(--doc-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--doc-accent)]/20 transition-all"
             />
             <button
               type="button"
@@ -142,19 +142,19 @@ export function EstimateNotesPanel({
               Add
             </button>
           </div>
-          {error && <p className="text-[10px] text-red-600 font-medium">{error}</p>}
+          {error && <p className="text-[11px] text-[var(--doc-danger)] font-medium">{error}</p>}
         </div>
 
         {/* Notes List */}
         {notes === null ? (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="size-5 animate-spin text-[#8A93A0]" />
+            <Loader2 className="size-5 animate-spin text-[var(--doc-hint)]" />
           </div>
         ) : notes.length === 0 ? (
           <div className="py-8 text-center">
-            <StickyNote className="mx-auto size-8 text-[#8A93A0]" strokeWidth={1.5} />
-            <p className="mt-2 text-sm font-medium text-[#8A93A0]">No notes yet</p>
-            <p className="text-xs text-[#8A93A0]">Add your first note above</p>
+            <StickyNote className="mx-auto size-8 text-[var(--doc-hint)]" strokeWidth={1.5} />
+            <p className="mt-2 text-sm font-medium text-[var(--doc-hint)]">No notes yet</p>
+            <p className="text-xs text-[var(--doc-hint)]">Add your first note above</p>
           </div>
         ) : (
           <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -163,7 +163,7 @@ export function EstimateNotesPanel({
               return (
                 <div
                   key={note.id}
-                  className="group rounded-lg border border-[#E2E5E0] bg-white p-3 transition-all hover:border-[#D0D5CD] hover:shadow-sm"
+                  className="rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3 transition-all hover:border-[var(--doc-line)] hover:shadow-sm"
                 >
                   {isEditing ? (
                     <div className="space-y-2">
@@ -172,13 +172,13 @@ export function EstimateNotesPanel({
                         onChange={(e) => setEditDraft(e.target.value)}
                         rows={2}
                         autoFocus
-                        className="w-full resize-none rounded-lg border border-[#D0D5CD] bg-white px-3 py-2 text-sm text-[#1B2430] focus:border-[#0E7C7B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E7C7B]/20 transition-all"
+                        className="w-full resize-none rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 text-sm text-[var(--doc-ink)] focus:border-[var(--doc-accent)] focus:bg-[var(--doc-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--doc-accent)]/20 transition-all"
                       />
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={cancelEdit}
-                          className={buttonClass("secondary", "h-7 px-2.5 text-xs")}
+                          className={buttonClass("secondary", "h-11 px-2.5 text-xs lg:h-7")}
                         >
                           Cancel
                         </button>
@@ -186,7 +186,7 @@ export function EstimateNotesPanel({
                           type="button"
                           onClick={() => saveEdit(note.id)}
                           disabled={!editDraft.trim() || editSaving}
-                          className={buttonClass("primary", "h-7 px-2.5 text-xs")}
+                          className={buttonClass("primary", "h-11 px-2.5 text-xs lg:h-7")}
                         >
                           {editSaving ? <Loader2 className="size-3.5 animate-spin" /> : "Save"}
                         </button>
@@ -194,24 +194,24 @@ export function EstimateNotesPanel({
                     </div>
                   ) : (
                     <>
-                      <p className="text-sm text-[#1B2430] leading-relaxed">{note.body}</p>
+                      <p className="text-sm text-[var(--doc-ink)] leading-relaxed">{note.body}</p>
                       <div className="mt-2 flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[10px] text-[#5B6675]">
-                          <span className="font-semibold text-[#1B2430]">
+                        <div className="flex items-center gap-2 text-[11px] text-[var(--doc-muted)]">
+                          <span className="font-semibold text-[var(--doc-ink)]">
                             {note.authorName ?? "Team Member"}
                           </span>
-                          <span className="text-[#8A93A0]">·</span>
+                          <span className="text-[var(--doc-hint)]">·</span>
                           <span>{formatWhen(note.createdAt)}</span>
                           {note.updatedAt && (
-                            <span className="text-[#8A93A0]">(edited)</span>
+                            <span className="text-[var(--doc-hint)]">(edited)</span>
                           )}
                         </div>
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center gap-0.5">
                           <button
                             type="button"
                             onClick={() => startEdit(note)}
                             aria-label="Edit note"
-                            className="rounded p-1 text-[#8A93A0] hover:bg-[#F4F5F2] hover:text-[#1B2430]/70 transition-all"
+                            className="inline-flex h-11 w-9 items-center justify-center rounded lg:size-7 text-[var(--doc-hint)] hover:bg-[var(--doc-tint)] hover:text-[var(--doc-ink)]/70 transition-all"
                           >
                             <Pencil className="size-3.5" />
                           </button>
@@ -220,7 +220,7 @@ export function EstimateNotesPanel({
                             onClick={() => handleDelete(note.id)}
                             disabled={deletingId === note.id}
                             aria-label="Delete note"
-                            className="rounded p-1 text-[#8A93A0] hover:bg-red-50 hover:text-red-600 transition-all disabled:opacity-50"
+                            className="inline-flex h-11 w-9 items-center justify-center rounded lg:size-7 text-[var(--doc-hint)] hover:bg-[var(--doc-danger-tint)] hover:text-[var(--doc-danger)] transition-all disabled:opacity-50"
                           >
                             {deletingId === note.id ? (
                               <Loader2 className="size-3.5 animate-spin" />

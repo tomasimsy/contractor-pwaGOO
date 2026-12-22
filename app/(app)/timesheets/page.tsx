@@ -1001,7 +1001,7 @@ function TimesheetsContent() {
                           </td>
                           <td className="py-2 text-right tabular-nums">{entry.hours !== null ? entry.hours.toFixed(2) : "open"}</td>
                           <td className="py-2 pl-6">
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${approved ? "bg-success/15 text-success" : "bg-warning/20 text-warning"}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${approved ? "bg-success/15 text-success" : "bg-warning/20 text-warning-foreground"}`}>
                               {approved ? "Approved" : "Pending"}
                             </span>
                           </td>
@@ -1073,7 +1073,7 @@ function TimesheetsContent() {
                 <select
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  className="rounded-md border border-input bg-background px-2 py-1 text-base font-medium text-foreground"
+                  className="max-w-full rounded-md border border-input bg-background px-2 py-1 text-base font-medium text-foreground"
                   aria-label="Employee"
                 >
                   {employees.map((e) => (
@@ -1085,7 +1085,7 @@ function TimesheetsContent() {
             </div>
             {/* Employees log time with the clock only; the office adds or fixes hours by hand. */}
             {!isSelf && (
-              <button type="button" onClick={openAdd} disabled={!employee} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:opacity-50">
+              <button type="button" onClick={openAdd} disabled={!employee} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-primary hover:underline disabled:opacity-50">
                 <Plus className="size-4" aria-hidden="true" /> Add hours
               </button>
             )}
@@ -1152,12 +1152,12 @@ function TimesheetsContent() {
                 className={INPUT}
                 aria-label="Time you left"
               />
-              <button type="button" disabled={busy || !staleEnd} onClick={closeStaleShift} className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-white disabled:opacity-60">
+              <button type="button" disabled={busy || !staleEnd} onClick={closeStaleShift} className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-success-foreground disabled:opacity-60">
                 Save clock-out
               </button>
             </div>
           ) : openShift ? (
-            <div className="space-y-3 rounded-xl bg-success p-4 text-white shadow-md">
+            <div className="space-y-3 rounded-xl bg-success p-4 text-success-foreground shadow-md">
               <div className="flex items-baseline justify-between gap-2">
                 <div className="text-xs font-medium uppercase tracking-wide opacity-90">On the clock</div>
                 <div className="text-xs opacity-90">since {clockTime(openShift.startedAt)}</div>
@@ -1170,12 +1170,12 @@ function TimesheetsContent() {
                     <div className="truncate text-base font-medium">{jobLabel(job)}</div>
                     {job?.jobDetails && (
                       <details className="text-sm opacity-90">
-                        <summary className="cursor-pointer select-none">Job details</summary>
+                        <summary className="tap-area cursor-pointer select-none">Job details</summary>
                         <p className="mt-1 whitespace-pre-line">{job.jobDetails}</p>
                       </details>
                     )}
                     {job?.address && (
-                      <a href={directionsUrl(job.address)} target="_blank" rel="noreferrer" className="block truncate text-sm underline decoration-white/50 underline-offset-2">
+                      <a href={directionsUrl(job.address)} target="_blank" rel="noreferrer" className="block truncate text-sm underline decoration-current/50 underline-offset-2">
                         {job.address} · Directions
                       </a>
                     )}
@@ -1189,13 +1189,13 @@ function TimesheetsContent() {
                     onChange={(e) => setClockOutNote(e.target.value)}
                     rows={2}
                     placeholder="What did you get done? (optional)"
-                    className="w-full rounded-lg border-0 bg-white/95 px-3 py-2 text-sm text-foreground outline-none"
+                    className="w-full rounded-lg border-0 bg-card px-3 py-2 text-sm text-foreground outline-none"
                   />
                   <div className="grid grid-cols-[auto_1fr] gap-2">
-                    <button type="button" onClick={() => setClockOutOpen(false)} className="rounded-lg border border-white/60 px-3 py-2.5 text-sm font-medium">
+                    <button type="button" onClick={() => setClockOutOpen(false)} className="rounded-lg border border-current/50 px-3 py-2.5 text-sm font-medium">
                       Back
                     </button>
-                    <button type="button" disabled={busy} onClick={clockOut} className="rounded-lg bg-white py-2.5 text-[15px] font-medium text-success disabled:opacity-60">
+                    <button type="button" disabled={busy} onClick={clockOut} className="rounded-lg bg-card py-2.5 text-[15px] font-medium text-success disabled:opacity-60">
                       Clock out
                     </button>
                   </div>
@@ -1206,17 +1206,17 @@ function TimesheetsContent() {
                     {jobOptions}
                   </select>
                   <div className="grid grid-cols-[auto_1fr] gap-2">
-                    <button type="button" onClick={() => setSwitching(false)} className="rounded-lg border border-white/60 px-3 py-2.5 text-sm font-medium">
+                    <button type="button" onClick={() => setSwitching(false)} className="rounded-lg border border-current/50 px-3 py-2.5 text-sm font-medium">
                       Back
                     </button>
-                    <button type="button" disabled={busy || (!allowCompanyTime && !switchJob)} onClick={switchToJob} className="rounded-lg bg-white py-2.5 text-[15px] font-medium text-success disabled:opacity-60">
+                    <button type="button" disabled={busy || (!allowCompanyTime && !switchJob)} onClick={switchToJob} className="rounded-lg bg-card py-2.5 text-[15px] font-medium text-success disabled:opacity-60">
                       Switch now
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
-                  <button type="button" disabled={busy} onClick={startBreak} className="rounded-lg border border-white/60 py-2.5 text-sm font-medium disabled:opacity-60">
+                  <button type="button" disabled={busy} onClick={startBreak} className="rounded-lg border border-current/50 py-2.5 text-sm font-medium disabled:opacity-60">
                     Break
                   </button>
                   <button
@@ -1226,11 +1226,11 @@ function TimesheetsContent() {
                       setSwitchJob(jobs.find((j) => j.id !== openShift.estimateId && !j.completed)?.id ?? "");
                       setSwitching(true);
                     }}
-                    className="rounded-lg border border-white/60 py-2.5 text-sm font-medium disabled:opacity-60"
+                    className="rounded-lg border border-current/50 py-2.5 text-sm font-medium disabled:opacity-60"
                   >
                     Switch job
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setClockOutOpen(true)} className="rounded-lg bg-white py-2.5 text-sm font-semibold text-success disabled:opacity-60">
+                  <button type="button" disabled={busy} onClick={() => setClockOutOpen(true)} className="rounded-lg bg-card py-2.5 text-sm font-semibold text-success disabled:opacity-60">
                     Clock out
                   </button>
                 </div>
@@ -1244,7 +1244,7 @@ function TimesheetsContent() {
               </div>
               <div className="text-3xl font-semibold tabular-nums text-foreground">{elapsed(onBreak.since, now)}</div>
               <div className="truncate text-sm text-muted-foreground">{jobLabel(onBreak.estimateId ? jobById.get(onBreak.estimateId) : null)}</div>
-              <button type="button" disabled={busy} onClick={backFromBreak} className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-white disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={backFromBreak} className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-success-foreground disabled:opacity-60">
                 Back to work
               </button>
               <button type="button" onClick={endBreakWithoutReturning} className="w-full text-center text-xs text-muted-foreground hover:text-foreground">
@@ -1278,7 +1278,7 @@ function TimesheetsContent() {
                 type="button"
                 disabled={busy || !employee || !clockJob}
                 onClick={clockIn}
-                className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-white disabled:opacity-60"
+                className="w-full rounded-lg bg-success py-2.5 text-[15px] font-medium text-success-foreground disabled:opacity-60"
               >
                 Clock in
               </button>
@@ -1321,11 +1321,11 @@ function TimesheetsContent() {
                     type="button"
                     onClick={() => setSelectedDay(day)}
                     className={`flex flex-col items-center rounded-lg border py-1.5 text-[11px] transition-colors ${
-                      active ? "border-success bg-success text-white" : "border-border bg-card text-muted-foreground"
+                      active ? "border-success bg-success text-success-foreground" : "border-border bg-card text-muted-foreground"
                     }`}
                   >
                     <span>{DAY_NAME(day)}</span>
-                    <span className={`text-[13px] font-medium ${active ? "text-white" : "text-foreground"}`}>{day.slice(8)}</span>
+                    <span className={`text-[13px] font-medium ${active ? "text-success-foreground" : "text-foreground"}`}>{day.slice(8)}</span>
                     <span className="text-[11px]">{hours ? hours.toFixed(1) : "–"}</span>
                   </button>
                 );
@@ -1357,7 +1357,7 @@ function TimesheetsContent() {
                       )}
                       {row.job.jobDetails && (
                         <details className="text-xs text-muted-foreground">
-                          <summary className="cursor-pointer select-none">Job details</summary>
+                          <summary className="tap-area cursor-pointer select-none">Job details</summary>
                           <p className="mt-1 whitespace-pre-line text-foreground">{row.job.jobDetails}</p>
                         </details>
                       )}
@@ -1458,7 +1458,7 @@ function TimesheetsContent() {
                           return (
                             <span
                               className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                paidBy ? "bg-primary/15 text-primary" : approved ? "bg-success/15 text-success" : "bg-warning/20 text-warning"
+                                paidBy ? "bg-primary/15 text-primary" : approved ? "bg-success/15 text-success" : "bg-warning/20 text-warning-foreground"
                               }`}
                             >
                               {paidBy ? "Paid" : approved ? "Approved" : isOpenShift(entry) ? "Open" : "Pending"}
@@ -1488,7 +1488,7 @@ function TimesheetsContent() {
                 <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                   Pay period {shortDate(payPeriod.start)} – {shortDate(payPeriod.end)}
                 </div>
-                <Link href="/my-pay" className="text-xs font-medium text-primary hover:underline">My pay →</Link>
+                <Link href="/my-pay" className="tap-area text-xs font-medium text-primary hover:underline">My pay →</Link>
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <div>

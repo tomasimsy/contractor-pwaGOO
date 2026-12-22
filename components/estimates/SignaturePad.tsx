@@ -10,6 +10,7 @@
  * way.
  */
 import { useState, useRef, useEffect } from "react";
+import { useDialog } from "@/components/ui/useDialog";
 import type { Estimate } from "@/lib/services/estimateService";
 
 type Signature = NonNullable<Estimate["signature"]>;
@@ -27,9 +28,13 @@ interface SignaturePadProps {
   existingSignature?: Signature | null;
   buttonText?: string;
   showRemoveButton?: boolean;
+  /** Why the current signature can't be replaced; shown when Re-sign is tapped. */
+  resignBlockedReason?: string | null;
+  /** What replacing the current signature does, shown before it is saved. */
+  resignNote?: string;
 }
 
-const BRAND_GREEN = "#009966";
+const BRAND_GREEN = "#16794f";
 
 export function SignaturePad({
   onSave,
@@ -37,6 +42,8 @@ export function SignaturePad({
   existingSignature,
   buttonText = "Sign Document",
   showRemoveButton = true,
+  resignBlockedReason = null,
+  resignNote,
 }: SignaturePadProps) {
   const [showModal, setShowModal] = useState(false);
   const [signatureType, setSignatureType] = useState<"type" | "draw">("type");
@@ -56,9 +63,13 @@ export function SignaturePad({
   // control is disabled until onSave's promise actually resolves, and
   // only closes on a confirmed true.
   const [saving, setSaving] = useState(false);
+  const signRef = useDialog(showModal, () => { if (!saving) setShowModal(false); });
+  const removeRef = useDialog(showRemoveConfirm, () => setShowRemoveConfirm(false));
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  /** Something was drawn, so an empty pad is never saved as a signature. */
+  const drawnRef = useRef(false);
 
   function initCanvas() {
     if (!canvasRef.current) return;
@@ -76,6 +87,7 @@ export function SignaturePad({
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctxRef.current = ctx;
+    drawnRef.current = false;
   }
 
   useEffect(() => {
@@ -120,6 +132,7 @@ export function SignaturePad({
     if (!coords) return;
     ctxRef.current.lineTo(coords.x, coords.y);
     ctxRef.current.stroke();
+    drawnRef.current = true;
     ctxRef.current.beginPath();
     ctxRef.current.moveTo(coords.x, coords.y);
   }
@@ -134,12 +147,13 @@ export function SignaturePad({
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     setTypedName("");
+    drawnRef.current = false;
   }
 
   async function handleSave() {
     if (saving) return; // belt-and-suspenders against a double-click racing this same handler
     let value = "";
-    if (signatureType === "draw" && canvasRef.current) {
+    if (signatureType === "draw" && canvasRef.current && drawnRef.current) {
       value = canvasRef.current.toDataURL();
     } else if (signatureType === "type" && typedName.trim()) {
       value = typedName.trim();
@@ -170,6 +184,72 @@ export function SignaturePad({
     }
   }
 
+  const signDialog = showModal && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div ref={signRef} role="dialog" aria-modal="true" aria-label="Customer signature" tabIndex={-1} className="w-full max-w-md outline-none rounded-xl border border-border bg-card p-5 shadow-lg">
+        {errorMsg && <div className="mb-3 rounded-lg bg-danger/15 p-2 text-xs font-medium text-danger">{errorMsg}</div>}
+        <h3 className="mb-3 text-base font-semibold text-foreground">Customer Signature</h3>
+        {existingSignature && resignNote && <p className="mb-3 text-xs text-muted-foreground">{resignNote}</p>}
+        <div className="mb-4 flex gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setSignatureType("type")}
+            className="flex-1 rounded-lg py-2 text-sm disabled:opacity-60"
+            style={signatureType === "type" ? { backgroundColor: BRAND_GREEN, color: "#fff" } : undefined}
+          >
+            Type
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setSignatureType("draw")}
+            className="flex-1 rounded-lg py-2 text-sm disabled:opacity-60"
+            style={signatureType === "draw" ? { backgroundColor: BRAND_GREEN, color: "#fff" } : undefined}
+          >
+            Draw
+          </button>
+        </div>
+        {signatureType === "type" ? (
+          <input
+            type="text"
+            placeholder="Type full name"
+            aria-label="Full name"
+            value={typedName}
+            onChange={(e) => setTypedName(e.target.value)}
+            autoFocus
+            disabled={saving}
+            className="w-full rounded-lg border border-input bg-background p-2 text-sm outline-none disabled:opacity-60"
+          />
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-input" onTouchMove={(e) => e.preventDefault()}>
+            <canvas
+              ref={canvasRef}
+              className="w-full touch-none bg-white"
+              style={{ height: "150px", cursor: saving ? "default" : "crosshair" }}
+              onMouseDown={saving ? undefined : startDrawing}
+              onMouseMove={saving ? undefined : draw}
+              onMouseUp={saving ? undefined : stopDrawing}
+              onMouseLeave={saving ? undefined : stopDrawing}
+              onTouchStart={saving ? undefined : startDrawing}
+              onTouchMove={saving ? undefined : draw}
+              onTouchEnd={saving ? undefined : stopDrawing}
+            />
+            <div className="flex justify-between bg-muted px-2 py-1">
+              <button type="button" disabled={saving} onClick={clearCanvas} className="text-xs text-danger hover:opacity-80 disabled:opacity-60">Clear</button>
+            </div>
+          </div>
+        )}
+        <div className="mt-4 flex gap-2">
+          <button type="button" disabled={saving} onClick={() => setShowModal(false)} className="flex-1 rounded-lg bg-muted py-2 text-sm text-foreground hover:bg-muted/70 disabled:opacity-60">Cancel</button>
+          <button type="button" disabled={saving} onClick={handleSave} className="flex-1 rounded-lg py-2 text-sm text-white disabled:opacity-60" style={{ backgroundColor: BRAND_GREEN }}>
+            {saving ? "Saving…" : "Save Signature"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (existingSignature) {
     return (
       <>
@@ -192,17 +272,25 @@ export function SignaturePad({
           <div className="mt-2 text-[11px] text-muted-foreground">Signed on {new Date(existingSignature.date).toLocaleDateString()}</div>
           <button
             type="button"
-            onClick={() => { setSignatureType("draw"); setShowModal(true); }}
+            onClick={() => {
+              setErrorMsg(resignBlockedReason ?? "");
+              if (resignBlockedReason) return;
+              setSignatureType("draw");
+              setShowModal(true);
+            }}
             className="mt-2 rounded-lg px-3 py-1 text-xs font-medium text-white"
             style={{ backgroundColor: BRAND_GREEN }}
           >
             Re-sign
           </button>
+          {errorMsg && !showModal && <p role="alert" className="mt-2 text-xs text-danger">{errorMsg}</p>}
         </div>
+
+        {signDialog}
 
         {showRemoveConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-sm rounded-xl bg-card p-5">
+            <div ref={removeRef} role="dialog" aria-modal="true" aria-label="Remove signature" tabIndex={-1} className="w-full max-w-sm outline-none rounded-xl bg-card p-5">
               <h3 className="mb-2 text-lg font-semibold text-foreground">Remove signature?</h3>
               <p className="mb-4 text-sm text-muted-foreground">This will remove the signature. The customer will need to sign again.</p>
               <div className="flex gap-3">
@@ -234,69 +322,7 @@ export function SignaturePad({
         {buttonText}
       </button>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-lg">
-            {errorMsg && <div className="mb-3 rounded-lg bg-danger/15 p-2 text-xs font-medium text-danger">{errorMsg}</div>}
-            <h3 className="mb-3 text-base font-semibold text-foreground">Customer Signature</h3>
-            <div className="mb-4 flex gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setSignatureType("type")}
-                className="flex-1 rounded-lg py-2 text-sm disabled:opacity-60"
-                style={signatureType === "type" ? { backgroundColor: BRAND_GREEN, color: "#fff" } : undefined}
-              >
-                Type
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setSignatureType("draw")}
-                className="flex-1 rounded-lg py-2 text-sm disabled:opacity-60"
-                style={signatureType === "draw" ? { backgroundColor: BRAND_GREEN, color: "#fff" } : undefined}
-              >
-                Draw
-              </button>
-            </div>
-            {signatureType === "type" ? (
-              <input
-                type="text"
-                placeholder="Type full name"
-                value={typedName}
-                onChange={(e) => setTypedName(e.target.value)}
-                autoFocus
-                disabled={saving}
-                className="w-full rounded-lg border border-input bg-background p-2 text-sm outline-none disabled:opacity-60"
-              />
-            ) : (
-              <div className="overflow-hidden rounded-lg border border-input" onTouchMove={(e) => e.preventDefault()}>
-                <canvas
-                  ref={canvasRef}
-                  className="w-full touch-none bg-white"
-                  style={{ height: "150px", cursor: saving ? "default" : "crosshair" }}
-                  onMouseDown={saving ? undefined : startDrawing}
-                  onMouseMove={saving ? undefined : draw}
-                  onMouseUp={saving ? undefined : stopDrawing}
-                  onMouseLeave={saving ? undefined : stopDrawing}
-                  onTouchStart={saving ? undefined : startDrawing}
-                  onTouchMove={saving ? undefined : draw}
-                  onTouchEnd={saving ? undefined : stopDrawing}
-                />
-                <div className="flex justify-between bg-muted px-2 py-1">
-                  <button type="button" disabled={saving} onClick={clearCanvas} className="text-xs text-danger hover:opacity-80 disabled:opacity-60">Clear</button>
-                </div>
-              </div>
-            )}
-            <div className="mt-4 flex gap-2">
-              <button type="button" disabled={saving} onClick={() => setShowModal(false)} className="flex-1 rounded-lg bg-muted py-2 text-sm text-foreground hover:bg-muted/70 disabled:opacity-60">Cancel</button>
-              <button type="button" disabled={saving} onClick={handleSave} className="flex-1 rounded-lg py-2 text-sm text-white disabled:opacity-60" style={{ backgroundColor: BRAND_GREEN }}>
-                {saving ? "Saving…" : "Save Signature"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {signDialog}
     </>
   );
 }

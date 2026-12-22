@@ -72,6 +72,14 @@ const ROLE_LABEL = roleLabel;
 type Member = { id: string; email: string | null; role: string | null; fullName: string | null; disabledAt: string | null };
 type MemberRow = Member & { owed: number; count: number };
 
+/** Splits a saved "First Last" for editing: first word, then the rest. */
+function splitName(full: string | null): { first: string; last: string } {
+  const parts = (full ?? "").trim().split(/\s+/).filter(Boolean);
+  return { first: parts[0] ?? "", last: parts.slice(1).join(" ") };
+}
+
+const INPUT = "w-full rounded-lg border border-input bg-card px-2.5 py-1.5 text-sm";
+
 function generatePassword(): string {
   // Not a security boundary of its own — just saves the admin from
   // typing one. 16 chars from a wide alphabet is far past this app's
@@ -172,6 +180,8 @@ function TeamContent() {
   const canInvite = !!profile?.role && hasPermission(profile.role, "user_roles", "create");
 
   const [showInvite, setShowInvite] = useState(false);
+  const [inviteFirst, setInviteFirst] = useState("");
+  const [inviteLast, setInviteLast] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePassword, setInvitePassword] = useState(generatePassword());
   const [inviteRole, setInviteRole] = useState<string>("field_lead");
@@ -186,11 +196,13 @@ function TeamContent() {
       const res = await fetch("/api/team/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: inviteEmail.trim(), password: invitePassword, role: inviteRole }),
+        body: JSON.stringify({ firstName: inviteFirst.trim(), lastName: inviteLast.trim(), email: inviteEmail.trim(), password: invitePassword, role: inviteRole }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || "Failed to add this team member.");
       setShowInvite(false);
+      setInviteFirst("");
+      setInviteLast("");
       setInviteEmail("");
       setInvitePassword(generatePassword());
       setInviteRole("field_lead");
@@ -200,7 +212,35 @@ function TeamContent() {
     } finally {
       setInviting(false);
     }
-  }, [inviteEmail, invitePassword, inviteRole, load]);
+  }, [inviteFirst, inviteLast, inviteEmail, invitePassword, inviteRole, load]);
+
+  // Name editing for people already on the team (most logins made before
+  // names were asked for have none).
+  const [renaming, setRenaming] = useState<{ id: string; first: string; last: string } | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renameSaving, setRenameSaving] = useState(false);
+
+  const handleRename = useCallback(async () => {
+    if (!renaming) return;
+    setRenameSaving(true);
+    setRenameError(null);
+    try {
+      const res = await fetch(`/api/team/${renaming.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ firstName: renaming.first.trim(), lastName: renaming.last.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Failed to save the name.");
+      const fullName = `${renaming.first.trim().replace(/\s+/g, " ")} ${renaming.last.trim().replace(/\s+/g, " ")}`;
+      setRows((prev) => prev.map((r) => (r.id === renaming.id ? { ...r, fullName } : r)));
+      setRenaming(null);
+    } catch (err) {
+      setRenameError(err instanceof Error ? err.message : "Failed to save the name.");
+    } finally {
+      setRenameSaving(false);
+    }
+  }, [renaming]);
 
   const { notify, toast } = useToast();
 
@@ -318,12 +358,24 @@ function TeamContent() {
         ) : (
           <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
             {rows.map((m) => (
-              <div key={m.id} className={`flex items-center justify-between gap-3 px-2.5 py-2.5 ${m.disabledAt ? "opacity-60" : ""}`}>
+              <div key={m.id} className={`flex justify-between gap-3 px-2.5 py-2.5 max-sm:flex-col max-sm:gap-2 sm:items-center ${m.disabledAt ? "opacity-60" : ""}`}>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-foreground capitalize">
+                  <div className="flex items-center gap-x-2 max-sm:flex-wrap">
+                    <span className="min-w-0 text-sm font-semibold text-foreground max-sm:break-all sm:truncate">
                       {m.fullName || m.email || "Unnamed user"}
                     </span>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameError(null);
+                          setRenaming({ id: m.id, ...splitName(m.fullName) });
+                        }}
+                        className={`tap-area min-h-0 shrink-0 text-[11px] font-medium hover:text-foreground ${m.fullName ? "text-muted-foreground" : "text-primary"}`}
+                      >
+                        {m.fullName ? "Edit name" : "Add name"}
+                      </button>
+                    )}
                     {m.id === profile?.userId && (
                       <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-primary">
                         You
@@ -331,10 +383,11 @@ function TeamContent() {
                     )}
                     {m.disabledAt && <Badge tone="danger">Disabled</Badge>}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-2 capitalize text-xs text-muted-foreground">
+                  <div className="mt-0.5 flex items-center gap-2 max-sm:flex-wrap capitalize text-xs text-muted-foreground">
                     {canManage && m.id !== profile?.userId ? (
                       <select
                         value={m.role ?? ""}
+                        aria-label={`Role for ${m.fullName || m.email || "team member"}`}
                         disabled={updatingId === m.id}
                         onChange={(e) => handleRoleChange(m.id, e.target.value)}
                         className="rounded-md border border-input bg-card px-1.5 py-0.5 text-[11px] capitalize disabled:opacity-50"
@@ -347,13 +400,13 @@ function TeamContent() {
                       m.role && <Badge tone="neutral">{ROLE_LABEL(m.role)}</Badge>
                     )}
                     {m.fullName && m.email && (
-                      <span className="truncate text-xs text-muted-foreground">{m.email}</span>
+                      <span className="min-w-0 text-xs normal-case text-muted-foreground max-sm:break-all sm:truncate">{m.email}</span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-3">
-                  <div className="text-right capitalize">
+                <div className="flex shrink-0 items-center gap-3 max-sm:justify-between">
+                  <div className="capitalize max-sm:flex max-sm:items-baseline max-sm:gap-2 sm:text-right">
                     <div className={`text-sm font-semibold ${m.owed > 0 ? "text-warning" : "text-muted-foreground"}`}>
                       {money(m.owed)}
                     </div>
@@ -366,7 +419,7 @@ function TeamContent() {
                       type="button"
                       disabled={updatingId === m.id}
                       onClick={() => handleToggleDisabled(m.id, !m.disabledAt)}
-                      className="shrink-0 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      className="shrink-0 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 max-sm:-my-2 max-sm:px-2"
                     >
                       {m.disabledAt ? "Enable" : "Disable"}
                     </button>
@@ -399,9 +452,21 @@ function TeamContent() {
             </div>
 
             <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="invite-first" className="mb-1 block text-xs font-medium text-foreground">First name</label>
+                  <input id="invite-first" value={inviteFirst} onChange={(e) => setInviteFirst(e.target.value)} autoComplete="off" className={INPUT} />
+                </div>
+                <div>
+                  <label htmlFor="invite-last" className="mb-1 block text-xs font-medium text-foreground">Last name</label>
+                  <input id="invite-last" value={inviteLast} onChange={(e) => setInviteLast(e.target.value)} autoComplete="off" className={INPUT} />
+                </div>
+              </div>
+
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Email</label>
+                <label htmlFor="invite-email" className="mb-1 block text-xs font-medium text-foreground">Email</label>
                 <input
+                  id="invite-email"
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -411,8 +476,9 @@ function TeamContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Role</label>
+                <label htmlFor="invite-role" className="mb-1 block text-xs font-medium text-foreground">Role</label>
                 <select
+                  id="invite-role"
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value)}
                   className="w-full rounded-lg border border-input bg-card px-2.5 py-1.5 text-sm capitalize"
@@ -424,9 +490,10 @@ function TeamContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">Password</label>
+                <label htmlFor="invite-password" className="mb-1 block text-xs font-medium text-foreground">Password</label>
                 <div className="flex gap-2">
                   <input
+                    id="invite-password"
                     type="text"
                     value={invitePassword}
                     onChange={(e) => setInvitePassword(e.target.value)}
@@ -450,13 +517,51 @@ function TeamContent() {
               <button
                 type="button"
                 onClick={handleInvite}
-                disabled={inviting || !inviteEmail.trim()}
+                disabled={inviting || !inviteEmail.trim() || !inviteFirst.trim() || !inviteLast.trim()}
                 className="w-full rounded-lg bg-primary py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
                 {inviting ? "Creating…" : "Create account"}
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {renaming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !renameSaving && setRenaming(null)}>
+          <form
+            className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleRename();
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-foreground">Name</h3>
+              <button type="button" onClick={() => setRenaming(null)} className="text-muted-foreground hover:text-foreground" aria-label="Close">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="rename-first" className="mb-1 block text-xs font-medium text-foreground">First name</label>
+                <input id="rename-first" value={renaming.first} onChange={(e) => setRenaming({ ...renaming, first: e.target.value })} autoComplete="off" className={INPUT} />
+              </div>
+              <div>
+                <label htmlFor="rename-last" className="mb-1 block text-xs font-medium text-foreground">Last name</label>
+                <input id="rename-last" value={renaming.last} onChange={(e) => setRenaming({ ...renaming, last: e.target.value })} autoComplete="off" className={INPUT} />
+              </div>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">Shows on their screen, on jobs they are put on, and in notes.</p>
+            {renameError && <p className="mt-2 text-xs text-danger">{renameError}</p>}
+            <button
+              type="submit"
+              disabled={renameSaving || !renaming.first.trim() || !renaming.last.trim()}
+              className="mt-3 w-full rounded-lg bg-primary py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {renameSaving ? "Saving…" : "Save name"}
+            </button>
+          </form>
         </div>
       )}
       {dialog}

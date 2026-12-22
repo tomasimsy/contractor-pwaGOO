@@ -10,6 +10,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { CompanySwitcher } from "./CompanySwitcher";
 import { LocationSwitcher } from "./LocationSwitcher";
 import { MobileNav } from "./MobileNav";
+import { useAuth } from "@/components/providers/AuthProvider";
 
 /** The top bar for every authenticated page — breadcrumbs + global
  * search + notifications + switchers + user menu, plus the mobile
@@ -17,11 +18,14 @@ import { MobileNav } from "./MobileNav";
  * this is the one component that owns its open/closed state). */
 export function AppHeader() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Field agents and crew work from one job at a time: no company or theme switchers in their way.
+  const { profile } = useAuth();
+  const fieldRole = profile?.role === "field_lead" || profile?.role === "employee";
 
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-border bg-card">
-        <div className="flex h-14 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="flex h-14 items-center gap-1 px-4 sm:gap-3 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
@@ -39,10 +43,10 @@ export function AppHeader() {
             <GlobalSearch />
           </div> */}
 
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <CompanySwitcher />
+          <div className="ml-auto flex min-w-0 items-center sm:shrink-0 sm:gap-2">
+            {!fieldRole && <CompanySwitcher />}
             {/* <LocationSwitcher /> */}
-            <ThemeSwitcher />
+            {!fieldRole && <ThemeSwitcher />}
             <NotificationsMenu />
             <div className="ml-1 h-6 w-px bg-border" aria-hidden="true" />
             <UserMenu />

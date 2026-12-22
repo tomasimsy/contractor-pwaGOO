@@ -558,7 +558,7 @@ function AccountingContent() {
       <Section
         title="Accounts Payable"
         action={
-          <Link href="/payroll" className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+          <Link href="/payroll" className="tap-area inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
             Pay in Payroll <ArrowRight className="size-3" />
           </Link>
         }

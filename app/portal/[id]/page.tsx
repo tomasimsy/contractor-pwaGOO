@@ -1,4 +1,5 @@
 import { businessDateString } from "@/lib/businessDate";
+import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
@@ -63,7 +64,8 @@ function estimatePhotoUrl(storagePath: string): string {
   return `/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
 }
 
-const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+// One money format with the PDF and the office pages (lib/format.ts).
+const money = formatMoney;
 
 export default async function CustomerPortalPage({
   params,
@@ -267,8 +269,11 @@ export default async function CustomerPortalPage({
   const lineItemsAreAuthoritative =
     lineItems.length > 0 && Math.abs(lineItemsTotal - storedSubtotal) <= 0.005;
 
-  const adjustments = estimateTotal - storedSubtotal;
-  const hasAdjustments = Math.abs(adjustments) > 0.005;
+  // Summary rows: the PDF's own (Subtotal, Discount, Tax, Approved Change
+  // Orders, Total), same figures and the same formula for tax.
+  const discountAmount = estimate.discount ?? 0;
+  const taxAmount = calculateDocumentTotal(priceBase, markupAmount, discountAmount, estimate.tax_rate ?? 0).tax;
+  const hasAdjustments = Math.abs(discountAmount) > 0.005 || Math.abs(taxAmount) > 0.005 || Math.abs(approvedChangeOrderRevenue) > 0.005;
 
   // Roofing estimate: areas ARE the scope (estimate_items is always
   // empty for these), so they take priority over the generic "Quoted
@@ -326,7 +331,7 @@ export default async function CustomerPortalPage({
     // (PDF_STYLES' body/.document), so the portal and the PDF now look
     // like the same document instead of a phone-app UI next to a
     // printed page.
-    <div className={`min-h-screen bg-[#eef0f2] ${isSigned ? "pb-16" : "pb-32 lg:pb-16"}`}>
+    <div className={`theme-light min-h-screen bg-[#eef0f2] text-foreground ${isSigned ? "pb-16" : "pb-32 lg:pb-16"}`}>
       {!isSigned && (
         <div className="bg-amber-500 px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-amber-950">
           Your approval is needed
@@ -483,7 +488,7 @@ export default async function CustomerPortalPage({
                     // Areas open by default so the scope is readable at a
                     // glance; each can still be collapsed to a single row.
                     <details key={area.id} open className="group rounded-md bg-[#f7f8f9] px-3 py-2 open:pb-3">
-                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
+                      <summary className="tap-area flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
                         <span className="min-w-0 truncate font-bold text-[#1f2429]">{idx + 1}</span>
                         <span aria-hidden className="shrink-0 text-gray-400 transition-transform group-open:rotate-180">▾</span>
                       </summary>
@@ -647,7 +652,8 @@ export default async function CustomerPortalPage({
                 {!lineItemsAreAuthoritative && (
                   <tbody className="divide-y divide-[#E2E5E0]">
                     <tr>
-                      <td colSpan={4} className="px-2 py-1.5">Quoted work as specified</td>
+                      <td colSpan={2} className="px-2 py-1.5">Quoted work as specified</td>
+                      <td colSpan={2} className="hidden sm:table-cell" />
                       <td className="px-2 py-1.5 text-right font-medium">{money(storedSubtotal)}</td>
                     </tr>
                   </tbody>
@@ -655,7 +661,8 @@ export default async function CustomerPortalPage({
                 {lineItemsAreAuthoritative && hasProjectGroups && projectGroups.map((group) => (
                   <tbody key={group.name} className="divide-y divide-[#E2E5E0] border-t border-[#E2E5E0]">
                     <tr className="bg-[#F8F9F7]">
-                      <td colSpan={4} className="px-2 py-1.5 text-[11px] font-bold">{group.name}</td>
+                      <td colSpan={2} className="px-2 py-1.5 text-[11px] font-bold">{group.name}</td>
+                      <td colSpan={2} className="hidden sm:table-cell" />
                       <td className="px-2 py-1.5 text-right text-[11px] font-semibold">{money(group.subtotal)}</td>
                     </tr>
                     {group.items.map(lineRow)}
@@ -703,28 +710,40 @@ export default async function CustomerPortalPage({
                 <span className="font-medium text-[#1f2429]">{money(storedSubtotal)}</span>
               </div>
             )}
-            {hasAdjustments && (
+            {Math.abs(discountAmount) > 0.005 && (
               <div className="flex justify-between py-1 text-gray-600">
-                <span>Adjustments &amp; tax</span>
-                <span className="font-medium text-[#1f2429]">{adjustments < 0 ? `−${money(Math.abs(adjustments))}` : money(adjustments)}</span>
+                <span>Discount</span>
+                <span className="font-medium text-[#1f2429]">-{money(discountAmount)}</span>
+              </div>
+            )}
+            {Math.abs(taxAmount) > 0.005 && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Tax ({estimate.tax_rate}%)</span>
+                <span className="font-medium text-[#1f2429]">{money(taxAmount)}</span>
+              </div>
+            )}
+            {Math.abs(approvedChangeOrderRevenue) > 0.005 && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Approved Change Orders</span>
+                <span className="font-medium text-[#1f2429]">{money(approvedChangeOrderRevenue)}</span>
+              </div>
+            )}
+            {hasAreas && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Payment Terms</span>
+                <span className="font-medium text-[#1f2429]">Due within 30 days</span>
+              </div>
+            )}
+            {!hasAreas && !!estimate.deposit_amount && (
+              <div className="flex justify-between py-1 text-gray-600">
+                <span>Deposit due at signing</span>
+                <span className="font-medium text-[#1f2429]">{money(estimate.deposit_amount)}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-[#dfe2e5] mt-1.5 pt-2.5 text-[13px] font-bold text-[#1f2429]">
               <span>Total</span>
               <span>{money(contractTotal)}</span>
             </div>
-            {hasAreas && (
-              <div className="flex justify-between py-1 mt-1 text-gray-600">
-                <span>Payment Terms</span>
-                <span className="font-medium text-[#1f2429]">Due within 30 days</span>
-              </div>
-            )}
-            {!hasAreas && !!estimate.deposit_amount && (
-              <div className="flex justify-between py-1 mt-1 text-gray-600">
-                <span>Deposit due at signing</span>
-                <span className="font-medium text-emerald-700">{money(estimate.deposit_amount)}</span>
-              </div>
-            )}
             {(() => {
               const totalPaid = invoices.reduce((sum, inv) => {
                 const pays = inv.payments ?? [];
@@ -864,7 +883,7 @@ export default async function CustomerPortalPage({
                         </div>
                         <div className="flex justify-between text-gray-500">
                           <span>Paid:</span>
-                          <span className="font-medium text-emerald-600">-{money(paid)}</span>
+                          <span className="font-medium text-emerald-700">-{money(paid)}</span>
                         </div>
                         <div className="flex justify-between font-bold text-[#1f2429]">
                           <span>Balance:</span>
@@ -896,7 +915,7 @@ export default async function CustomerPortalPage({
             const terms = getEstimateTermsTemplate(termsPayload?.key ?? null, termsPayload?.override ?? null);
             return (
               <details className="group mb-6">
-                <summary className={`${sectionTitle} cursor-pointer list-none flex items-center justify-between`}>
+                <summary className={`tap-area ${sectionTitle} cursor-pointer list-none flex items-center justify-between`}>
                   <span>Terms &amp; Conditions</span>
                   <span aria-hidden className="text-gray-400 transition-transform group-open:rotate-180">▾</span>
                 </summary>

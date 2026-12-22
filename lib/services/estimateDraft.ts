@@ -179,6 +179,13 @@ export function draftFromEstimate(
   };
 }
 
+/** Projects the form offers for a client: theirs, plus ones with no client.
+ * The picked one always stays listed; with no client chosen, all are. */
+export function projectsForClient<P extends { id: string; clientId: string | null }>(projects: P[], clientId: string, pickedId = ""): P[] {
+  if (!clientId) return projects;
+  return projects.filter((p) => !p.clientId || p.clientId === clientId || p.id === pickedId);
+}
+
 export function createEmptyEstimateDraft(): EstimateDraft {
   return {
     estimateType: "standard",

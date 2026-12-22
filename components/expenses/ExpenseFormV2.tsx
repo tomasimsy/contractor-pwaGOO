@@ -89,8 +89,8 @@ const GENERAL_EXPENSE_TYPES = EXPENSE_TYPES.filter(
 );
 
 const FIELD =
-  "h-9 w-full rounded-lg bg-neutral-50 px-2.5 text-sm text-neutral-900 outline-none transition-colors focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-red-500/20";
-const LABEL = "mb-1 block text-xs font-semibold text-neutral-700";
+  "h-9 w-full rounded-lg bg-muted px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20";
+const LABEL = "mb-1 block text-xs font-semibold text-foreground";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -396,7 +396,7 @@ export function ExpenseFormV2({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl bg-white shadow-xl sm:max-w-lg sm:rounded-xl"
+        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl bg-card shadow-xl sm:max-w-lg sm:rounded-xl"
       >
         {/* The reimbursement case is called out here, not left to be
             inferred from a checkbox further down: it is the difference
@@ -404,11 +404,11 @@ export function ExpenseFormV2({
             somebody back, and it was chosen a screen ago. */}
         <header
           className={`flex items-center justify-between gap-3 px-3.5 py-3 sm:px-4 ${
-            reimbursable ? "bg-red-50" : "bg-neutral-50/80"
+            reimbursable ? "bg-red-50" : "bg-muted"
           }`}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-sm font-bold text-neutral-900">Record expense</h2>
+            <h2 className="text-sm font-bold text-foreground">Record expense</h2>
             {reimbursable && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-700">
                 <HandCoins className="size-3" /> Reimbursement
@@ -419,7 +419,7 @@ export function ExpenseFormV2({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-200/60 hover:text-neutral-900"
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <X className="size-4" />
           </button>
@@ -444,7 +444,7 @@ export function ExpenseFormV2({
             <span className={LABEL}>
               Amount
               {amountFromScan && (
-                <span className="ml-1.5 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-neutral-500">
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium normal-case text-muted-foreground">
                   from scan — tap to fix
                 </span>
               )}
@@ -460,7 +460,7 @@ export function ExpenseFormV2({
                 setAmountFromScan(false);
               }}
               placeholder="0.00"
-              className="h-11 w-full rounded-lg bg-neutral-50 px-3 text-base font-semibold text-neutral-900 outline-none transition-colors focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-red-500/20"
+              className="h-11 w-full rounded-lg bg-muted px-3 text-base font-semibold text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20"
               required
               autoFocus
             />
@@ -481,9 +481,9 @@ export function ExpenseFormV2({
               }}
             />
             {receiptPreviewUrl ? (
-              <div className="flex items-center gap-2.5 rounded-lg bg-neutral-50 p-2">
+              <div className="flex items-center gap-2.5 rounded-lg bg-muted p-2">
                 <img src={receiptPreviewUrl} alt="Receipt preview" className="h-14 w-14 shrink-0 rounded-md object-cover" />
-                <div className="min-w-0 flex-1 text-xs text-neutral-600">
+                <div className="min-w-0 flex-1 text-xs text-muted-foreground">
                   {scanning ? (
                     <span className="flex items-center gap-1.5">
                       <Loader2 className="size-3.5 animate-spin shrink-0" />
@@ -499,7 +499,7 @@ export function ExpenseFormV2({
                   type="button"
                   onClick={clearReceipt}
                   aria-label="Remove receipt photo"
-                  className="shrink-0 rounded-md p-1.5 text-neutral-400 hover:bg-neutral-200/60 hover:text-neutral-900"
+                  className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -508,7 +508,7 @@ export function ExpenseFormV2({
               <button
                 type="button"
                 onClick={() => receiptInputRef.current?.click()}
-                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 text-xs font-medium text-neutral-500 hover:border-neutral-400 hover:text-neutral-700"
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-xs font-medium text-muted-foreground hover:border-border-strong hover:text-foreground"
               >
                 <Camera className="size-4" /> Scan or attach a receipt
               </button>
@@ -517,7 +517,7 @@ export function ExpenseFormV2({
 
           <div>
             {approvedLaborOnEstimate && (
-              <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <div className="mb-2 rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-xs text-warning-foreground">
                 This estimate already has {approvedLaborOnEstimate.hours.toFixed(2)} approved hours from time entries
                 ({money(approvedLaborOnEstimate.amount)}). Recording labor here as well can count the same work twice. Save only if this is a different cost.
               </div>
@@ -533,7 +533,7 @@ export function ExpenseFormV2({
                   className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     expenseType === t
                       ? "bg-red-600 text-white shadow-sm"
-                      : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200/60"
+                      : "bg-muted text-foreground hover:bg-muted"
                   }`}
                 >
                   {EXPENSE_TYPE_LABEL[t]}
@@ -543,7 +543,7 @@ export function ExpenseFormV2({
           </div>
 
           {/* ---- OPTIONAL ---- */}
-          <p className="border-t border-neutral-100 pt-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <p className="border-t border-border pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Optional
           </p>
 
@@ -551,7 +551,7 @@ export function ExpenseFormV2({
             <span className={LABEL}>
               Vendor
               {vendorFromScan && (
-                <span className="ml-1.5 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-neutral-500">
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium normal-case text-muted-foreground">
                   from scan — tap to fix
                 </span>
               )}
@@ -576,22 +576,22 @@ export function ExpenseFormV2({
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
               placeholder="Anything worth remembering about this cost"
-              className="w-full rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-900 outline-none transition-colors focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-red-500/20"
+              className="w-full rounded-lg bg-muted px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20"
             />
           </label>
 
           {/* ---- ALREADY ON THIS JOB ---- */}
           {jobExpenses !== null && jobExpenses.length > 0 && (
-            <div className="border-t border-neutral-100 pt-3">
+            <div className="border-t border-border pt-3">
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Already on this job
                 </span>
-                <span className="text-[11px] font-medium text-neutral-500">
+                <span className="text-[11px] font-medium text-muted-foreground">
                   {jobExpenses.length} · {money(jobTotal)}
                 </span>
               </div>
-              <div className="max-h-40 divide-y divide-neutral-100 overflow-y-auto rounded-lg bg-neutral-50">
+              <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg bg-muted">
                 {jobExpenses.map((e) => {
                   const paidByYou = !!e.paidById && e.paidById === paidById;
                   return (
@@ -600,17 +600,17 @@ export function ExpenseFormV2({
                       className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs"
                     >
                       {/* Amount */}
-                      <span className="w-16 shrink-0 font-semibold tabular-nums text-neutral-900">
+                      <span className="w-16 shrink-0 font-semibold tabular-nums text-foreground">
                         {money(e.amount)}
                       </span>
 
                       {/* Description */}
-                      <span className="min-w-0 flex-1 truncate text-neutral-600">
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
                         {e.description || e.notes || e.vendor || EXPENSE_TYPE_LABEL[e.expenseType]}
                       </span>
 
                       {/* Date */}
-                      <span className="shrink-0 text-neutral-400">
+                      <span className="shrink-0 text-muted-foreground">
                         {new Date(e.createdAt).toLocaleDateString()}
                       </span>
 
@@ -619,7 +619,7 @@ export function ExpenseFormV2({
                         className={`shrink-0 ${
                           paidByYou
                             ? "font-semibold text-red-600"
-                            : "text-neutral-500"
+                            : "text-muted-foreground"
                         }`}
                       >
                         {paidByYou ? "You" : PAID_BY_LABEL[e.paidByType]}
@@ -632,7 +632,7 @@ export function ExpenseFormV2({
                         disabled={deletingId === e.id}
                         aria-label={`Delete ${money(e.amount)} cost`}
                         title="Delete this cost"
-                        className="shrink-0 rounded p-1 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                        className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -644,8 +644,8 @@ export function ExpenseFormV2({
           )}
         </div>
 
-        <footer className="flex items-center justify-between gap-3 bg-neutral-50 px-3.5 py-3 sm:px-4">
-          <span className="min-w-0 truncate text-xs text-neutral-500">
+        <footer className="flex items-center justify-between gap-3 bg-muted px-3.5 py-3 sm:px-4">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {reimbursable
               ? `Reimbursing ${paidByLabel ?? "whoever paid"}`
               : "Company paid — no reimbursement"}
@@ -654,7 +654,7 @@ export function ExpenseFormV2({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg bg-neutral-200/60 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200"
+              className="rounded-lg bg-muted px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
             >
               Cancel
             </button>

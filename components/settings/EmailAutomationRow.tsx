@@ -29,7 +29,7 @@ export function EmailAutomationRow({
           <span className="text-sm font-semibold text-foreground">{meta.label}</span>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-              settings.enabled ? "bg-emerald-100 text-emerald-700" : "bg-muted text-muted-foreground"
+              settings.enabled ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"
             }`}
           >
             {settings.enabled ? "On" : "Off"}
@@ -46,14 +46,16 @@ export function EmailAutomationRow({
             type="checkbox"
             checked={settings.enabled}
             onChange={(e) => onToggle(e.target.checked)}
+            aria-label={`Send ${meta.label}`}
             className="peer sr-only"
           />
-          <div className="h-5 w-9 rounded-full bg-muted transition-colors peer-checked:bg-primary" />
+          <div className="h-5 w-9 rounded-full bg-muted transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card" />
           <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform peer-checked:translate-x-4" />
         </label>
         <button
           type="button"
           onClick={onEdit}
+          aria-label={`Edit ${meta.label}`}
           className="inline-flex h-8 items-center gap-1 rounded-md border border-input px-2.5 text-xs font-medium text-foreground hover:bg-muted"
         >
           <Pencil className="size-3.5" /> Edit

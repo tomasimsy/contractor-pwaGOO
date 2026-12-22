@@ -69,14 +69,14 @@ export function Hero({ isSignedIn = false }: { isSignedIn?: boolean }) {
       {/* FULL-BLEED PHOTO HERO — the standard pattern for this
           category: the work itself is the opening statement, not an
           abstract layout device. */}
-      <div className="relative h-[640px] w-full sm:h-[720px] md:h-[820px]">
+      <div className="relative flex min-h-[640px] w-full flex-col sm:min-h-[720px] md:block md:h-[820px]">
         <div
           className="absolute inset-0 bg-cover bg-center"
           style={{ backgroundImage: "url('/landingPageImages/kitchen.jpg')" }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/40" />
 
-        <div className="relative flex h-full flex-col items-center justify-center px-6 text-center">
+        <div className="relative flex flex-1 flex-col items-center justify-center px-6 pb-10 pt-24 text-center md:h-full md:py-0">
           <p className="mb-5 text-sm font-semibold uppercase tracking-[0.2em] text-white/80">
             Charlotte, NC · Home &amp; Commercial Remodeling
           </p>
@@ -100,9 +100,10 @@ export function Hero({ isSignedIn = false }: { isSignedIn?: boolean }) {
           </div>
         </div>
 
-        {/* Trust badges — a real convention in this category, visible
-            without scrolling, anchored to the bottom of the hero. */}
-        <div className="absolute inset-x-0 bottom-0 border-t border-white/15 bg-black/25 backdrop-blur-sm">
+        {/* Trust badges — a real convention in this category, anchored
+            to the bottom of the hero. On phones it sits below the buttons in
+            the normal flow, so it can never cover them. */}
+        <div className="relative border-t border-white/15 bg-black/25 backdrop-blur-sm md:absolute md:inset-x-0 md:bottom-0">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-center gap-x-10 gap-y-3 px-6 py-5 text-sm font-medium text-white/90 md:justify-between md:px-10 lg:px-16">
             <span>Free Estimates</span>
             <span>Local Charlotte Crew</span>

@@ -22,6 +22,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { DEFAULT_COMPANY_SETTINGS } from "@/lib/company";
 import { ESTIMATE_TERMS_TEMPLATES } from "@/lib/estimateTerms";
+import { InspectionDisclaimerSection } from "@/components/settings/InspectionDisclaimerSection";
 import type { CompanySettings } from "@/lib/services/companyService";
 
 type FormState = CompanySettings;
@@ -379,6 +380,8 @@ function CompanySettingsContent() {
             </div>
           </div>
         </section>
+
+        <InspectionDisclaimerSection companyId={companyId} />
 
         <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <h2 className="mb-1 text-sm font-semibold text-foreground">Payment Instructions</h2>

@@ -165,6 +165,12 @@ export interface FinancialEngine {
    * data sources back subcontractor/agent costs here. */
   getEstimateFinancials(estimateId: UUID): Promise<EstimateFinancials>;
 
+  /** Batch form of getEstimateFinancials for list pages. Same per-estimate
+   * math; company-wide and project-wide reads (labor plan, invoices,
+   * mileage, sub/agent assignments) are fetched once per batch instead of
+   * once per row. */
+  getEstimateFinancialsBatch(estimateIds: UUID[]): Promise<Map<UUID, EstimateFinancials>>;
+
   /**
    * THE unified cost view — every expense, subcontractor payment and
    * agent payment that bears on this estimate, in one chronological
@@ -835,7 +841,42 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
    * assignments instead of being re-derived from the same expense rows
    * a second, different way.
    */
-  async function getEstimateFinancials(estimateId: UUID): Promise<EstimateFinancials> {
+  /** Memoized shared reads so a batch of estimates fetches each
+   * company/project-wide list once. Same calls, same results. */
+  function makeSharedReads() {
+    const memo = new Map<string, Promise<unknown>>();
+    const once = <T,>(key: string, fn: () => Promise<T>): Promise<T> => {
+      if (!memo.has(key)) memo.set(key, fn());
+      return memo.get(key) as Promise<T>;
+    };
+    return {
+      invoices: (projectId: UUID) => once(`inv:${projectId}`, () => invoiceService.listForProject(projectId)),
+      mileage: (projectId: UUID) => once(`mi:${projectId}`, () => expenseService.listMileageForProject(projectId)),
+      subs: (scope: QueryScope) => once(`sub:${scope.companyId}:${scope.projectId}`, () => subcontractorService.listAssignments(scope)),
+      agents: (scope: QueryScope) => once(`ag:${scope.companyId}:${scope.projectId}`, () => agentCommissionService.listAssignments(scope)),
+      labor: (companyId: UUID) => once(`lab:${companyId}`, () => getApprovedLaborByEstimate(companyId)),
+    };
+  }
+
+  async function getEstimateFinancialsBatch(estimateIds: UUID[]): Promise<Map<UUID, EstimateFinancials>> {
+    const shared = makeSharedReads();
+    const out = new Map<UUID, EstimateFinancials>();
+    await Promise.all(
+      [...new Set(estimateIds)].map(async (id) => {
+        try {
+          out.set(id, await getEstimateFinancials(id, shared));
+        } catch {
+          /* missing estimate: left out of the map */
+        }
+      }),
+    );
+    return out;
+  }
+
+  async function getEstimateFinancials(
+    estimateId: UUID,
+    shared: ReturnType<typeof makeSharedReads> = makeSharedReads(),
+  ): Promise<EstimateFinancials> {
     // includeDeleted: true — same reasoning as getProjectFinancials.
     const estimate = await estimateService.getById(estimateId, true);
     if (!estimate) throw new Error(`getEstimateFinancials: no estimate found for id ${estimateId}`);
@@ -849,12 +890,12 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     const [changeOrders, projectInvoices, expenses, mileageTrips, teamAssignments, subAssignments, agentAssignments] =
       await Promise.all([
         changeOrderService.listForEstimate(estimateId),
-        invoiceService.listForProject(estimate.projectId),
+        shared.invoices(estimate.projectId),
         expenseService.listForEstimate(estimateId),
-        expenseService.listMileageForProject(estimate.projectId),
+        shared.mileage(estimate.projectId),
         deps.teamAssignmentService?.listForEstimate(estimateId) ?? Promise.resolve([]),
-        subcontractorService.listAssignments(estScope),
-        agentCommissionService.listAssignments(estScope),
+        shared.subs(estScope),
+        shared.agents(estScope),
       ]);
 
     // Void/cancelled invoices never count as revenue — see isRevenueInvoice.
@@ -958,7 +999,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     );
 
     // Approved time-entry labor on this estimate.
-    const laborCost = (await getApprovedLaborByEstimate(estimate.companyId)).get(estimateId) ?? 0;
+    const laborCost = (await shared.labor(estimate.companyId)).get(estimateId) ?? 0;
 
     // THE shared definition — identical call to the one
     // getProjectFinancials makes. This method previously summed ONLY
@@ -1757,6 +1798,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     getPayeeBalances: (scope, role) => coalesce(`payeeBalances:${scope.companyId}:${scope.projectId ?? ""}:${role}`, () => getPayeeBalances(scope, role)),
     getCompanyFinancials,
     getFinancialsForProjects,
+    getEstimateFinancialsBatch,
     getClientFinancials,
     getProfitSummary,
     getPayablesSummary,

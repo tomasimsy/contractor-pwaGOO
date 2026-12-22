@@ -182,6 +182,7 @@ function ProjectsListContent() {
         </div>
         <select
           value={statusFilter}
+          aria-label="Project status"
           onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | "all")}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
@@ -192,6 +193,7 @@ function ProjectsListContent() {
         </select>
         <select
           value={sortKey}
+          aria-label="Sort projects"
           onChange={(e) => setSortKey(e.target.value as ProjectListSort)}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >

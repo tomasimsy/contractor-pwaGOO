@@ -243,7 +243,7 @@ function PaymentsListContent() {
                         <div className="hidden text-[11px] text-muted-foreground sm:block md:hidden">{formatPaymentMethod(payment.method)}</div>
                       </td>
                       <td className="hidden px-3 py-2.5 sm:table-cell">
-                        <Link href={`/invoices/${invoice.id}`} className="font-medium text-foreground hover:text-primary hover:underline">
+                        <Link href={`/invoices/${invoice.id}`} className="tap-area font-medium text-foreground hover:text-primary hover:underline">
                           {invLabel}
                         </Link>
                       </td>

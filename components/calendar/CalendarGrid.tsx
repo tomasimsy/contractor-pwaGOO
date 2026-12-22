@@ -8,16 +8,25 @@ import type { TouchDragControls } from "./useTouchDrag";
 import type { CalendarJob, CalendarAppointment } from "./types";
 import {
   dayOfMonth,
+  dotStyle,
   isSameMonth,
   isWithinRange,
   localDate,
   mondayOf,
   monthMatrix,
+  parseLocal,
   weekDays,
 } from "./calendarStatus";
+import { apptDotStyle } from "./appointmentMeta";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_CELL_MAX = 3;
+/** Dots shown in a phone day cell before the rest become "+N". */
+const PHONE_DOT_MAX = 3;
+
+function longDay(day: string): string {
+  return parseLocal(day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+}
 
 export function CalendarGrid({
   view,
@@ -52,6 +61,19 @@ export function CalendarGrid({
     () => (view === "month" ? monthMatrix(anchor) : [weekDays(mondayOf(anchor))]),
     [view, anchor],
   );
+
+  // Phones: a day cell is too narrow to read a name in, so cells show dots
+  // and the chosen day's jobs and events are listed under the grid. Falls
+  // back to today, or the first day of the month or week, whenever the
+  // chosen day is not on screen.
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const shownDays = weeks.flat();
+  const selectedDay =
+    pickedDay && shownDays.includes(pickedDay)
+      ? pickedDay
+      : shownDays.includes(today) && (view === "week" || isSameMonth(today, anchor))
+        ? today
+        : (shownDays.find((d) => view === "week" || isSameMonth(d, anchor)) ?? shownDays[0]);
 
   // Jobs overlapping each day, computed once per render.
   const jobsFor = useMemo(() => {
@@ -105,6 +127,9 @@ export function CalendarGrid({
     onDrop: (e: React.DragEvent) => handleDrop(e, day),
   });
 
+  const selectedJobs = jobsFor.get(selectedDay) ?? [];
+  const selectedAppts = apptsFor.get(selectedDay) ?? [];
+
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card" {...touchDrag?.containerProps}>
       {/* Weekday header */}
@@ -137,15 +162,22 @@ export function CalendarGrid({
               const overflow =
                 dayJobs.length - visibleJobs.length + (dayAppts.length - visibleAppts.length);
 
+              const dots = [
+                ...dayJobs.map((j) => ({ key: j.id, style: dotStyle(j.status), shape: "rounded-full" })),
+                ...dayAppts.map((a) => ({ key: a.id, style: apptDotStyle(a.type), shape: "rounded-[2px]" })),
+              ];
+              const selected = day === selectedDay;
+
               return (
                 <div
                   key={day}
                   data-day={day}
                   {...dayCellProps(day)}
                   className={cn(
-                    "flex flex-col gap-1 p-1.5",
-                    view === "month" ? "min-h-[84px] sm:min-h-[112px]" : "min-h-[220px]",
+                    "relative flex flex-col gap-1 p-1.5 max-sm:items-center max-sm:px-0.5",
+                    view === "month" ? "min-h-14 sm:min-h-[112px]" : "min-h-14 sm:min-h-[220px]",
                     outside && "bg-muted/30",
+                    selected && "max-sm:bg-primary/10",
                     (dragOverDay === day || touchDrag?.overDay === day) && "ring-2 ring-inset ring-primary/60 bg-primary/5",
                   )}
                 >
@@ -161,7 +193,25 @@ export function CalendarGrid({
                     </span>
                   </div>
 
-                  <div className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`${longDay(day)}, ${dots.length === 0 ? "nothing scheduled" : `${dots.length} scheduled`}`}
+                    onClick={() => setPickedDay(day)}
+                    className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:hidden"
+                  />
+                  {dots.length > 0 && (
+                    <div className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
+                      {dots.slice(0, PHONE_DOT_MAX).map((d) => (
+                        <span key={d.key} className={cn("size-1.5 shrink-0", d.shape)} style={d.style} />
+                      ))}
+                      {dots.length > PHONE_DOT_MAX && (
+                        <span className="text-[10px] leading-none text-muted-foreground">+{dots.length - PHONE_DOT_MAX}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="hidden flex-col gap-1 sm:flex">
                     {visibleJobs.map((job) => (
                       <JobChip
                         key={job.id}
@@ -201,6 +251,41 @@ export function CalendarGrid({
             })}
           </div>
         ))}
+      </div>
+
+      {/* Phones: the chosen day, with room to read. Press and hold a row to
+          drag it onto another day, the same as the chips on a tablet. */}
+      <div className="border-t border-border p-3 sm:hidden">
+        <h2 className="text-sm font-semibold text-foreground">{longDay(selectedDay)}</h2>
+        {selectedJobs.length + selectedAppts.length === 0 ? (
+          <p className="mt-1 text-sm text-muted-foreground">Nothing scheduled.</p>
+        ) : (
+          <>
+            <div className="mt-2 flex flex-col gap-1.5">
+              {selectedJobs.map((job) => (
+                <JobChip
+                  key={job.id}
+                  job={job}
+                  wrap
+                  showFieldStatus={selectedDay === today}
+                  draggable
+                  pointerHandlers={touchDrag?.bind("job", job.id)}
+                />
+              ))}
+              {selectedAppts.map((appt) => (
+                <AppointmentChip
+                  key={appt.id}
+                  appointment={appt}
+                  wrap
+                  draggable
+                  onEdit={onEditAppointment}
+                  pointerHandlers={touchDrag?.bind("appointment", appt.id)}
+                />
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Press and hold to move it to another day.</p>
+          </>
+        )}
       </div>
     </div>
   );

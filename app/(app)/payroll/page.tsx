@@ -587,7 +587,9 @@ function PayrollContent() {
       </div>
     ) : null;
 
-  const GRID = "grid grid-cols-[28px_minmax(0,1.4fr)_minmax(0,1fr)_96px_116px_128px_24px] items-center gap-3";
+  // Phones: checkbox, name (basis under it), owed amount (pay box under it), chevron.
+  const GRID =
+    "grid grid-cols-[24px_minmax(0,1fr)_104px_32px] items-center gap-x-2 gap-y-1 max-[359px]:grid-cols-[24px_minmax(0,1fr)_88px_28px] md:grid-cols-[28px_minmax(0,1.4fr)_minmax(0,1fr)_96px_116px_128px_24px] md:gap-3";
 
   return (
     <PageContainer className="sm:px-0 sm:py-0 lg:px-0">
@@ -599,7 +601,7 @@ function PayrollContent() {
             <HowItWorks guide={HOW_IT_WORKS.payroll} className="mt-1" />
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/payroll/history" className="whitespace-nowrap text-[13px] text-primary hover:underline">
+            <Link href="/payroll/history" className="tap-area whitespace-nowrap text-[13px] text-primary hover:underline">
               Payment history →
             </Link>
           </div>
@@ -680,14 +682,16 @@ function PayrollContent() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <div className="min-w-[720px]">
-              <div className={`${GRID} bg-primary/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-primary`}>
-                <input type="checkbox" aria-label="Select everyone owed" checked={allVisibleSelected} onChange={toggleAll} disabled={owedVisible.length === 0} />
+            <div className="md:min-w-[720px]">
+              <div className={`${GRID} bg-primary/10 px-1.5 py-2 md:px-4 text-[11px] font-semibold uppercase tracking-wide text-primary`}>
+                <label className="-m-2.5 flex size-11 items-center justify-center md:m-0 md:block md:size-auto">
+                  <input type="checkbox" aria-label="Select everyone owed" checked={allVisibleSelected} onChange={toggleAll} disabled={owedVisible.length === 0} />
+                </label>
                 <span>Name</span>
-                <span>Basis</span>
-                <span className="text-right">Owed</span>
-                <span className="text-right">Pay</span>
-                <span>Status</span>
+                <span className="max-md:hidden">Basis</span>
+                <span className="text-right">Owed<span className="md:hidden"> / pay</span></span>
+                <span className="text-right max-md:hidden">Pay</span>
+                <span className="max-md:hidden">Status</span>
                 <span />
               </div>
               {visible.map((p) => {
@@ -695,21 +699,23 @@ function PayrollContent() {
                 const owes = p.owed > 0;
                 return (
                   <Fragment key={p.key}>
-                    <div className={`${GRID} border-t border-border px-4 py-2.5 text-[13px] ${isOpen ? "bg-muted/40" : ""}`}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${p.name}`}
-                        checked={owes && selectedKeys.has(p.key)}
-                        disabled={!owes}
-                        onChange={() => toggle(p.key)}
-                      />
+                    <div className={`${GRID} border-t border-border px-1.5 py-2.5 md:px-4 text-[13px] ${isOpen ? "bg-muted/40" : ""}`}>
+                      <label className="-m-2.5 flex size-11 items-center justify-center md:m-0 md:block md:size-auto">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${p.name}`}
+                          checked={owes && selectedKeys.has(p.key)}
+                          disabled={!owes}
+                          onChange={() => toggle(p.key)}
+                        />
+                      </label>
                       <button type="button" onClick={() => setOpenKey(isOpen ? null : p.key)} className="min-w-0 text-left">
-                        <span className="block truncate text-foreground">{p.name}</span>
+                        <span className="block break-words text-foreground md:truncate">{p.name}</span>
                         <span className="block text-[11px] text-muted-foreground">{kindLabel(p.kind)}</span>
-                        {papers.has(p.key) && <span className="block truncate text-[11px] text-danger" title={papers.get(p.key)}>{papers.get(p.key)}</span>}
+                        {papers.has(p.key) && <span className="block text-[11px] text-danger md:truncate" title={papers.get(p.key)}>{papers.get(p.key)}</span>}
                       </button>
-                      <span className="truncate text-muted-foreground">{p.basis}</span>
-                      <span className={`text-right tabular-nums ${owes ? "text-foreground" : "text-muted-foreground"}`}>{money(p.owed)}</span>
+                      <span className="text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:self-start max-md:text-[12px] md:truncate">{p.basis}</span>
+                      <span className={`text-right tabular-nums max-md:col-start-3 max-md:row-start-1 max-md:font-semibold ${owes ? "text-foreground" : "text-muted-foreground"}`}>{money(p.owed)}</span>
                       {owes ? (
                         <input
                           inputMode="decimal"
@@ -722,12 +728,12 @@ function PayrollContent() {
                             const n = parseFloat(e.target.value);
                             if (Number.isFinite(n)) setAmounts((prev) => ({ ...prev, [p.key]: (Math.round(n * 100) / 100).toFixed(2) }));
                           }}
-                          className={`${INPUT} text-right tabular-nums`}
+                          className={`${INPUT} min-w-0 text-right tabular-nums max-md:col-start-3 max-md:row-start-2`}
                         />
                       ) : (
-                        <span className="text-right text-muted-foreground">—</span>
+                        <span className="text-right text-muted-foreground max-md:hidden">—</span>
                       )}
-                      <span className={`truncate text-[12px] ${owes ? "text-warning" : p.lastPaid ? "text-success" : "text-muted-foreground"}`}>
+                      <span className={`text-[12px] md:truncate ${owes ? "max-md:hidden" : "max-md:col-start-3 max-md:row-start-2 max-md:text-right"} ${owes ? "text-warning" : p.lastPaid ? "text-success" : "text-muted-foreground"}`}>
                         {owes ? "● Owed" : p.lastPaid ? `● Paid${p.lastPaid.reference ? ` · #${p.lastPaid.reference}` : ""}` : "No balance"}
                       </span>
                       <button
@@ -735,15 +741,15 @@ function PayrollContent() {
                         aria-expanded={isOpen}
                         aria-label={isOpen ? `Hide ${p.name}'s jobs` : `Show ${p.name}'s jobs`}
                         onClick={() => setOpenKey(isOpen ? null : p.key)}
-                        className="justify-self-end rounded p-0.5 text-muted-foreground hover:bg-muted"
+                        className="flex items-center justify-center justify-self-end rounded p-0.5 text-muted-foreground hover:bg-muted max-md:col-start-4 max-md:row-start-1"
                       >
                         <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                       </button>
                     </div>
                     {isOpen && (
-                      <div className="border-t border-border bg-muted/40 px-4 pb-4 pl-14 pt-2 text-[12px]">
-                        <div className={`grid grid-cols-[minmax(0,1fr)_96px_96px_96px] gap-3 pb-1 text-[11px] text-muted-foreground ${p.lines.some((l) => l.owed > 0.005) ? "" : "hidden"}`}>
-                          <span>Job or item</span>
+                      <div className="border-t border-border bg-muted/40 px-3 pb-4 pt-2 text-[12px] md:px-4 md:pl-14">
+                        <div className={`grid grid-cols-3 gap-3 pb-1 md:grid-cols-[minmax(0,1fr)_96px_96px_96px] text-[11px] text-muted-foreground ${p.lines.some((l) => l.owed > 0.005) ? "" : "hidden"}`}>
+                          <span className="max-md:hidden">Job or item</span>
                           <span className="text-right">{p.kind === "subcontractor" ? "Contracted" : p.kind === "agent" ? "Commission" : "Earned"}</span>
                           <span className="text-right">Paid</span>
                           <span className="text-right">Owed</span>
@@ -751,8 +757,8 @@ function PayrollContent() {
                         {p.lines.every((l) => l.owed <= 0.005) && <div className="py-1 text-foreground">Nothing owed.</div>}
                         {/* Only what is still owed. Paid jobs are on the payment history page. */}
                         {p.lines.filter((l) => l.owed > 0.005).map((l, i) => (
-                          <div key={`${l.label}-${i}`} className="grid grid-cols-[minmax(0,1fr)_96px_96px_96px] gap-3 border-t border-border py-1.5 text-foreground">
-                            <span className="min-w-0">
+                          <div key={`${l.label}-${i}`} className="grid grid-cols-3 gap-x-3 gap-y-0.5 border-t border-border py-1.5 text-foreground md:grid-cols-[minmax(0,1fr)_96px_96px_96px]">
+                            <span className="min-w-0 max-md:col-span-3">
                               {jobLink(l.estimateId, l.label, l.projectId)}
                               {expenseList(l.expenseIds)}
                             </span>
@@ -777,7 +783,7 @@ function PayrollContent() {
                               placeholder="Reason"
                               value={correction.reason}
                               onChange={(e) => setCorrection({ ...correction, reason: e.target.value })}
-                              className={`${INPUT} w-56`}
+                              className={`${INPUT} min-w-0 max-md:flex-1 md:w-56`}
                             />
                             <button
                               type="button"
@@ -867,17 +873,17 @@ function PayrollContent() {
             <div className="rounded-xl border border-border bg-card px-4 py-6 text-center text-[13px] text-muted-foreground">No payments in this period.</div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <table className="w-full min-w-[720px] text-left text-[13px]">
+              <table className="w-full text-left text-[13px] md:min-w-[720px]">
                 <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:font-semibold">
                   <tr>
                     <th className="w-8 py-2 pl-3 font-normal"><span className="sr-only">Details</span></th>
                     <th className="py-2 pr-3 font-normal">Date</th>
                     <th className="py-2 pr-3 font-normal">Paid to</th>
-                    <th className="py-2 pr-3 font-normal">Covers</th>
-                    <th className="py-2 pr-3 font-normal">Method</th>
-                    <th className="py-2 pr-3 font-normal">Reference</th>
+                    <th className="py-2 pr-3 font-normal max-md:hidden">Covers</th>
+                    <th className="py-2 pr-3 font-normal max-md:hidden">Method</th>
+                    <th className="py-2 pr-3 font-normal max-md:hidden">Reference</th>
                     <th className="py-2 pr-3 text-right font-normal">Amount</th>
-                    <th className="py-2 pr-3 font-normal">Status</th>
+                    <th className="py-2 pr-3 font-normal max-md:hidden">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -887,7 +893,7 @@ function PayrollContent() {
                     return (
                       <Fragment key={x.id}>
                         <tr className={`border-t border-border ${x.reversed ? "text-muted-foreground" : ""}`}>
-                          <td className="py-2 pl-3">
+                          <td className="py-2 md:pl-3">
                             <button
                               type="button"
                               aria-expanded={isOpen}
@@ -899,19 +905,23 @@ function PayrollContent() {
                             </button>
                           </td>
                           <td className="py-2 pr-3 whitespace-nowrap">{x.paidOn}</td>
-                          <td className="py-2 pr-3">
+                          <td className="py-2 pr-3 max-[359px]:[overflow-wrap:anywhere]">
                             {x.payee} <span className="text-[11px] text-muted-foreground">{kindLabel(x.kind)}</span>
                           </td>
-                          <td className="py-2 pr-3">{x.covers}</td>
-                          <td className="py-2 pr-3">{x.method}</td>
-                          <td className="py-2 pr-3">{x.reference ?? "—"}</td>
-                          <td className={`py-2 pr-3 text-right tabular-nums ${x.reversed ? "line-through" : ""}`}>{money(x.amount)}</td>
-                          <td className={`py-2 pr-3 text-[12px] ${x.reversed ? "text-danger" : "text-success"}`}>{x.reversed ? "● Reversed" : "● Paid"}</td>
+                          <td className="py-2 pr-3 max-md:hidden">{x.covers}</td>
+                          <td className="py-2 pr-3 max-md:hidden">{x.method}</td>
+                          <td className="py-2 pr-3 max-md:hidden">{x.reference ?? "—"}</td>
+                          <td className={`py-2 pr-3 text-right tabular-nums ${x.reversed ? "line-through" : ""}`}>
+                            {money(x.amount)}
+                            {x.reversed && <span className="inline-block w-full text-[11px] text-danger md:hidden">Reversed</span>}
+                          </td>
+                          <td className={`py-2 pr-3 text-[12px] max-md:hidden ${x.reversed ? "text-danger" : "text-success"}`}>{x.reversed ? "● Reversed" : "● Paid"}</td>
                         </tr>
                         {isOpen && (
                           <tr className="bg-muted/40">
                             <td />
                             <td colSpan={7} className="py-3 pr-3 text-[12px]">
+                              <div className="mb-1.5 text-muted-foreground md:hidden">{x.method}{x.reference ? ` · ${x.reference}` : ""}</div>
                               {x.parts ? (
                                 <div className="flex max-w-md flex-col gap-1">
                                   {x.parts.map((part, i) => (

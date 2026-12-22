@@ -51,7 +51,7 @@ export function RecentActivityFeed({ projects, estimates, invoices, limit = 8 }:
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-emerald-800/50 px-6 py-10 text-center">
           <p className="text-sm font-semibold text-emerald-100">No activity yet</p>
-          <p className="max-w-sm text-xs text-emerald-300/60">Recent project, estimate, and invoice updates will appear here.</p>
+          <p className="max-w-sm text-xs text-emerald-200/80">Recent project, estimate, and invoice updates will appear here.</p>
         </div>
       ) : (
         <ul className="divide-y divide-white/5">
@@ -65,7 +65,7 @@ export function RecentActivityFeed({ projects, estimates, invoices, limit = 8 }:
                     <Icon className="size-3 text-emerald-400" />
                   </span>
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  <span className="shrink-0 text-xs text-emerald-300/50">{new Date(item.entity.updatedAt).toLocaleDateString()}</span>
+                  <span className="shrink-0 text-xs text-emerald-200/70">{new Date(item.entity.updatedAt).toLocaleDateString()}</span>
                 </Link>
               </li>
             );

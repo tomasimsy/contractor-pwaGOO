@@ -13,7 +13,7 @@
  * subtotal come straight from EstimateService, revised total from the
  * shared calculateRevisedEstimateTotal(), same as before extraction.
  */
-import { useEffect, useState, useCallback, useRef, Fragment } from "react";
+import { useEffect, useState, useCallback, useRef, Fragment, type ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,7 +22,7 @@ import { ChevronDown,
   FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw, Copy, Check, ExternalLink,
   Archive, ArchiveRestore,
 } from "lucide-react";
-import { CLOSABLE_ESTIMATE_STATUSES } from "@/lib/services/estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, lineItemsToScopeLines } from "@/lib/services/estimateService";
 import { agreedTotal, approvedTotalsOf, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/email/emailTracking";
 import { EmailStatusChip } from "@/components/estimates/EmailStatusIndicator";
 import { supabase } from "@/lib/supabase/client";
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { resolvePortalOrigin, DEFAULT_ORIGIN } from "@/lib/portalDomain";
 import { getCompanyProfileById } from "@/lib/company";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
@@ -63,7 +64,7 @@ import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
 import { completeJob, reopenJob } from "@/lib/services/jobCompletion";
 import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
-import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateDocumentTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
@@ -99,12 +100,31 @@ const CHANGE_ORDER_STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" 
 };
 
 
+/** Heading of a section that opens and closes: the whole line is the button. */
+function SectionToggle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex min-h-11 w-full items-center gap-2 text-left text-xs font-bold uppercase tracking-wider text-[var(--doc-ink)] lg:min-h-7"
+    >
+      <span className="flex min-w-0 items-center gap-2">{children}</span>
+      <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-[var(--doc-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
 export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { estimateId: string; editBasePath?: string }) {
   const router = useRouter();
   const { estimateService, projectService, clientService, propertyService, changeOrderService, auditService, financialEngine, roofingAreaService, estimatePhotoService, estimateAreaLineItemService, invoiceService, paymentService, estimateWorkflow, companyService, expenseService, timeEntryService, employeeService } = useServices();
   const { profile, user } = useAuth();
   const canEditExpenses = usePermission("expense", "create");
   const canEditPayments = usePermission("payment", "create");
+
+  // The page, its panels and the profit figures read many of the same tables.
+  // First effect on the page, so it is on before any of them starts reading.
+  useEffect(() => shareReads(), [estimateId]);
 
   const [isLineItemsOpen, setIsLineItemsOpen] = useState(true);
 const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
@@ -248,17 +268,23 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [hasExpenses, setHasExpenses] = useState(false);
+  /** Why a dimmed toolbar button can't be used, shown when it is tapped:
+   * a hover hint can't be read on a phone. */
+  const [blocked, setBlocked] = useState<{ title: string; message: string } | null>(null);
 
-  const loadFinancials = useCallback(async () => {
-    if (!estimateId) return;
+  const loadProfit = useCallback(async () => {
     try {
       setFinancials(await financialEngine.getEstimateFinancials(estimateId));
     } catch {
       setFinancials(null);
     }
-    // Who the labor cost is for: approved hours on this estimate, with names
-    // (former employees included, so their hours keep a name).
-    const companyId = estimate?.companyId;
+  }, [financialEngine, estimateId]);
+
+  // Who the labor cost is for: approved hours on this estimate, with names
+  // (former employees included, so their hours keep a name).
+  const companyId = estimate?.companyId;
+  const completed = estimate ? isJobComplete(estimate) : false;
+  const loadLabor = useCallback(async () => {
     if (!companyId) return;
     try {
       const [entries, people, jobPays] = await Promise.all([
@@ -272,18 +298,27 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           nameById: new Map(people.map((p) => [p.id, p.name])),
           estimateIds: new Set([estimateId]),
           jobPays,
-          completedEstimateIds: isJobComplete(estimate) ? new Set([estimateId]) : new Set(),
+          completedEstimateIds: completed ? new Set([estimateId]) : new Set(),
         })
       );
     } catch {
       setLaborLines([]);
     }
-  }, [financialEngine, timeEntryService, employeeService, estimateId, estimate]);
+  }, [timeEntryService, employeeService, estimateId, companyId, completed]);
 
+  // Two loads, so the profit figures are not fetched again once the estimate
+  // itself arrives. After a change on the page, both are re-read.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadFinancials();
-  }, [loadFinancials]);
+    loadProfit();
+  }, [loadProfit]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadLabor();
+  }, [loadLabor]);
+  const loadFinancials = useCallback(async () => {
+    await Promise.all([loadProfit(), loadLabor()]);
+  }, [loadProfit, loadLabor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -318,7 +353,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           projectService.getById(e.projectId, true),
           e.clientId ? clientService.getById(e.clientId, true) : Promise.resolve(null),
           changeOrderService.listForEstimate(e.id),
-          estimateService.getScopeLines(e.id, e.estimateType),
+          e.estimateType === "roofing" ? estimateService.getScopeLines(e.id, e.estimateType) : lineItemsToScopeLines(e.lineItems),
           auditService.getHistory(e.companyId, "estimates", e.id),
           invoiceService.listForProject(e.projectId),
           // profileId so this matches the SAME identity the PDF/email
@@ -331,6 +366,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         ]);
         setEstimatePhotos(estimatePhotoResult);
         setScopeLines(scope);
+        setHasExpenses(estimateExpenses.length > 0);
         // Roof areas and each area's line items feed the per-area cards.
         // Additive: if they fail to load, the rest of the page still shows.
         if (e.estimateType === "roofing") {
@@ -491,9 +527,13 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     setError(null);
     setNotice(null);
     try {
-      const result = await estimateWorkflow.signEstimate(estimate.id, signature);
+      const result = estimate.signature
+        ? await estimateWorkflow.resignEstimate(estimate.id, signature)
+        : await estimateWorkflow.signEstimate(estimate.id, signature);
       if (!result.ok || !result.estimate) {
         const message = result.message ?? "Failed to save signature.";
+        // The old signature is already gone, so show the page as it is now.
+        if (result.estimate) await load();
         setError(message);
         return { ok: false, message };
       }
@@ -616,12 +656,18 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   // instead of letting the user click it and only then see a refusal.
   const deleteBlockedReason =
     invoices.length > 0
-      ? "Cannot delete: this estimate has an invoice (and possibly payments). Delete the invoice first."
+      ? "It has an invoice, and possibly payments. Delete the invoice first."
       : changeOrders.length > 0
-      ? "Cannot delete: this estimate has a change order attached. Delete the change order first."
+      ? "It has a change order. Delete the change order first."
       : hasExpenses
-      ? "Cannot delete: this estimate has recorded expenses attached."
+      ? "It has recorded expenses. Delete or move them first."
       : null;
+
+  const paymentBlockedReason = !canEditPayments
+    ? "Your account can't record payments."
+    : invoices.length === 0
+    ? "Payments go on an invoice, and this estimate has none yet. Signing the estimate creates it."
+    : null;
 
   // Project grouping (the estimate form's "+ Add Project") — same
   // derivation the customer portal and PDF use: named groups first (in
@@ -645,29 +691,32 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const approvals = approvedTotalsOf(estimate.signature);
   const lastApproval = approvals.length > 0 ? approvals[approvals.length - 1] : null;
   const totalsBlock = (
-        <div className="mt-3 ml-auto w-full max-w-[300px] space-y-1.5 text-[13px]">
-          {/* <div className="flex justify-between text-[#1B2430]">
-            <span>Subtotal</span>
-            <span className="text-[#1B2430]">{formatMoney(estimate.subtotal)}</span>
-          </div> */}
+        <div className="mt-3 ml-auto w-full max-w-[300px] space-y-1.5 text-[13px] tabular-nums">
+          {(estimate.markup !== 0 || estimate.discount !== 0 || estimate.taxRate !== 0) && (
+            <div className="flex justify-between text-[var(--doc-ink)]">
+              <span>Subtotal</span>
+              <span>{formatMoney(estimate.subtotal)}</span>
+            </div>
+          )}
           {estimate.markup !== 0 && (
-            <div className="flex justify-between text-[#1B2430]">
+            <div className="flex justify-between text-[var(--doc-ink)]">
               <span>Profit</span>
-              <span className="text-[#1B2430]">{formatMoney(estimate.markup)}</span>
+              <span className="text-[var(--doc-ink)]">{formatMoney(estimate.markup)}</span>
             </div>
           )}
           {estimate.discount !== 0 && (
-            <div className="flex justify-between text-[#1B2430]">
+            <div className="flex justify-between text-[var(--doc-ink)]">
               <span>Discount</span>
-              <span className="text-[#1B2430]">-{formatMoney(estimate.discount)}</span>
+              <span className="text-[var(--doc-ink)]">-{formatMoney(estimate.discount)}</span>
             </div>
           )}
           {estimate.taxRate !== 0 && (
-            <div className="flex justify-between text-[#1B2430]">
+            <div className="flex justify-between text-[var(--doc-ink)]">
               <span>Tax ({estimate.taxRate}%)</span>
+              <span>{formatMoney(calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate).tax)}</span>
             </div>
           )}
-          <div className="flex justify-between bg-[#1B2430] px-2.5 py-2 font-semibold text-sm text-white">
+          <div className="flex justify-between bg-[var(--doc-ink)] px-2.5 py-2 font-semibold text-sm text-[var(--doc-surface)]">
             <span>Total</span>
             <span>{formatMoney(estimate.total)}</span>
           </div>
@@ -675,16 +724,16 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               changed total waits for the customer's one-tap approval
               (totalApproval.ts); the invoice follows once they approve. */}
           {estimate.signature && totalPending && (
-            <div className="flex justify-between border-l-2 border-[#c98a1a] bg-[#fef6e4] px-2 py-1 text-[#8a5a07]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
+            <div className="flex justify-between border-l-2 border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-2 py-1 text-[var(--doc-notice-text)]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
               <span>Awaiting customer approval</span>
               {agreed !== null && <span>was {formatMoney(agreed)}</span>}
             </div>
           )}
           {estimate.signature && !totalPending && estimate.signedSnapshot && Math.abs(estimate.signedSnapshot.total - estimate.total) >= 0.005 && (
-            <div className="flex justify-between text-[#5B6675]" title="The customer signed this total. The estimate was edited after signing; the signature stays.">
+            <div className="flex justify-between text-[var(--doc-muted)]" title="The customer signed this total. The estimate was edited after signing; the signature stays.">
               <span>
                 Signed total{" "}
-                <span className="text-[#8A93A0]">
+                <span className="text-[var(--doc-hint)]">
                   · {lastApproval && Math.abs(lastApproval.total - estimate.total) < 0.005
                     ? `new total approved ${new Date(lastApproval.at).toLocaleDateString()}`
                     : "edited since"}
@@ -694,27 +743,30 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </div>
           )}
           {estimate.depositAmount > 0 && (
-            <div className="flex justify-between text-[#1B2430]  pt-1">
+            <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
               <span>Requested deposit</span>
-              <span className="text-[#1B2430]">{formatMoney(estimate.depositAmount)}</span>
+              <span className="text-[var(--doc-ink)]">{formatMoney(estimate.depositAmount)}</span>
             </div>
           )}
           {hasApprovedChangeOrders && (
             <>
-              <div className="flex justify-between text-[#1B2430]  pt-1">
+              <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
                 <span>Approved change orders</span>
-                <span className="text-[#1B2430]">{formatMoney(approvedChangeOrderRevenue)}</span>
+                <span className="text-[var(--doc-ink)]">{formatMoney(approvedChangeOrderRevenue)}</span>
               </div>
-              <div className="flex justify-between border-t border-[#E2E5E0]  pt-2 font-bold text-[#5B6675]  text-sm">
+              <div className="flex justify-between border-t border-[var(--doc-line)]  pt-2 font-bold text-[var(--doc-muted)]  text-sm">
                 <span>Revised total</span>
-                <span className="text-[#1B2430]">{formatMoney(revisedTotal)}</span>
+                <span className="text-[var(--doc-ink)]">{formatMoney(revisedTotal)}</span>
               </div>
             </>
           )}
         </div>
   );
 
-  const BAR_BUTTON = "max-sm:h-auto max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:py-1.5 max-sm:text-[11px] max-sm:shadow-none";
+  // Icon-only buttons in the phone toolbar.
+  const ICON_BUTTON = "max-sm:h-11 max-sm:w-10 max-sm:shrink-0 max-sm:px-0";
+  const DIALOG_BUTTON = "max-lg:h-11 max-lg:px-4";
+  const BAR_BUTTON = "max-sm:h-auto max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:py-1.5 max-sm:text-xs max-sm:shadow-none";
   return (
     <PageContainer className="font-[family-name:var(--font-doc-body)] pb-4 sm:px-0 sm:py-0 sm:pb-0 lg:px-0">
       {/* Top Toolbar / Header — wraps to a second row on narrow screens
@@ -722,15 +774,15 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
  "quick-access buttons aligned cleanly" actually requires on a
           phone; `justify-between` alone only worked down to tablet
           width. */}
-<div className="sticky top-14 z-30 -mx-4 mb-3 flex flex-nowrap items-center justify-between gap-2 border-b border-[#E2E5E0] bg-white px-4 py-2 sm:static sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
-        <div className="min-w-0 flex items-center gap-3">
-          <Link href={editBasePath} className="shrink-0 text-xs font-medium text-[#5B6675] hover:text-[#1B2430]">
+<div className="sticky top-14 z-30 -mx-4 mb-3 flex flex-nowrap items-center justify-between gap-1 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 py-1 sm:static sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Link href={editBasePath} aria-label="Back to estimates" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)] max-sm:-ml-3 max-sm:size-11 max-sm:justify-center max-sm:text-lg">
             ← <span className="hidden sm:inline">Estimates</span>
           </Link>
-          <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[#E2E5E0] sm:block" />
-          <h1 className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[#1B2430] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</h1>
+          <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--doc-line)] sm:block" />
+          <div className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[var(--doc-ink)] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</div>
           <Badge tone={STATUS_TONE[estimate.status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</span></Badge>
-          <span className="shrink-0 text-sm font-semibold text-[#1B2430] sm:hidden">{formatMoney(estimate.total)}</span>
+          <span className="shrink-0 text-sm font-semibold text-[var(--doc-ink)] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
               doc comment: signed/invoiced describe the DOCUMENT,
@@ -742,7 +794,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           <span className="hidden md:inline text-xs text-muted-foreground truncate capitalize">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
         </div>
         <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
-          <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-5 gap-1 border-t border-[#E2E5E0] bg-white px-2 py-1.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:flex sm:items-center sm:gap-1.5 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+          <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-5 gap-1 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 py-1.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:flex sm:items-center sm:gap-1.5 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
           <button
             type="button"
             onClick={() => {
@@ -758,10 +810,19 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </button>
           <button
             type="button"
-            onClick={() => paymentsPanelRef.current?.openNewPayment()}
-            disabled={invoices.length === 0 || !canEditPayments}
-            title={invoices.length === 0 ? "Sign estimate to generate invoice." : "Payment"}
-            className={`${DOC_BUTTON} ${BAR_BUTTON}`}
+            onClick={() => {
+              if (paymentBlockedReason) {
+                setBlocked({ title: "No payment can be recorded yet", message: paymentBlockedReason });
+                return;
+              }
+              // The panel lives in the Invoice tab; show it so the dialog is visible.
+              setMoneyTab("invoice");
+              paymentsPanelRef.current?.openNewPayment();
+            }}
+            disabled={panelsLoading}
+            aria-disabled={paymentBlockedReason ? true : undefined}
+            title={paymentBlockedReason ?? "Payment"}
+            className={`${DOC_BUTTON} ${BAR_BUTTON} aria-disabled:opacity-50`}
           >
             <Wallet className="size-3.5" />
             <span className="sm:inline">Payment</span>
@@ -780,7 +841,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <span className="sm:inline">Email</span>
             {/* The last send's status, as a word next to its colored dot: always
                 visible (the hover text above alone can't be seen on a phone). */}
-            {emailStatus && <EmailStatusChip status={emailStatus} className="max-sm:bg-transparent max-sm:px-0 max-sm:ring-0 max-sm:py-0 max-sm:text-[10px]" />}
+            {emailStatus && <EmailStatusChip status={emailStatus} className="max-sm:bg-transparent max-sm:px-0 max-sm:ring-0 max-sm:py-0 max-sm:text-[11px]" />}
           </button>
           {/* Same sms: URI approach as SharePortalPanel (see its header
               comment for why: no SMS provider/credentials needed, opens
@@ -791,14 +852,21 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           {(() => {
             const smsPhone = normalizePhone(client?.phone ?? null);
             if (!estimate.customerToken || !smsPhone) {
+              const reason = !estimate.customerToken
+                ? "This estimate has no customer link yet. Open Edit and save it to create one."
+                : "This client has no phone number on file. Add one on the client page.";
               return (
-                <span
-                  className={`${DOC_BUTTON} ${BAR_BUTTON} cursor-not-allowed opacity-50`}
-                  title={!estimate.customerToken ? "No portal link yet — re-save this estimate to generate one." : "This client has no phone number on file."}
+                <button
+                  type="button"
+                  onClick={() => setBlocked({ title: "This estimate can't be texted yet", message: reason })}
+                  disabled={panelsLoading}
+                  aria-disabled="true"
+                  className={`${DOC_BUTTON} ${BAR_BUTTON} aria-disabled:opacity-50`}
+                  title={reason}
                 >
                   <MessageSquare className="size-3.5" />
                   <span className="sm:inline">SMS</span>
-                </span>
+                </button>
               );
             }
             // Brand-resolved, not window.location.origin — see
@@ -828,7 +896,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             type="button"
             onClick={handleDownloadPdf}
              
-            className={DOC_BUTTON}
+            className={`${DOC_BUTTON} ${ICON_BUTTON}`}
+            aria-label="PDF"
             title="PDF"
           >
             <Download className="size-3.5" />
@@ -845,7 +914,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={() => { setCompleteError(null); setShowCompleteConfirm(true); }}
-              className={fieldSaysDone ? DOC_BUTTON_TEAL : DOC_BUTTON}
+              className={`${fieldSaysDone ? DOC_BUTTON_TEAL : DOC_BUTTON} ${ICON_BUTTON}`}
+              aria-label={fieldSaysDone ? "Confirm complete" : "Mark complete"}
               title={fieldSaysDone ? "The field tapped Done. Confirm the job is complete." : "Mark this job complete"}
             >
               <CheckCircle2 className="size-3.5" />
@@ -862,8 +932,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={() => { setUndoError(null); setShowUndoConfirm(true); }}
-              className={DOC_BUTTON}
-              title="Undo complete: reopen this job"
+              className={`${DOC_BUTTON} ${ICON_BUTTON}`}
+              aria-label="Undo complete"
+            title="Undo complete: reopen this job"
             >
               <RotateCcw className="size-3.5" />
               <span className="hidden sm:inline">Undo Complete</span>
@@ -874,7 +945,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <button
               type="button"
               onClick={handleCloseOut}
-              className={DOC_BUTTON}
+              className={`${DOC_BUTTON} ${ICON_BUTTON}`}
+              aria-label={estimate.closedOutAt ? "Reopen" : "Close out"}
               title={
                 estimate.closedOutAt
                   ? "Reopen — put this estimate back in the Active list"
@@ -888,9 +960,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
           <button
             type="button"
-            onClick={openDeleteConfirm}
-            disabled={!!deleteBlockedReason}
-            className={DOC_BUTTON_DANGER}
+            onClick={() => (deleteBlockedReason ? setBlocked({ title: "This estimate can't be deleted", message: deleteBlockedReason }) : openDeleteConfirm())}
+            disabled={panelsLoading}
+            aria-disabled={deleteBlockedReason ? true : undefined}
+            className={`${DOC_BUTTON_DANGER} ${ICON_BUTTON} aria-disabled:opacity-50`}
+            aria-label="Delete"
             title={deleteBlockedReason ?? "Delete this estimate (requires a reason)"}
           >
             <Trash2 className="size-3.5" />
@@ -902,7 +976,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <HowItWorks guide={HOW_IT_WORKS.estimateDetail} className="-mt-1 mb-3 sm:-mt-2" />
 
       {error && <div className="mb-4 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
-      {notice && <div className="mb-4 rounded-xl bg-warning/15 px-4 py-3 text-sm font-medium text-warning-foreground">{notice}</div>}
+      {notice && <div className="mb-4 rounded-xl bg-[var(--doc-notice)] px-4 py-3 text-sm font-medium text-[var(--doc-notice-text)]">{notice}</div>}
       {estimate.closedOutAt && (
         <div className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
           Closed out {new Date(estimate.closedOutAt).toLocaleDateString()}
@@ -929,19 +1003,19 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-6 lg:gap-y-8">
           <div className="contents lg:flex lg:flex-col lg:gap-6 lg:col-start-1 lg:row-start-1 lg:self-start">
           {/* Consolidated Section Card: Project Info, Line Items, and Change Orders */}
-<section className="order-first lg:order-1 lg:col-start-1 space-y-4 rounded-xl border border-[#E2E5E0] bg-white p-3 text-[#1B2430] shadow-md sm:space-y-6 sm:rounded-2xl sm:p-6 sm:shadow-sm">
+<section className="order-first lg:order-1 lg:col-start-1 space-y-4 rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3 text-[var(--doc-ink)] shadow-md sm:space-y-6 sm:rounded-2xl sm:p-6 sm:shadow-sm">
             
             {/* Quick Info Bar / Project Details — Compact mobile layout with clear hierarchy */}
-            <div className="sm:-mx-6 sm:-mt-6 sm:rounded-t-2xl border-b border-[#E2E5E0] bg-white px-0 py-2 sm:px-6 sm:py-4">
+            <div className="sm:-mx-6 sm:-mt-6 sm:rounded-t-2xl border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-0 py-2 sm:px-6 sm:py-4">
   {/* Title row: estimate title on the left, number and date on the right */}
-  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[#E2E5E0] pb-3">
+  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--doc-line)] pb-3">
     <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-      <div className="min-w-0 font-[family-name:var(--font-doc-display)] text-sm font-semibold leading-tight text-[#1B2430] sm:text-xl sm:text-[22px] break-words capitalize">
+      <h1 className="min-w-0 font-[family-name:var(--font-doc-display)] text-base font-semibold leading-tight text-[var(--doc-ink)] sm:text-xl sm:text-[22px] break-words capitalize">
         {estimate.title || "Untitled Estimate"}
-      </div>
+      </h1>
       <DocPill tone="neutral" className="capitalize">{estimate.estimateType || "Standard"}</DocPill>
     </div>
-    <div className="text-[10px] text-[#5B6675] sm:text-xs">
+    <div className="text-[11px] text-[var(--doc-muted)] sm:text-xs">
       {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {new Date(estimate.createdAt).toLocaleDateString()}
     </div>
   </div>
@@ -959,33 +1033,33 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     the estimate design. Same values and links as the old text lines. */}
 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px]">
   <div className="flex flex-wrap items-baseline gap-x-2">
-    <span className="text-[#5B6675]">Client</span>
+    <span className="text-[var(--doc-muted)]">Client</span>
     {client ? (
-      <Link href={`/clients/${client.id}`} className="font-semibold text-[#1B2430] hover:underline">
+      <Link href={`/clients/${client.id}`} className="font-semibold text-[var(--doc-ink)] hover:underline">
         {client.name}
       </Link>
     ) : (
-      <span className="text-[#5B6675]">No client</span>
+      <span className="text-[var(--doc-muted)]">No client</span>
     )}
     {client?.phone && (
-      <a href={`tel:${client.phone}`} className="text-[#5B6675] hover:underline">
+      <a href={`tel:${client.phone}`} className="text-[var(--doc-muted)] hover:underline">
         {client.phone}
       </a>
     )}
   </div>
   <div className="flex flex-wrap items-baseline gap-x-2">
-    <span className="text-[#5B6675]">Project</span>
+    <span className="text-[var(--doc-muted)]">Project</span>
     {project ? (
-      <Link href={`/projects/${project.id}`} className="font-semibold text-[#1B2430] hover:underline">
+      <Link href={`/projects/${project.id}`} className="font-semibold text-[var(--doc-ink)] hover:underline">
         {project.name}
       </Link>
     ) : (
-      <span className="text-[#5B6675]">No project</span>
+      <span className="text-[var(--doc-muted)]">No project</span>
     )}
   </div>
 </div>
 {(client?.address || property) && (
-  <div className="mt-0.5 text-xs text-[#5B6675]">
+  <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
     {property ? `Property: ${formatPropertyAddress(property)}` : client?.address?.replace(/\s*\n\s*/g, ", ")}
   </div>
 )}
@@ -997,12 +1071,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
   {/* Compact description */}
 {estimate.description && (
-  <div className="mt-2 border-t border-[#E2E5E0] pt-2">
-    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#5B6675]">
+  <div className="mt-2 border-t border-[var(--doc-line)] pt-2">
+    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">
       Description
     </div>
 
-    <div className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-[#1B2430]  break-words">
+    <div className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-[var(--doc-ink)]  break-words">
       {estimate.description}
     </div>
   </div>
@@ -1013,12 +1087,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             {estimate.estimateType === "roofing" && roofingAreas.length > 0 && (
               <div>
                 <div className="mb-2 flex items-baseline justify-between">
-                  <h3 className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[#1B2430]">
-                    Roof areas <span className="ml-1 font-sans text-xs font-normal text-[#8A93A0]">{roofingAreas.length}</span>
-                  </h3>
+                  <h2 className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-ink)]">
+                    Roof areas <span className="ml-1 font-sans text-xs font-normal text-[var(--doc-hint)]">{roofingAreas.length}</span>
+                  </h2>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-[#E2E5E0]">
-                  <div className={`${ROOF_AREA_ROW_GRID} bg-[#F8F9F7] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#5B6675]`}>
+                <div className="overflow-hidden rounded-xl border border-[var(--doc-line)]">
+                  <div className={`${ROOF_AREA_ROW_GRID} bg-[var(--doc-tint)] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--doc-muted)]`}>
                     <span>No.</span>
                     <span>Description</span>
                     <span className="hidden text-right sm:block">Qty</span>
@@ -1041,44 +1115,18 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 heavy and wasting space. Flattened to a plain divided
                 section, matching how Roof Areas above it already just
                 uses a top border, not its own box. */}
-  {estimate.estimateType === "roofing" && !ROOFING_LINE_ITEMS_ENABLED ? (
-    <div className="pt-2 border-t border-[#E2E5E0]">
-    </div>
-  ) : (
-  <div className="pt-2 border-t border-[#E2E5E0]">
+  {(estimate.estimateType !== "roofing" || ROOFING_LINE_ITEMS_ENABLED) && (
+  <div className="pt-2 border-t border-[var(--doc-line)]">
   {/* Header with toggle */}
-  <div
-    className="flex items-center justify-between cursor-pointer select-none"
-    onClick={() => setIsLineItemsOpen(!isLineItemsOpen)}
-  >
-    <h2 className="text-xs font-bold uppercase tracking-wider text-[#1B2430]  flex items-center gap-2">
-      Line Items
-      <span className="text-[10px] font-normal text-[#5B6675]">
-        ({scopeLines.length})
-      </span>
-    </h2>
-    <button
-      type="button"
-      className="text-[#5B6675]  hover:text-[#1B2430]  transition-transform"
-      aria-label={isLineItemsOpen ? "Collapse" : "Expand"}
-    >
-      <svg
-        className={`w-4 h-4 transition-transform duration-200 ${isLineItemsOpen ? "rotate-180" : ""}`}
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-      </svg>
-    </button>
-  </div>
+  <h2>
+    <SectionToggle open={isLineItemsOpen} onToggle={() => setIsLineItemsOpen((v) => !v)}>
+      Line Items <span className="font-normal text-[var(--doc-muted)]">({scopeLines.length})</span>
+    </SectionToggle>
+  </h2>
 
   {/* Collapsible content */}
-  <div
-    className={`overflow-hidden transition-all duration-200 ease-in-out ${
-      isLineItemsOpen ? "max-h-[2000px] opacity-100 mt-3" : "max-h-0 opacity-0 mt-0"
-    }`}
-  >
+  {isLineItemsOpen && (
+  <div className="mt-2">
     {panelsLoading && scopeLines.length === 0 ? (
       <SkeletonLines rows={3} className="py-2" />
     ) : scopeLines.length === 0 ? (
@@ -1094,29 +1142,29 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             description on their own lines, then qty/unit/price on one
             line with the total right-aligned. Read-only either way —
             same values, same formatting, same palette. */}
-        <div className="divide-y divide-[#E2E5E0] rounded-lg border border-[#E2E5E0] bg-white    sm:hidden">
+        <div className="divide-y divide-[var(--doc-line)] rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)]    sm:hidden">
           {scopeGroups.map((group) => (
             <div key={group.name}>
-              <div className="flex items-center justify-between bg-[#F8F9F7]  px-2.5 py-1.5">
-                <span className="text-[11px] font-bold text-[#1B2430]">{group.name}</span>
-                <span className="text-[11px] font-semibold text-[#1B2430]">{formatMoney(group.subtotal)}</span>
+              <div className="flex items-center justify-between bg-[var(--doc-tint)]  px-2.5 py-1.5">
+                <span className="text-xs font-bold text-[var(--doc-ink)]">{group.name}</span>
+                <span className="text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</span>
               </div>
               {group.lines.map((item) => (
                 <div key={item.id} className="px-2.5 py-2 pl-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1B2430]">{item.name}<span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span></div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                       {item.description && (
-                        <div className="mt-0.5 text-[11px] text-[#5B6675]">
+                        <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
                           {item.description}
                         </div>
                       )}
                     </div>
-                    <div className="shrink-0 text-right text-xs font-semibold text-[#1B2430]">
+                    <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
                       {formatMoney(item.total)}
                     </div>
                   </div>
-                  <div className="mt-1 text-[11px] text-[#1B2430]">
+                  <div className="mt-1 text-xs text-[var(--doc-ink)]">
                     {item.quantity}
                     {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
                   </div>
@@ -1128,18 +1176,18 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             <div key={item.id} className="px-2.5 py-2">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1B2430]">{item.name}<span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span></div>
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                   {item.description && (
-                    <div className="mt-0.5 text-[11px] text-[#5B6675]">
+                    <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
                       {item.description}
                     </div>
                   )}
                 </div>
-                <div className="shrink-0 text-right text-xs font-semibold text-[#1B2430]">
+                <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
                   {formatMoney(item.total)}
                 </div>
               </div>
-              <div className="mt-1 text-[11px] text-[#1B2430]">
+              <div className="mt-1 text-xs text-[var(--doc-ink)]">
                 {item.quantity}
                 {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
               </div>
@@ -1147,9 +1195,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           ))}
         </div>
 
-        <div className="hidden overflow-x-auto rounded-lg border border-[#E2E5E0]  bg-white  sm:block">
-          <table className="w-full text-xs text-[#1B2430]">
-            <thead className="bg-[#F8F9F7]  text-[#1B2430]  border-b border-[#E2E5E0]">
+        <div className="hidden overflow-x-auto rounded-lg border border-[var(--doc-line)]  bg-[var(--doc-surface)]  sm:block">
+          <table className="w-full text-xs text-[var(--doc-ink)]">
+            <thead className="bg-[var(--doc-tint)]  text-[var(--doc-ink)]  border-b border-[var(--doc-line)]">
               <tr>
                 <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wider">Item</th>
                 <th className="px-2 py-1.5 text-center font-semibold uppercase tracking-wider">Qty</th>
@@ -1158,51 +1206,51 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wider">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E5E0]">
+            <tbody className="divide-y divide-[var(--doc-line)]">
               {scopeGroups.map((group) => (
                 <Fragment key={group.name}>
-                  <tr className="bg-[#F8F9F7]">
-                    <td colSpan={4} className="px-2 py-1.5 text-[11px] font-bold text-[#1B2430]">{group.name}</td>
-                    <td className="px-2 py-1.5 text-right text-[11px] font-semibold text-[#1B2430]">{formatMoney(group.subtotal)}</td>
+                  <tr className="bg-[var(--doc-tint)]">
+                    <td colSpan={4} className="px-2 py-1.5 text-xs font-bold text-[var(--doc-ink)]">{group.name}</td>
+                    <td className="px-2 py-1.5 text-right text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</td>
                   </tr>
                   {group.lines.map((item) => (
-                    <tr key={item.id} className="hover:bg-[#F8F9F7]  transition-colors">
+                    <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
                       <td className="px-2 py-1.5 pl-4">
-                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1B2430]">{item.name}<span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span></div>
+                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                         {item.description && (
                           <div
-                            className="text-[11px] text-[#5B6675]  truncate max-w-[180px]"
+                            className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
                             title={item.description}
                           >
                             {item.description}
                           </div>
                         )}
                       </td>
-                      <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.quantity}</td>
-                      <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? ""}</td>
-                      <td className="px-2 py-1.5 text-right text-[#1B2430]">{formatMoney(item.unitPrice)}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-[#1B2430]">{formatMoney(item.total)}</td>
+                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
+                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
+                      <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
+                      <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
                     </tr>
                   ))}
                 </Fragment>
               ))}
               {ungroupedScopeLines.map((item) => (
-                <tr key={item.id} className="hover:bg-[#F8F9F7]  transition-colors">
+                <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
                   <td className="px-2 py-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1B2430]">{item.name}<span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span></div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                     {item.description && (
                       <div
-                        className="text-[11px] text-[#5B6675]  truncate max-w-[180px]"
+                        className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
                         title={item.description}
                       >
                         {item.description}
                       </div>
                     )}
                   </td>
-                  <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.quantity}</td>
-                  <td className="px-2 py-1.5 text-center text-[#1B2430]">{item.unit ?? ""}</td>
-                  <td className="px-2 py-1.5 text-right text-[#1B2430]">{formatMoney(item.unitPrice)}</td>
-                  <td className="px-2 py-1.5 text-right font-semibold text-[#1B2430]">{formatMoney(item.total)}</td>
+                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
+                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
+                  <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -1212,70 +1260,50 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       </>
     )}
   </div>
+  )}
 </div>
   )}
 
             {/* Change Orders — same flattened treatment as Line Items above. */}
-<div className="pt-2 sm:border-t border-[#E2E5E0]">
+<div className="pt-2 sm:border-t border-[var(--doc-line)]">
   {/* Header – always visible, clickable toggle */}
-  <div
-    className="flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none"
-    onClick={() => setChangeOrdersOpen(!changeOrdersOpen)}
-  >
-    <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1B2430]">
-      <GitPullRequest className="size-4 text-[#5B6675]" />
-      Change Orders ({changeOrders.length})
+  <div className="flex items-center gap-3">
+    <h2 className="min-w-0 flex-1">
+      <SectionToggle open={changeOrdersOpen} onToggle={() => setChangeOrdersOpen((v) => !v)}>
+        <GitPullRequest className="size-4 text-[var(--doc-muted)]" />
+        Change Orders ({changeOrders.length})
+      </SectionToggle>
     </h2>
-    <div className="flex items-center gap-2">
-      <Link
-        href={`/change-orders/new?projectId=${estimate.projectId}&estimateId=${estimate.id}`}
-        className="text-xs font-semibold text-[#5B6675]  hover:text-[#1B2430] hover:underline"
-        onClick={(e) => e.stopPropagation()} // Prevent toggle when clicking the link
-      >
-        + New change order
-      </Link>
-      <button
-        type="button"
-        className="text-[#5B6675]  hover:text-[#1B2430]  transition-transform"
-        aria-label={changeOrdersOpen ? "Collapse" : "Expand"}
-      >
-        <svg
-          className={`w-4 h-4 transition-transform duration-200 ${changeOrdersOpen ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
-      </button>
-    </div>
+    <Link
+      href={`/change-orders/new?projectId=${estimate.projectId}&estimateId=${estimate.id}`}
+      className="inline-flex min-h-11 shrink-0 items-center text-xs font-semibold text-[var(--doc-accent-strong)] hover:underline lg:min-h-7"
+    >
+      + New change order
+    </Link>
   </div>
 
   {/* Collapsible content – the list or empty state */}
-  <div
-    className={`overflow-hidden transition-all duration-200 ease-in-out ${
-      changeOrdersOpen ? "max-h-[2000px] opacity-100 mt-3" : "max-h-0 opacity-0 mt-0"
-    }`}
-  >
+  {changeOrdersOpen && (
+  <div className="mt-2">
     {panelsLoading && changeOrders.length === 0 ? (
       <SkeletonLines rows={2} className="py-1" />
     ) : changeOrders.length === 0 ? (
-      <p className="text-xs text-[#5B6675]  italic py-1">No change orders recorded yet.</p>
+      <p className="text-xs text-[var(--doc-muted)]  italic py-1">No change orders recorded yet.</p>
     ) : (
-      <ul className="divide-y divide-[#E2E5E0]  rounded-lg border border-[#E2E5E0]  bg-white  px-3">
+      <ul className="divide-y divide-[var(--doc-line)]  rounded-lg border border-[var(--doc-line)]  bg-[var(--doc-surface)]  px-3">
         {changeOrders.map((co) => (
           <li key={co.id} className="flex items-center gap-2">
             <Link
               href={`/change-orders/${co.id}`}
-              className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 hover:text-[#5B6675]  transition-colors"
+              className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 hover:text-[var(--doc-muted)]  transition-colors"
             >
               <div>
-                <div className="text-xs font-semibold text-[#1B2430]">
+                <div className="text-xs font-semibold text-[var(--doc-ink)]">
                   {co.changeOrderNumber} - {co.title}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#1B2430]">
+                <span className="text-xs font-semibold text-[var(--doc-ink)]">
                   {formatMoney(calculateChangeOrderRevenue(co.totalAmount, co.tax))}
                 </span>
                 <Badge tone={CHANGE_ORDER_STATUS_TONE[co.status]}>{co.status}</Badge>
@@ -1286,26 +1314,22 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       </ul>
     )}
   </div>
+  )}
 </div>
 
           {/* Totals sit below Change Orders, the last item of the contract. */}
           {totalsBlock}
           </section>
-          {/* Attachments (Docs & Photos) — secondary, compact */}
-          <div className="order-3 lg:order-3 lg:col-start-1 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <section className="rounded-2xl border border-[#E2E5E0] bg-white p-4">
-              <h3 className="mb-2 font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">Documents</h3>
-              <p className="text-xs text-[#8A93A0]">No attached documents.</p>
-            </section>
-            <section className="rounded-2xl border border-[#E2E5E0] bg-white p-4">
+          {/* Photos: secondary, compact */}
+            <section className="order-3 lg:col-start-1 rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[#1B2430]">Photos</h3>
-                <Link href={`${editBasePath}/${estimate.id}/edit`} className={buttonClass("secondary", "h-7 px-2.5 text-xs")}>
+                <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">Photos</h2>
+                <Link href={`${editBasePath}/${estimate.id}/edit`} className={buttonClass("secondary", "h-11 px-2.5 text-xs lg:h-7")}>
                   Add photos
                 </Link>
               </div>
               {photoItems.length === 0 ? (
-                <p className="text-xs text-[#8A93A0]">No attached photos.</p>
+                <p className="text-xs text-[var(--doc-hint)]">No attached photos.</p>
               ) : (
                 <div className="space-y-3">
                   {(["before", "after"] as const).map((type) => {
@@ -1313,10 +1337,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                     if (items.length === 0) return null;
                     return (
                       <div key={type}>
-                        <div className="mb-1.5 text-[11px] font-medium text-[#5B6675]">
-                          {type === "before" ? "Before" : "After"} <span className="text-[#8A93A0]">{items.length}</span>
+                        <div className="mb-1.5 text-xs font-medium text-[var(--doc-muted)]">
+                          {type === "before" ? "Before" : "After"} <span className="text-[var(--doc-hint)]">{items.length}</span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                           {items.map((item) => (
                             <a key={item.key} href={item.url} target="_blank" rel="noreferrer" className="block min-w-0" title={`${item.label}, ${type}`}>
                               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1324,9 +1348,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                                 src={item.url}
                                 alt={`${type} photo, ${item.label}`}
                                 loading="lazy"
-                                className="aspect-square w-full rounded-lg border border-[#E2E5E0] object-cover"
+                                className="aspect-square w-full rounded-lg border border-[var(--doc-line)] object-cover"
                               />
-                              <span className="mt-1 block truncate text-[11px] text-[#8A93A0]">{item.label}</span>
+                              <span className="mt-1 block truncate text-xs text-[var(--doc-hint)]">{item.label}</span>
                             </a>
                           ))}
                         </div>
@@ -1336,7 +1360,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 </div>
               )}
             </section>
-          </div>
           </div>
 
 
@@ -1348,26 +1371,26 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           {/* Right column (desktop): one sticky stack in the order of the new
               estimate view: customer, subs/agents, invoices and expenses, job
               costing, notes, activity. Same panels as before, grouped. */}
-          <aside className="order-2 lg:col-start-2 lg:sticky lg:top-6 lg:self-start flex flex-col gap-4">
-<hr className="border-t-2 border-[#E2E5E0] lg:hidden" />
-<section className="max-lg:order-1 rounded-2xl border border-[#E2E5E0] bg-white p-4 shadow-sm">
+          <aside aria-label="Customer, crew and costs" className="order-2 lg:col-start-2 lg:sticky lg:top-6 lg:self-start flex flex-col gap-4">
+<hr className="border-t-2 border-[var(--doc-line)] lg:hidden" />
+<section className="max-lg:order-1 rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4 shadow-sm">
     <button type="button" onClick={() => setCustomerOpen((v) => !v)} aria-expanded={customerOpen}
-      className="flex w-full items-center justify-between gap-3 lg:hidden">
+      className="flex min-h-11 w-full items-center justify-between gap-3 lg:hidden">
       <span className="flex min-w-0 items-center gap-1.5">
-        <Share2 className="size-3 shrink-0 text-[#5B6675]" />
-        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#1B2430]">Customer</span>
-        {client?.name && <span className="truncate text-xs font-medium text-[#1B2430]">· {client.name}</span>}
+        <Share2 className="size-3 shrink-0 text-[var(--doc-muted)]" />
+        <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-[var(--doc-ink)]">Customer</span>
+        {client?.name && <span className="truncate text-xs font-medium text-[var(--doc-ink)]">· {client.name}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <span className={`text-[11px] font-medium ${estimate.signature ? "text-[#0B5F5E]" : "text-[#8A93A0]"}`}>
+        <span className={`text-xs font-medium ${estimate.signature ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-hint)]"}`}>
           {estimate.signature ? "Signed" : "Unsigned"}
         </span>
-        <ChevronDown aria-hidden="true" className={`size-4 text-[#5B6675] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden="true" className={`size-4 text-[var(--doc-muted)] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
       </span>
     </button>
     <div className={`${customerOpen ? "" : "hidden"} lg:block`}>
     {/* Tab Navigation */}
-    <div className="flex gap-1 border-b border-[#E2E5E0] pb-1.5">
+    <div className="flex gap-1 border-b border-[var(--doc-line)] pb-1.5">
       <button
         type="button"
         onClick={() => setActiveTab('customer')}
@@ -1395,8 +1418,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         <div className="space-y-2">
           {/* Header with Send Email button */}
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1 text-[11px] font-semibold text-[#1B2430]">
-              <Share2 className="size-3 text-[#5B6675]" /> Share Portal
+            <h2 className="flex items-center gap-1 text-xs font-semibold text-[var(--doc-ink)]">
+              <Share2 className="size-3 text-[var(--doc-muted)]" /> Share Portal
             </h2>
             <button
               type="button"
@@ -1417,7 +1440,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               phoneCompact
             />
           ) : (
-            <p className="text-[11px] text-[#5B6675] italic">
+            <p className="text-xs text-[var(--doc-muted)] italic">
               No portal link yet — re-save or migrate tokens to enable client view.
             </p>
           )}
@@ -1425,9 +1448,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           {/* Editable PDF copy: a separate link from the portal. Whoever
               opens it can change any text and save their own PDF; it can't
               sign or approve, and edits never reach this estimate. */}
-          <div className="border-t border-[#E2E5E0] pt-2">
+          <div className="border-t border-[var(--doc-line)] pt-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-semibold text-[#1B2430]">Editable PDF copy</h3>
+              <h3 className="text-xs font-semibold text-[var(--doc-ink)]">Editable PDF copy</h3>
               <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
@@ -1459,27 +1482,27 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 )}
               </div>
             </div>
-            <p className="mt-1 text-[10px] leading-snug text-[#5B6675]">
+            <p className="mt-1 text-[11px] leading-snug text-[var(--doc-muted)]">
               {copyLinkState === "error"
-                ? <span className="text-rose-600">Couldn&apos;t create the link. Try again.</span>
+                ? <span className="text-[var(--doc-danger)]">Couldn&apos;t create the link. Try again.</span>
                 : "Anyone with this link can change names, phone, email or any text and save their own PDF. Can't sign. Your estimate stays as is. Expires in 30 days."}
             </p>
           </div>
 
           {/* Client + signature — full name always visible */}
-          <div className="flex items-center justify-between gap-2 rounded bg-[#F8F9F7] px-2 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded bg-[var(--doc-tint)] px-2 py-1.5">
             <div className="min-w-0 flex-1">
               {client ? (
-                <div className="text-[11px] font-medium text-[#1B2430] whitespace-nowrap">
+                <div className="text-xs font-medium text-[var(--doc-ink)] whitespace-nowrap">
                   {client.name}
                 </div>
               ) : (
-                <div className="text-[11px] text-[#5B6675] italic">No client attached</div>
+                <div className="text-xs text-[var(--doc-muted)] italic">No client attached</div>
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <CheckCircle2 className={`size-3.5 ${estimate.signature ? "text-[#5B6675]" : "text-[#8A93A0]"}`} />
-              <span className={`text-[11px] font-medium ${estimate.signature ? "text-[#5B6675]" : "text-[#8A93A0]"}`}>
+              <CheckCircle2 className={`size-3.5 ${estimate.signature ? "text-[var(--doc-muted)]" : "text-[var(--doc-hint)]"}`} />
+              <span className={`text-xs font-medium ${estimate.signature ? "text-[var(--doc-muted)]" : "text-[var(--doc-hint)]"}`}>
                 {estimate.signature ? "Signed" : "Unsigned"}
               </span>
               <button
@@ -1494,14 +1517,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 
           {/* Signature modal */}
           {showSignatureModal && (
-            <div className="border-t border-[#E2E5E0] pt-2">
+            <div className="border-t border-[var(--doc-line)] pt-2">
               {signatureNotice && (
                 <div
                   role="status"
-                  className={`mb-1.5 rounded px-2 py-1 text-[11px] ${
+                  className={`mb-1.5 rounded px-2 py-1 text-xs ${
                     signatureNotice.tone === "error"
-                      ? "bg-rose-50 text-rose-700 border border-rose-200"
-                      : "bg-[#F8F9F7] text-[#5B6675] border border-[#E2E5E0]"
+                      ? "bg-[var(--doc-danger-tint)] text-[var(--doc-danger)] border border-[var(--doc-danger)]/30"
+                      : "bg-[var(--doc-tint)] text-[var(--doc-muted)] border border-[var(--doc-line)]"
                   }`}
                 >
                   {signatureNotice.message}
@@ -1512,6 +1535,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   existingSignature={estimate.signature}
                   onSave={handleSignature}
                   onRemove={handleRemoveSignature}
+                  resignBlockedReason={
+                    Object.values(paidTotalByInvoice).some((paid) => paid > 0)
+                      ? "A payment is recorded on this estimate's invoice, so the signature can't be replaced. Void or refund the payment first."
+                      : null
+                  }
+                  resignNote="Saving replaces the current signature. An unpaid invoice is archived and a new one is made from this estimate."
                 />
               </div>
             </div>
@@ -1522,8 +1551,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       {/* Tab 2: Email History */}
       {activeTab === 'email' && (
         <div>
-          <h3 className="flex items-center gap-1 text-[11px] font-semibold text-[#1B2430] mb-2">
-            <Mail className="size-3 text-[#5B6675]" /> Email History
+          <h3 className="flex items-center gap-1 text-xs font-semibold text-[var(--doc-ink)] mb-2">
+            <Mail className="size-3 text-[var(--doc-muted)]" /> Email History
           </h3>
           <div className="max-h-56 overflow-y-auto pr-1">
             <EmailHistoryPanel key={emailHistoryRefreshKey} estimateId={estimate.id} />
@@ -1535,7 +1564,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   </section>
 
 <div className="max-lg:order-1">
-            <FieldStatusLine estimateId={estimate.id} />
+            <FieldStatusLine tap={fieldTap} />
             {estimate.projectId && (
               <SubAgentTabsPanel
                 ref={subAgentTabsRef}
@@ -1566,7 +1595,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   role="tab"
                   aria-selected={moneyTab === key}
                   onClick={() => setMoneyTab(key)}
-                  className={`flex min-h-[34px] items-center justify-center rounded-md border px-2 py-1 text-center text-xs leading-tight transition-colors ${
+                  className={`flex min-h-11 items-center justify-center rounded-md border px-2 py-1 text-center text-xs leading-tight transition-colors lg:min-h-[34px] ${
                     moneyTab === key ? TAB_ACTIVE : TAB_IDLE
                   }`}
                 >
@@ -1601,17 +1630,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    <ul className="divide-y divide-[#c5e3d3] overflow-hidden rounded-md border border-[#c5e3d3] bg-white">
+                    <ul className="divide-y divide-[var(--doc-line)] overflow-hidden rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)]">
                       {invoices.map((inv) => (
                         <li key={inv.id}>
-                          <Link href={`/invoices/${inv.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-[#fef6e4]">
+                          <Link href={`/invoices/${inv.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-[var(--doc-notice)]">
                             <div className="flex min-w-0 items-center gap-2">
-                              <span className="truncate font-medium text-[#0f1f18]">{inv.invoiceNumber}</span>
+                              <span className="truncate font-medium text-[var(--doc-ink)]">{inv.invoiceNumber}</span>
                               <span className={`${TAG_PILL} capitalize`}>
                                 {inv.status.replace(/_/g, " ")}
                               </span>
                             </div>
-                            <span className="shrink-0 font-semibold tabular-nums text-zinc-950">{formatMoney(inv.total)}</span>
+                            <span className="shrink-0 font-semibold tabular-nums text-[var(--doc-ink)]">{formatMoney(inv.total)}</span>
                           </Link>
                         </li>
                       ))}
@@ -1658,7 +1687,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                       // reimbursement balance (paidByType: "agent") —
                       // refresh the Agent panel immediately, not just
                       // this page's own financial summary.
-                      await loadFinancials();
+                      await Promise.all([
+                        loadFinancials(),
+                        expenseService.listForEstimate(estimate.id).then((rows) => setHasExpenses(rows.length > 0)).catch(() => {}),
+                      ]);
                       await subAgentTabsRef.current?.refreshAgents();
                     }}
                   />
@@ -1681,12 +1713,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             />
           </div>
 
-<details className="max-lg:order-5 group rounded-2xl border border-[#E2E5E0] bg-white p-5 shadow-sm">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+<details className="max-lg:order-5 group rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-5 shadow-sm">
+            <summary className="-my-3 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               <span className="flex items-center gap-2">
-                <History className="size-4 text-[#0B5F5E]" /> Activity Timeline
+                <History className="size-4 text-[var(--doc-accent-strong)]" /> Activity Timeline
                 {activity.length > 0 && (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold normal-case text-foreground">{activity.length}</span>
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold normal-case text-foreground">{activity.length}</span>
                 )}
               </span>
               <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-180">▾</span>
@@ -1701,11 +1733,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   <ol className="space-y-3 border-l-2 border-border/80 pl-3.5">
                     {activity.map((entry) => (
                       <li key={entry.id} className="relative">
-                        <span className="absolute -left-[19px] top-1 size-2.5 rounded-full bg-[#0E7C7B] ring-4 ring-card" />
+                        <span className="absolute -left-[19px] top-1 size-2.5 rounded-full bg-[var(--doc-accent)] ring-4 ring-card" />
                         <div className="text-xs font-semibold capitalize text-foreground">
                           {entry.action.replace(/_/g, " ")}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {new Date(entry.occurredAt).toLocaleString()}
                         </div>
                       </li>
@@ -1780,7 +1812,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={() => setShowCompleteConfirm(false)}
               disabled={completeBusy}
-              className="rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}
             >
               Cancel
             </button>
@@ -1788,7 +1820,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={handleMarkProjectComplete}
               disabled={completeBusy}
-              className="rounded-lg bg-[#0B5F5E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5F5E] disabled:opacity-60"
+              className={`${DOC_BUTTON_TEAL} ${DIALOG_BUTTON}`}
             >
               {completeBusy ? "Marking Complete…" : "Mark Complete"}
             </button>
@@ -1811,7 +1843,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={() => setShowUndoConfirm(false)}
               disabled={undoBusy}
-              className="rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}
             >
               Cancel
             </button>
@@ -1819,7 +1851,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={handleUndoComplete}
               disabled={undoBusy}
-              className="rounded-lg bg-[#0B5F5E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5F5E] disabled:opacity-60"
+              className={`${DOC_BUTTON_TEAL} ${DIALOG_BUTTON}`}
             >
               {undoBusy ? "Undoing…" : "Undo Complete"}
             </button>
@@ -1853,7 +1885,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={() => setShowDeleteConfirm(false)}
               disabled={deleteBusy}
-              className="rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}
             >
               Cancel
             </button>
@@ -1861,11 +1893,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               type="button"
               onClick={handleDelete}
               disabled={deleteBusy || !deleteReason.trim()}
-              className="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-danger-foreground hover:bg-danger/90 disabled:opacity-50"
+              className="h-11 rounded-lg bg-danger px-4 text-[13px] lg:h-[34px] lg:px-3 font-semibold text-danger-foreground hover:bg-danger/90 disabled:opacity-50"
             >
               {deleteBusy ? "Deleting…" : "Delete Estimate"}
             </button>
           </div>
+        </div>
+      </Modal>
+      <Modal open={blocked !== null} onClose={() => setBlocked(null)} title={blocked?.title}>
+        <p className="text-sm text-foreground">{blocked?.message}</p>
+        <div className="mt-4 flex justify-end">
+          <button type="button" onClick={() => setBlocked(null)} className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}>OK</button>
         </div>
       </Modal>
       {confirmDialog}

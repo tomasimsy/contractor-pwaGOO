@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { dedupeFetch } from "../lib/supabase/dedupeFetch";
+import { dedupeFetch, shareReads } from "../lib/supabase/dedupeFetch";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -65,5 +65,64 @@ describe("dedupeFetch", () => {
     await dedupeFetch("https://db.test/rest/v1/estimates");
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("shareReads", () => {
+  const URL_A = "https://db.test/rest/v1/estimates";
+  let win: EventTarget;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let stop: () => void;
+
+  function start(status = 200) {
+    win = new EventTarget();
+    vi.stubGlobal("window", win);
+    fetchMock = vi.fn(async () => new Response("[]", { status }));
+    vi.stubGlobal("fetch", fetchMock);
+    stop = shareReads();
+  }
+  afterEach(() => stop());
+
+  it("reuses a finished read while the page opens", async () => {
+    start();
+    await dedupeFetch(URL_A);
+    expect(await (await dedupeFetch(URL_A)).json()).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a write", () => dedupeFetch(URL_A, { method: "PATCH" })],
+    ["a tap", async () => win.dispatchEvent(new Event("pointerdown"))],
+    ["a key press", async () => win.dispatchEvent(new Event("keydown"))],
+    ["the page closing", async () => stop()],
+  ])("reads again after %s", async (_name, act) => {
+    start();
+    await dedupeFetch(URL_A);
+    await act();
+    fetchMock.mockClear();
+    await dedupeFetch(URL_A);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reuse a failed read", async () => {
+    start(500);
+    await dedupeFetch(URL_A);
+    await dedupeFetch(URL_A);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a single-row read apart from a list read of the same URL", async () => {
+    start();
+    await dedupeFetch(URL_A, { headers: { accept: "application/vnd.pgrst.object+json" } });
+    await dedupeFetch(URL_A, { headers: { accept: "application/json" } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares the member list, which is a read made with POST", async () => {
+    start();
+    const url = "https://db.test/rest/v1/rpc/list_company_members";
+    await dedupeFetch(url, { method: "POST", body: "{}" });
+    await dedupeFetch(url, { method: "POST", body: "{}" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

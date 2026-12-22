@@ -1,9 +1,9 @@
 import { cn } from "@/lib/utils";
 
 const TONE_CLASSES = {
-  neutral: "bg-muted text-muted-foreground",
+  neutral: "bg-[var(--doc-tint)] text-[var(--doc-muted)]",
   success: "bg-primary/10 text-primary",
-  warning: "bg-warning/15 text-warning-foreground",
+  warning: "bg-[var(--doc-notice)] text-[var(--doc-notice-text)]",
   danger: "bg-danger/10 text-danger",
 } as const;
 

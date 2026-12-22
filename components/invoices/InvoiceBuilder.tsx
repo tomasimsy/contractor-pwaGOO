@@ -16,13 +16,14 @@ import { businessDateString } from "@/lib/businessDate";
  * arithmetic, and never sets subtotal/tax/total — those are derived
  * server-side from the line items it submits.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { calculateLineItemTotal, calculateSubtotal, calculateInvoiceTotal } from "@/lib/services/financialCalculations";
+import { NumberField } from "@/components/ui/NumberField";
 import { formatMoney } from "./invoiceStatus";
 import type { Invoice, InvoiceLineItem } from "@/lib/services/invoiceService";
 import type { Project } from "@/lib/services/projectService";
@@ -30,7 +31,11 @@ import type { Estimate } from "@/lib/services/estimateService";
 
 type DraftItem = Omit<InvoiceLineItem, "id" | "total">;
 
+const PHONE_FIELD = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 outline-none focus-visible:border-ring";
+const PHONE_ICON = "inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30";
+
 export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoice?: Invoice; lineItems?: InvoiceLineItem[] }) {
+  const uid = useId();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { invoiceService, projectService, estimateService } = useServices();
@@ -139,8 +144,9 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Project *</label>
+          <label htmlFor={`${uid}-project`} className="text-xs font-medium text-foreground">Project *</label>
           <select
+            id={`${uid}-project`}
             value={projectId}
             onChange={(e) => { setProjectId(e.target.value); setSourceEstimateId(""); }}
             required
@@ -154,8 +160,9 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
         {!invoice && (
           <div className="space-y-1">
-            <label className="text-xs font-medium text-foreground">Generate from approved estimate</label>
+            <label htmlFor={`${uid}-generate-from-approved-estimate`} className="text-xs font-medium text-foreground">Generate from approved estimate</label>
             <select
+              id={`${uid}-generate-from-approved-estimate`}
               value={sourceEstimateId}
               onChange={(e) => setSourceEstimateId(e.target.value)}
               disabled={!projectId}
@@ -175,12 +182,12 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Issue date</label>
-          <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
+          <label htmlFor={`${uid}-issue-date`} className="text-xs font-medium text-foreground">Issue date</label>
+          <input id={`${uid}-issue-date`} type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Due date</label>
-          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
+          <label htmlFor={`${uid}-due-date`} className="text-xs font-medium text-foreground">Due date</label>
+          <input id={`${uid}-due-date`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={!!invoice} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring disabled:opacity-60" />
         </div>
       </div>
 
@@ -191,8 +198,39 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
         </div>
       ) : (
         <div className="space-y-2">
-          <label className="text-xs font-medium text-foreground">Line items</label>
-          <div className="overflow-x-auto rounded-xl border border-border">
+          <div className="text-xs font-medium text-foreground">Line items</div>
+          {/* Phones: one block per line item. The table's fixed-width inputs
+              need sideways scrolling there. Same state and handlers. */}
+          <div className="divide-y divide-border rounded-xl border border-border sm:hidden">
+            {items.map((item, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2 p-3">
+                <input value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} aria-label="Item name" placeholder="Item name" className={`col-span-2 ${PHONE_FIELD}`} />
+                <input value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} aria-label="Description" placeholder="Description (optional)" className={`col-span-2 ${PHONE_FIELD}`} />
+                <label className="min-w-0 text-xs text-muted-foreground">
+                  Qty
+                  <NumberField min="0" value={item.quantity} onValueChange={(n) => updateItem(i, { quantity: n })} className={`mt-0.5 text-foreground ${PHONE_FIELD}`} />
+                </label>
+                <label className="min-w-0 text-xs text-muted-foreground">
+                  Unit price
+                  <NumberField value={item.unitPrice} onValueChange={(n) => updateItem(i, { unitPrice: n })} className={`mt-0.5 text-foreground ${PHONE_FIELD}`} />
+                </label>
+                <select value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} aria-label="Category" className={`capitalize ${PHONE_FIELD}`}>
+                  <option value="">No category</option>
+                  <option value="material">Material</option>
+                  <option value="labor">Labor</option>
+                  <option value="other">Other</option>
+                </select>
+                <div className="flex items-center justify-end text-sm font-semibold tabular-nums text-foreground">{formatMoney(calculateLineItemTotal(item))}</div>
+                <div className="col-span-2 -mb-1 flex justify-end">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={PHONE_ICON}><ArrowUp className="size-4" /></button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down" className={PHONE_ICON}><ArrowDown className="size-4" /></button>
+                  <button type="button" onClick={() => setItems(items.filter((_, x) => x !== i))} aria-label="Remove line item" className={PHONE_ICON}><Trash2 className="size-4" /></button>
+                </div>
+              </div>
+            ))}
+            {items.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">No line items yet.</p>}
+          </div>
+          <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/50">
                 <tr>
@@ -209,7 +247,7 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
                 {items.map((item, i) => (
                   <tr key={i}>
                     <td className="px-2 py-1.5">
-                      <select value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} className="w-full min-w-[110px] rounded-md border border-input bg-background px-2 py-1 text-xs capitalize outline-none focus-visible:border-ring">
+                      <select aria-label="Category" value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} className="w-full min-w-[110px] rounded-md border border-input bg-background px-2 py-1 text-xs capitalize outline-none focus-visible:border-ring">
                         <option value="">—</option>
                         <option value="material">Material</option>
                         <option value="labor">Labor</option>
@@ -217,16 +255,16 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
                       </select>
                     </td>
                     <td className="px-2 py-1.5">
-                      <input value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} placeholder="Item name" className="w-full min-w-[140px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Item name" value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} placeholder="Item name" className="w-full min-w-[140px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} placeholder="Optional — shown on the PDF" className="w-full min-w-[160px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Description" value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} placeholder="Optional — shown on the PDF" className="w-full min-w-[160px] rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="number" min="0" step="any" value={item.quantity} onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })} className="w-20 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Quantity" type="number" min="0" step="any" value={item.quantity} onChange={(e) => updateItem(i, { quantity: parseFloat(e.target.value) || 0 })} className="w-20 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input type="number" step="any" value={item.unitPrice} onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })} className="w-24 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
+                      <input aria-label="Unit price" type="number" step="any" value={item.unitPrice} onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })} className="w-24 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus-visible:border-ring" />
                     </td>
                     <td className="px-2 py-1.5 text-right text-xs font-medium text-foreground">{formatMoney(calculateLineItemTotal(item))}</td>
                     <td className="px-2 py-1.5">

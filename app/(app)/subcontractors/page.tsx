@@ -212,7 +212,7 @@ function SubcontractorsContent() {
 
         {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
         {docsError && (
-          <div className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning">
+          <div className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning-foreground">
             Documents aren&apos;t available yet: run migration 20261029020000_subcontractor_profile_and_documents.sql in Supabase.
           </div>
         )}
@@ -231,7 +231,7 @@ function SubcontractorsContent() {
               </button>
             ))}
           </div>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, trade or company" className={`${FIELD} max-w-64`} />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, trade or company" className={`${FIELD} sm:max-w-64`} />
         </div>
 
         {loading ? (
@@ -259,7 +259,7 @@ function SubcontractorsContent() {
                   return (
                     <tr key={s.id} className="align-top hover:bg-muted/30">
                       <td className="min-w-[7.5rem] px-4 py-2.5">
-                        <Link href={`/subcontractors/${s.id}`} className="font-semibold text-foreground hover:text-primary hover:underline">
+                        <Link href={`/subcontractors/${s.id}`} className="tap-area font-semibold text-foreground hover:text-primary hover:underline">
                           {s.name}
                         </Link>
                         {!s.isActive && <span className="ml-1.5 text-[11px] text-muted-foreground">Inactive</span>}
@@ -270,9 +270,9 @@ function SubcontractorsContent() {
                       <td className="hidden px-4 py-2.5 text-[12px] md:table-cell">
                         <div className="text-foreground">{s.contactPerson || "—"}</div>
                         <div className="text-muted-foreground">
-                          {s.phone ? <a href={`tel:${s.phone}`} className="hover:underline">{s.phone}</a> : null}
+                          {s.phone ? <a href={`tel:${s.phone}`} className="hover:underline max-sm:inline-block max-sm:py-1">{s.phone}</a> : null}
                           {s.phone && s.email ? " · " : null}
-                          {s.email ? <a href={`mailto:${s.email}`} className="hover:underline">{s.email}</a> : null}
+                          {s.email ? <a href={`mailto:${s.email}`} className="hover:underline max-sm:inline-block max-sm:py-1">{s.email}</a> : null}
                         </div>
                       </td>
                       <td className="px-4 py-2.5">

@@ -34,8 +34,11 @@
  * explicit user choice (stored in localStorage) able to override the
  * OS setting, which a pure @media query can't do.
  */
+/* `.theme-light` pins a customer document (portal, public invoice, field
+   report) to the light values: they are paper, whatever theme the app uses. */
 :root,
-:root[data-theme="light"] {
+:root[data-theme="light"],
+.theme-light {
   /* Estimate page faces (components/ui/docFonts.ts). Both use the root layout's Geist. */
   --font-doc-display: var(--font-geist-sans);
   --font-doc-body: var(--font-geist-sans);
@@ -55,13 +58,13 @@
   --primary: #16794f;
   --primary-foreground: #ffffff;
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #66666f;
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: rgb(22 121 79 / 50%);
   --danger: #dc2626;
   --danger-foreground: #ffffff;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-foreground: #78350f;
   --success: #16794f;
   --success-foreground: #ffffff;
@@ -94,7 +97,7 @@
   --doc-ink: #1b2430;
   --doc-label: #3d4a57;
   --doc-muted: #5b6675;
-  --doc-hint: #8a93a0;
+  --doc-hint: #667080;
   --doc-accent: #0e7c7b;
   --doc-accent-hover: #0b6a69;
   --doc-accent-strong: #0b5f5e;
@@ -105,6 +108,14 @@
   --doc-notice: #fff8eb;
   --doc-notice-line: #e9b949;
   --doc-notice-text: #8a5a00;
+  /* Invoice pages (app/(app)/invoices/[id], app/invoice/[id]). */
+  --inv-accent: #b4530e;
+  --inv-ink: #2a1c10;
+  --inv-muted: #7a5238;
+  --inv-tint: #fdf1e5;
+  --inv-tag: #fbe3cc;
+  --inv-line: #f0d2b4;
+  --inv-quote: #fbc98f;
 }
 
 :root[data-theme="dark"] {
@@ -124,7 +135,7 @@
   --danger: #f87171;
   --danger-foreground: #1c0a0a;
   --warning: #fbbf24;
-  --warning-foreground: #451a03;
+  --warning-foreground: #fcd34d;
   --success: #34b579;
   --success-foreground: #05170f;
   --border-strong: #52525b;
@@ -150,9 +161,9 @@
   --doc-ink: #edf1f4;
   --doc-label: #c5ced8;
   --doc-muted: #a3adb9;
-  --doc-hint: #7d8794;
-  --doc-accent: #1b8f8d;
-  --doc-accent-hover: #22a19e;
+  --doc-hint: #8b95a2;
+  --doc-accent: #16807e;
+  --doc-accent-hover: #126e6c;
   --doc-accent-strong: #7fd6d4;
   --doc-accent-tint: #15302f;
   --doc-warn: #f6b26b;
@@ -161,9 +172,79 @@
   --doc-notice: #3a2d12;
   --doc-notice-line: #8a6a1f;
   --doc-notice-text: #f5d08a;
+  --inv-accent: #f0a866;
+  --inv-ink: #f6ebe0;
+  --inv-muted: #c9a78a;
+  --inv-tint: #2a1d12;
+  --inv-tag: #3f2a18;
+  --inv-line: #4a3421;
+  --inv-quote: #8a5a30;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/*
+ * Touch sizes for phones (and touch tablets below the desktop breakpoint).
+ *
+ * Buttons and fields are at least 44px tall, whatever height class they
+ * carry: min-height wins over height. This sits in the base layer, so any
+ * `min-h-*` / `min-w-*` utility on an element still opts it out.
+ */
+@layer base {
+  @media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
+    button:not([role="switch"]),
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]),
+    a[class*="inline-flex"][class*="rounded"],
+    a[class*="inline-flex"][class*="border"] {
+      min-height: 44px;
+    }
+    /* Icon-only and round buttons need the width as well. */
+    button[class*="rounded-full"][class*="size-"],
+    button[aria-label]:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
+      min-width: 44px;
+    }
+    button[aria-label]:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    select {
+      max-width: 100%;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      width: 20px;
+      height: 20px;
+    }
+    /* A small standalone text link ("Payment history"): the tap area grows
+       to 44px while the text and the layout stay as they are. */
+    .tap-area {
+      position: relative;
+    }
+    .tap-area::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* iPhones zoom the page when a field's text is under 16px. Outside any
+   layer on purpose, so it wins over the text-xs / text-[13px] utilities. */
+@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }

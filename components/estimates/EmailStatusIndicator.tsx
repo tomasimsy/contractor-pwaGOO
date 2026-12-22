@@ -42,7 +42,7 @@ export function EmailStatusChip({
       className={cn(
         "inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold leading-none",
         tone !== "plain" && "rounded-full px-1.5 py-1",
-        tone === "light" && "bg-white text-foreground/80 ring-1 ring-border",
+        tone === "light" && "bg-card text-foreground/80 ring-1 ring-border",
         tone === "dark" && "bg-white/15 text-white ring-1 ring-white/25",
         className
       )}

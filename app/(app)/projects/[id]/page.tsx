@@ -37,7 +37,7 @@ const TONE_TEXT: Record<Tone, string> = {
 const TONE_CHIP: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground",
   success: "bg-success/10 text-success",
-  warning: "bg-warning/10 text-warning",
+  warning: "bg-warning/10 text-warning-foreground",
   danger: "bg-danger/10 text-danger",
 };
 
@@ -332,7 +332,7 @@ function ProjectDetailContent() {
               </div>
               <div className="mt-0.5 text-[12px] text-muted-foreground">
                 {client ? (
-                  <Link href={`/clients/${client.id}`} className="text-primary hover:underline">{client.name}</Link>
+                  <Link href={`/clients/${client.id}`} className="tap-area text-primary hover:underline">{client.name}</Link>
                 ) : (
                   "No client"
                 )}
@@ -400,9 +400,9 @@ function ProjectDetailContent() {
           <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-[14px] font-semibold text-foreground">Jobs on this project</h2>
             <div className="flex gap-4 text-[12px]">
-              <Link href={`/estimates/new?projectId=${project.id}`} className="text-primary hover:underline">+ New estimate</Link>
-              <Link href={`/change-orders/new?projectId=${project.id}`} className="text-primary hover:underline">+ New change order</Link>
-              <Link href="/expense-v2" className="text-primary hover:underline">+ Record expense</Link>
+              <Link href={`/estimates/new?projectId=${project.id}`} className="tap-area text-primary hover:underline">+ New estimate</Link>
+              <Link href={`/change-orders/new?projectId=${project.id}`} className="tap-area text-primary hover:underline">+ New change order</Link>
+              <Link href="/expense-v2" className="tap-area text-primary hover:underline">+ Record expense</Link>
             </div>
           </div>
 
@@ -510,7 +510,7 @@ function ProjectDetailContent() {
             <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Client</h3>
             {client ? (
               <div className="leading-relaxed">
-                <Link href={`/clients/${client.id}`} className="font-medium text-primary hover:underline">{client.name}</Link>
+                <Link href={`/clients/${client.id}`} className="tap-area font-medium text-primary hover:underline">{client.name}</Link>
                 {client.email && <div className="text-muted-foreground">{client.email}</div>}
                 {client.phone && <div className="text-muted-foreground">{client.phone}</div>}
                 {client.address && <div className="text-muted-foreground">{client.address}</div>}
@@ -679,7 +679,7 @@ function JobDetail({ job, subBalances, agentBalances }: { job: Job; subBalances:
       )}
       {e && (
         <div className="mt-3 flex gap-4">
-          <Link href={estimateHref(e)} className="text-primary hover:underline">Open estimate →</Link>
+          <Link href={estimateHref(e)} className="tap-area text-primary hover:underline">Open estimate →</Link>
           {job.invoices.map((inv) => (
             <Link key={inv.id} href={`/invoices/${inv.id}`} className="text-primary hover:underline">Open {inv.invoiceNumber} →</Link>
           ))}

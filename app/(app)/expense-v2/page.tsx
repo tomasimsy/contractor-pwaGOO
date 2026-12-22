@@ -351,22 +351,22 @@ function ExpenseV2Content() {
   if (!companyId) return null;
 
   return (
-<div className="min-h-screen bg-gray-50/80 text-gray-900 pb-16">
+<div className="min-h-screen text-foreground pb-16">
   <PageContainer>
     {/* -------------------------------------------------------
         HEADER - COMPACT
     ------------------------------------------------------- */}
     <div className="mb-6 pt-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm border border-gray-200/60 sm:p-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-card p-4 shadow-sm border border-border sm:p-5">
         <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-200">
             <Receipt className="size-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold tracking-tight text-gray-900 sm:text-lg">
+            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg">
               Expense Center
             </h1>
-            <p className="text-xs text-gray-500 truncate sm:text-sm">
+            <p className="text-xs text-muted-foreground truncate sm:text-sm">
               Track job expenditures & receipts
             </p>
             <HowItWorks guide={HOW_IT_WORKS.expenses} className="mt-1" />
@@ -374,17 +374,17 @@ function ExpenseV2Content() {
         </div>
 
         <div className="flex items-center gap-2 ml-auto">
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 border border-amber-200/50">
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+          <div className="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-1.5 border border-warning/30">
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-warning/15 text-warning-foreground">
               <HandCoins className="size-3.5" />
             </div>
             <div>
-              <div className="text-[8px] font-bold uppercase tracking-wider text-amber-600/70">
+              <div className="text-[11px] font-semibold text-warning-foreground">
                 Owed
               </div>
               <div
                 className={`text-xs font-bold tabular-nums ${
-                  owedToMe > 0 ? "text-amber-600" : "text-gray-900"
+                  owedToMe > 0 ? "text-warning-foreground" : "text-foreground"
                 }`}
               >
                 {money(owedToMe)}
@@ -394,7 +394,7 @@ function ExpenseV2Content() {
 
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-foreground px-3 py-1.5 text-xs font-semibold text-background shadow-sm transition-all hover:opacity-90 hover:shadow-md active:scale-[0.98]"
           >
             <ArrowLeft className="size-3.5" />
             <span className="hidden xs:inline">Dashboard</span>
@@ -407,7 +407,7 @@ function ExpenseV2Content() {
         ALERTS
     ------------------------------------------------------- */}
     {error && (
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-rose-50/90 px-3 py-2.5 text-xs font-semibold text-rose-800 border border-rose-200/50">
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-danger/10 px-3 py-2.5 text-xs font-semibold text-danger border border-danger/30">
         <span className="flex items-center gap-2">
           <span className="text-rose-500">⚠</span>
           {error}
@@ -415,7 +415,7 @@ function ExpenseV2Content() {
         <button
           type="button"
           onClick={() => load()}
-          className="font-medium text-rose-700 underline-offset-2 hover:underline"
+          className="font-medium text-danger underline-offset-2 hover:underline"
         >
           Retry
         </button>
@@ -423,7 +423,7 @@ function ExpenseV2Content() {
     )}
 
     {savedNote && (
-      <div className="mb-4 rounded-xl bg-emerald-50/90 px-3 py-2.5 text-xs font-semibold text-emerald-800 border border-emerald-200/50">
+      <div className="mb-4 rounded-xl bg-success/10 px-3 py-2.5 text-xs font-semibold text-success border border-success/30">
         <span className="flex items-center gap-2">
           <span className="text-emerald-500">✓</span>
           {savedNote}
@@ -436,17 +436,17 @@ function ExpenseV2Content() {
     ------------------------------------------------------- */}
     <section className="mb-8">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
           Projects & Estimates
         </h2>
-        <div className="flex gap-1 rounded-full border border-gray-200 bg-gray-50 p-0.5">
+        <div className="flex gap-1 rounded-full border border-border bg-muted p-0.5">
           {(["active", "completed", "all"] as const).map((f) => (
             <button
               key={f}
               type="button"
               onClick={() => setJobFilter(f)}
               className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                jobFilter === f ? "bg-emerald-600 text-white shadow-sm" : "text-gray-500 hover:text-gray-700"
+                jobFilter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {f}
@@ -460,7 +460,7 @@ function ExpenseV2Content() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-20 animate-pulse rounded-2xl bg-gray-200/50"
+              className="h-20 animate-pulse rounded-2xl bg-muted"
             />
           ))}
         </div>
@@ -576,24 +576,24 @@ function ExpenseV2Content() {
     {/* -------------------------------------------------------
         OUTSTANDING BALANCES SECTION
     ------------------------------------------------------- */}
-    <section className="rounded-2xl bg-white p-5 shadow-sm border border-gray-200/60">
+    <section className="rounded-2xl bg-card p-5 shadow-sm border border-border">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-bold tracking-tight text-gray-900">
+          <h2 className="text-sm font-bold tracking-tight text-foreground">
             Outstanding Payee Balances
           </h2>
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-muted-foreground">
             Pending obligations across partners
           </p>
         </div>
       </div>
 
       {loading ? (
-        <div className="py-6 text-center text-xs text-gray-400">
+        <div className="py-6 text-center text-xs text-muted-foreground">
           Crunching numbers...
         </div>
       ) : subBalances.length === 0 && agentBalances.length === 0 ? (
-        <div className="py-5 text-center text-xs text-gray-400 rounded-xl bg-gray-50/50 border border-gray-200/50">
+        <div className="py-5 text-center text-xs text-muted-foreground rounded-xl bg-muted border border-border">
           All accounts balanced. No active pending debts.
         </div>
       ) : (
@@ -633,18 +633,18 @@ function ExpenseV2Content() {
                     </Link>
                   </div>
 
-                  <div className="divide-y divide-white/20 overflow-hidden rounded-lg bg-white/95 backdrop-blur-sm border border-white/30">
+                  <div className="divide-y divide-border overflow-hidden rounded-lg bg-card border border-white/30">
                     {rows.map((b) => (
                       <div
                         key={b.payeeId}
-                        className="flex items-center justify-between px-3 py-2.5 text-xs hover:bg-white/50 transition-colors"
+                        className="flex items-center justify-between px-3 py-2.5 text-xs hover:bg-muted transition-colors"
                       >
-                        <span className="font-semibold text-gray-700 truncate">
+                        <span className="font-semibold text-foreground truncate">
                           {b.payeeName}
                         </span>
-                        <span className="text-gray-500 shrink-0 tabular-nums">
+                        <span className="text-muted-foreground shrink-0 tabular-nums">
                           {money(b.paid)} / {money(b.contracted)} ·{" "}
-                          <span className="font-bold text-amber-600">
+                          <span className="font-bold text-warning">
                             {money(b.outstanding)} due
                           </span>
                         </span>

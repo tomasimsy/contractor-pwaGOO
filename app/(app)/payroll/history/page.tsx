@@ -459,45 +459,45 @@ function HistoryContent() {
             <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground disabled:opacity-40">
               Export CSV
             </button>
-            <Link href="/payroll" className="text-xs text-primary hover:underline">Back to payroll</Link>
+            <Link href="/payroll" className="tap-area text-xs text-primary hover:underline">Back to payroll</Link>
           </div>
         </div>
 
         {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-card p-4">
+        <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-3 max-sm:gap-0 max-sm:divide-x max-sm:divide-border max-sm:rounded-xl max-sm:border max-sm:border-border max-sm:bg-card sm:grid-cols-3">
+          <div className="min-w-0 px-3 py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4">
             <div className="text-xs text-muted-foreground">Paid</div>
-            <div className="text-xl font-medium tabular-nums text-foreground">{money(totalPaid)}</div>
+            <div className="text-base font-medium tabular-nums sm:text-xl text-foreground">{money(totalPaid)}</div>
             <div className="mt-1 text-xs text-muted-foreground">
               {byMethod.map(([m, amount]) => `${m} ${money(amount)}`).join(" · ") || "No payments"}
             </div>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="min-w-0 px-3 py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4">
             <div className="text-xs text-muted-foreground">Payments</div>
-            <div className="text-xl font-medium tabular-nums text-foreground">{live.length}</div>
+            <div className="text-base font-medium tabular-nums sm:text-xl text-foreground">{live.length}</div>
             <div className="text-xs text-muted-foreground">{filtered.length - live.length} reversed</div>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="min-w-0 px-3 py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4">
             <div className="text-xs text-muted-foreground">Paid to</div>
-            <div className="text-xl font-medium tabular-nums text-foreground">{payeeCount}</div>
+            <div className="text-base font-medium tabular-nums sm:text-xl text-foreground">{payeeCount}</div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1 text-xs">
+        <div className="grid grid-cols-4 gap-1 text-xs sm:flex sm:flex-wrap">
           {[
             ["all", "All time"],
             ["this_month", "This month"],
             ["last_month", "Last month"],
             ["this_year", "This year"],
           ].map(([key, label]) => (
-            <button key={key} type="button" onClick={() => applyPreset(key)} className="rounded-full border border-border px-3 py-1 text-muted-foreground hover:bg-muted">
+            <button key={key} type="button" onClick={() => applyPreset(key)} className="whitespace-nowrap rounded-full border border-border px-1 py-1 text-muted-foreground hover:bg-muted sm:px-3">
               {label}
             </button>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <select aria-label="Year" className={INPUT} value={year} onChange={(e) => setYear(e.target.value)}>
             <option value="all">All years</option>
             {years.map((y) => (
@@ -543,9 +543,9 @@ function HistoryContent() {
             placeholder="Check or reference"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className={`${INPUT} w-44`}
+            className={`${INPUT} w-full min-w-0 max-sm:order-first max-sm:col-span-2 sm:w-44`}
           />
-          <div className="ml-auto flex gap-1 text-xs">
+          <div className="ml-auto flex gap-1 text-xs max-sm:col-span-2 max-sm:ml-0 max-sm:[&>button]:flex-1">
             {(["all", "person", "period"] as View[]).map((v) => (
               <button
                 key={v}
@@ -566,18 +566,18 @@ function HistoryContent() {
         ) : view === "all" ? (
           <div className="flex flex-col gap-2">
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full text-left text-[13px] md:min-w-[820px] md:text-sm">
               <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:font-semibold">
                 <tr>
                   <th className="w-8 py-2 pl-3 font-normal"><span className="sr-only">Details</span></th>
                   {sortHeader("paidOn", "Paid on")}
                   {sortHeader("payee", "Paid to")}
-                  <th className="py-2 pr-3 font-normal">Covers</th>
-                  <th className="py-2 pr-3 font-normal">Method</th>
-                  <th className="py-2 pr-3 font-normal">Reference</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Covers</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Method</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Reference</th>
                   {sortHeader("amount", "Amount", "right")}
-                  <th className="py-2 pr-3 font-normal">Status</th>
-                  <th className="py-2 pr-3 font-normal"><span className="sr-only">Print</span></th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Status</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden"><span className="sr-only">Print</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -586,13 +586,13 @@ function HistoryContent() {
                   return (
                     <Fragment key={r.id}>
                       <tr className={`${idx % 2 === 1 ? "bg-muted/40" : ""} ${r.reversed ? "text-muted-foreground" : ""}`}>
-                        <td className="py-2 pl-3">
+                        <td className="py-2 md:pl-3">
                           <button type="button" aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={() => setOpenId(open ? null : r.id)} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
                             <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
                           </button>
                         </td>
                         <td className="py-2 pr-3 whitespace-nowrap">{r.paidOn}</td>
-                        <td className="py-2 pr-3">
+                        <td className="py-2 pr-3 max-[359px]:[overflow-wrap:anywhere]">
                           {r.personKey ? (
                           <Link href={`/payroll?person=${encodeURIComponent(r.personKey)}`} className="text-foreground hover:text-primary hover:underline">
                             {r.payee}
@@ -602,12 +602,15 @@ function HistoryContent() {
                         )}{" "}
                         <span className="text-xs text-muted-foreground">{kindLabel(r.kind)}</span>
                         </td>
-                        <td className="py-2 pr-3">{r.parts ? `Full payment · ${r.parts.length} ${r.parts.length === 1 ? "part" : "parts"}` : r.jobLabel}</td>
-                        <td className="py-2 pr-3">{r.method}</td>
-                        <td className="py-2 pr-3">{r.reference ?? "—"}</td>
-                        <td className={`py-2 pr-3 text-right tabular-nums ${r.reversed ? "line-through" : ""}`}>{money(r.amount)}</td>
-                        <td className="py-2 pr-3 text-xs">{r.reversed ? <span title={r.reversalReason ?? ""}>Reversed</span> : <span className="text-foreground">Paid</span>}</td>
-                        <td className="py-2 pr-3 text-right">
+                        <td className="py-2 pr-3 max-md:hidden">{r.parts ? `Full payment · ${r.parts.length} ${r.parts.length === 1 ? "part" : "parts"}` : r.jobLabel}</td>
+                        <td className="py-2 pr-3 max-md:hidden">{r.method}</td>
+                        <td className="py-2 pr-3 max-md:hidden">{r.reference ?? "—"}</td>
+                        <td className={`py-2 pr-3 text-right tabular-nums ${r.reversed ? "line-through" : ""}`}>
+                          {money(r.amount)}
+                          {r.reversed && <span className="inline-block w-full text-[11px] text-danger md:hidden">Reversed</span>}
+                        </td>
+                        <td className="py-2 pr-3 text-xs max-md:hidden">{r.reversed ? <span title={r.reversalReason ?? ""}>Reversed</span> : <span className="text-foreground">Paid</span>}</td>
+                        <td className="py-2 pr-3 text-right max-md:hidden">
                           {r.kind === "employee" && !r.id.includes("|") ? (
                             // Employees get a full pay stub (hours, rate, year to date).
                             <Link href={`/my-pay/${r.id}`} className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-border px-2.5 text-xs text-foreground hover:bg-muted">
@@ -641,6 +644,18 @@ function HistoryContent() {
                               {r.reference ? ` · ${r.reference}` : ""}
                             </div>
                             {r.reversed && <div className="mt-2 text-xs text-muted-foreground">Reversed{r.reversalReason ? `: ${r.reversalReason}` : ""}</div>}
+                            {/* Phones: the Print column is folded in here. */}
+                            <div className="mt-2 md:hidden">
+                              {r.kind === "employee" && !r.id.includes("|") ? (
+                                <Link href={`/my-pay/${r.id}`} className="inline-flex items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">
+                                  Pay stub
+                                </Link>
+                              ) : (
+                                <button type="button" onClick={() => setPrintId(r.id)} className="rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted">
+                                  Print
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -667,24 +682,30 @@ function HistoryContent() {
           </div>
         ) : view === "person" ? (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="w-full text-left text-sm md:min-w-[560px]">
               <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:font-semibold">
                 <tr>
                   <th className="py-2 px-3 font-normal">Paid to</th>
-                  <th className="py-2 pr-3 font-normal">Type</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Type</th>
                   <th className="py-2 pr-3 text-right font-normal">Payments</th>
                   <th className="py-2 pr-3 text-right font-normal">Total paid</th>
-                  <th className="py-2 pr-3 font-normal">Last paid</th>
+                  <th className="py-2 pr-3 font-normal max-md:hidden">Last paid</th>
                 </tr>
               </thead>
               <tbody>
                 {byPerson.map((p, idx) => (
                   <tr key={p.payee} className={idx % 2 === 1 ? "bg-muted/40" : ""}>
-                    <td className="py-2 px-3">{p.payee}</td>
-                    <td className="py-2 pr-3 text-muted-foreground">{p.kind === "employee" ? "Employee" : p.kind === "team" ? "Team" : "Subcontractor"}</td>
+                    <td className="py-2 px-3">
+                      {p.payee}
+                      {/* Phones: Type and Last paid are folded in here. */}
+                      <span className="block text-xs text-muted-foreground md:hidden">
+                        {p.kind === "employee" ? "Employee" : p.kind === "team" ? "Team" : "Subcontractor"} · last {p.last}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 text-muted-foreground max-md:hidden">{p.kind === "employee" ? "Employee" : p.kind === "team" ? "Team" : "Subcontractor"}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{p.count}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{money(p.total)}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{p.last}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap max-md:hidden">{p.last}</td>
                   </tr>
                 ))}
               </tbody>
@@ -692,7 +713,7 @@ function HistoryContent() {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[480px] text-left text-sm">
+            <table className="w-full text-left text-sm md:min-w-[480px]">
               <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:font-semibold">
                 <tr>
                   <th className="py-2 px-3 font-normal">Pay period</th>

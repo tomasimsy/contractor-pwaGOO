@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { ClientForm } from "@/components/clients/ClientForm";
@@ -35,6 +35,7 @@ export function ProjectForm({
   onCreated?: (project: Project) => void;
   onCancel?: () => void;
 }) {
+  const uid = useId();
   const router = useRouter();
   const { projectService, clientService, propertyService } = useServices();
   const { profile } = useAuth();
@@ -164,8 +165,9 @@ export function ProjectForm({
       {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Project name *</label>
+        <label htmlFor={`${uid}-project-name`} className="text-xs font-medium text-foreground">Project name *</label>
         <input
+          id={`${uid}-project-name`}
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
@@ -174,9 +176,10 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Client</label>
+        <label htmlFor={`${uid}-client`} className="text-xs font-medium text-foreground">Client</label>
         <div className="flex items-center gap-2">
           <select
+            id={`${uid}-client`}
             value={clientId ?? ""}
             onChange={(e) => handleClientChanged(e.target.value)}
             className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
@@ -201,9 +204,10 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Property</label>
+        <label htmlFor={`${uid}-property`} className="text-xs font-medium text-foreground">Property</label>
         <div className="flex items-center gap-2">
           <select
+            id={`${uid}-property`}
             value={propertyId}
             onChange={(e) => handlePropertyPicked(e.target.value)}
             disabled={!clientId}
@@ -226,8 +230,9 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Address / Location</label>
+        <label htmlFor={`${uid}-address-location`} className="text-xs font-medium text-foreground">Address / Location</label>
         <input
+          id={`${uid}-address-location`}
           value={address ?? ""}
           onChange={(e) => setAddress(e.target.value)}
           className="w-full capitalize rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
@@ -235,8 +240,9 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Notes / Description</label>
+        <label htmlFor={`${uid}-notes-description`} className="text-xs font-medium text-foreground">Notes / Description</label>
         <textarea
+          id={`${uid}-notes-description`}
           value={description ?? ""}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
@@ -245,8 +251,9 @@ export function ProjectForm({
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Assigned to</label>
+        <label htmlFor={`${uid}-assigned-to`} className="text-xs font-medium text-foreground">Assigned to</label>
         <select
+          id={`${uid}-assigned-to`}
           value={assignedUserId ?? ""}
           onChange={(e) => setAssignedUserId(e.target.value)}
           className="w-full capitalize rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
@@ -261,12 +268,12 @@ export function ProjectForm({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">Start date</label>
-          <input type="date" value={startDate ?? ""} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
+          <label htmlFor={`${uid}-start-date`} className="text-xs font-medium text-foreground">Start date</label>
+          <input id={`${uid}-start-date`} type="date" value={startDate ?? ""} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-foreground">End date</label>
-          <input type="date" value={endDate ?? ""} onChange={(e) => setEndDate(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
+          <label htmlFor={`${uid}-end-date`} className="text-xs font-medium text-foreground">End date</label>
+          <input id={`${uid}-end-date`} type="date" value={endDate ?? ""} onChange={(e) => setEndDate(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30" />
         </div>
       </div>
 

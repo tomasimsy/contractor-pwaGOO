@@ -20,6 +20,7 @@ export function AppointmentChip({
   appointment,
   compact = false,
   showMeta = true,
+  wrap = false,
   draggable = false,
   onEdit,
   onDragStart,
@@ -30,6 +31,8 @@ export function AppointmentChip({
   compact?: boolean;
   /** Show the time / link line (week view). */
   showMeta?: boolean;
+  /** Show the whole title, with the link line under it (phone day list). */
+  wrap?: boolean;
   draggable?: boolean;
   onEdit?: (appointmentId: string) => void;
   onDragStart?: (appointment: CalendarAppointment) => void;
@@ -70,6 +73,7 @@ export function AppointmentChip({
         "hover:brightness-95",
         draggable && "cursor-grab active:cursor-grabbing",
         compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs",
+        wrap && "flex-wrap text-sm",
       )}
     >
       <span
@@ -80,9 +84,9 @@ export function AppointmentChip({
       {timePrefix && !compact && (
         <span className="shrink-0 tabular-nums opacity-80">{timePrefix}</span>
       )}
-      <span className="truncate">{appointment.title}</span>
+      <span className={wrap ? "min-w-0 flex-1 break-words" : "truncate"}>{appointment.title}</span>
       {showMeta && (appointment.projectName || appointment.clientName || appointment.assigneeName) && (
-        <span className="ml-auto truncate pl-1 text-[10px] font-normal opacity-70">
+        <span className={cn("font-normal", wrap ? "w-full pl-3 text-xs" : "ml-auto truncate pl-1 text-[10px] opacity-70")}>
           {appointment.projectName ?? appointment.clientName ?? appointment.assigneeName}
         </span>
       )}
