@@ -284,8 +284,8 @@ function InvoicesListContent() {
           </select>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"

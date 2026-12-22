@@ -331,9 +331,9 @@ function EstimatesListContent() {
     </div>
   </div>
 
-  <div className="mb-3 flex flex-nowrap items-center gap-1 sm:gap-2">
+  <div className="mb-3 flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
     {/* Search – takes flexible width, shrinks to fit */}
-    <div className="relative flex-1 min-w-0">
+    <div className="relative flex-1 min-w-0 max-sm:basis-full">
       <Search className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-emerald-600" />
       <input
         type="search"

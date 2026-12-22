@@ -165,8 +165,8 @@ function ExpensesContent() {
           full-width stacked rows on mobile (flex-col), each its own
           line, instead of the compact single-row bar the rest of the
           app's list pages already use (e.g. /estimates). */}
-      <div className="mb-4 flex flex-nowrap items-center gap-1.5">
-        <div className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-input bg-background px-2">
+      <div className="mb-4 flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-input bg-background px-2 max-sm:h-11 max-sm:basis-full">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={searchInput}
@@ -178,7 +178,7 @@ function ExpensesContent() {
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as ExpenseType | "all")}
-          className="h-9 shrink-0 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
+          className="h-9 shrink-0 max-sm:min-w-0 max-sm:flex-1 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
         >
           <option value="all">All types</option>
           {EXPENSE_TYPES.map((t) => (
@@ -188,7 +188,7 @@ function ExpensesContent() {
         <select
           value={sortKey}
           onChange={(e) => setSortKey(e.target.value as SortKey)}
-          className="h-9 shrink-0 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
+          className="h-9 shrink-0 max-sm:min-w-0 max-sm:flex-1 rounded-lg border border-input bg-background px-1.5 text-[11px] outline-none focus-visible:border-ring sm:px-3 sm:text-sm"
         >
           <option value="newest">Newest</option>
           <option value="oldest">Oldest</option>

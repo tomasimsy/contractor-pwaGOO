@@ -1073,7 +1073,7 @@ function TimesheetsContent() {
                 <select
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  className="rounded-md border border-input bg-background px-2 py-1 text-base font-medium text-foreground"
+                  className="max-w-full rounded-md border border-input bg-background px-2 py-1 text-base font-medium text-foreground"
                   aria-label="Employee"
                 >
                   {employees.map((e) => (
@@ -1085,7 +1085,7 @@ function TimesheetsContent() {
             </div>
             {/* Employees log time with the clock only; the office adds or fixes hours by hand. */}
             {!isSelf && (
-              <button type="button" onClick={openAdd} disabled={!employee} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:opacity-50">
+              <button type="button" onClick={openAdd} disabled={!employee} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-primary hover:underline disabled:opacity-50">
                 <Plus className="size-4" aria-hidden="true" /> Add hours
               </button>
             )}
@@ -1170,7 +1170,7 @@ function TimesheetsContent() {
                     <div className="truncate text-base font-medium">{jobLabel(job)}</div>
                     {job?.jobDetails && (
                       <details className="text-sm opacity-90">
-                        <summary className="cursor-pointer select-none">Job details</summary>
+                        <summary className="tap-area cursor-pointer select-none">Job details</summary>
                         <p className="mt-1 whitespace-pre-line">{job.jobDetails}</p>
                       </details>
                     )}
@@ -1357,7 +1357,7 @@ function TimesheetsContent() {
                       )}
                       {row.job.jobDetails && (
                         <details className="text-xs text-muted-foreground">
-                          <summary className="cursor-pointer select-none">Job details</summary>
+                          <summary className="tap-area cursor-pointer select-none">Job details</summary>
                           <p className="mt-1 whitespace-pre-line text-foreground">{row.job.jobDetails}</p>
                         </details>
                       )}

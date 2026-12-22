@@ -462,11 +462,13 @@ function BillsContent() {
         <tr className={`align-top ${isOpen ? "bg-muted/40" : "hover:bg-muted/20"}`}>
           <td className="w-8 py-2.5 pl-3">
             {!b.isPaid && (
-              <input type="checkbox" aria-label={`Select ${vendorName(b)} ${money(b.amount)}`} checked={selected.has(b.id)} onChange={() => toggle(b)} />
+              <label className="-my-2.5 -ml-3 flex size-11 items-center justify-center sm:m-0 sm:block sm:size-auto">
+                <input type="checkbox" aria-label={`Select ${vendorName(b)} ${money(b.amount)}`} checked={selected.has(b.id)} onChange={() => toggle(b)} />
+              </label>
             )}
           </td>
           <td className="px-3 py-2.5">
-            <button type="button" onClick={() => setOpenId(isOpen ? null : b.id)} className="text-left">
+            <button type="button" onClick={() => setOpenId(isOpen ? null : b.id)} className="tap-area min-h-0 text-left">
               <span className={`font-semibold ${b.vendor ? "text-foreground" : "text-muted-foreground"}`}>{vendorName(b)}</span>
               {schedule && <span className="ml-1.5 text-[11px] text-muted-foreground">{BILL_FREQUENCY_LABEL[schedule.frequency]}</span>}
             </button>

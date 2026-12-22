@@ -624,7 +624,7 @@ function InvoiceDetailContent() {
               A public, no-login page where the customer can view this invoice, download the PDF, and see payment history.
             </p>
             {invoice.customerToken ? (
-              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-2 text-[13px] font-semibold text-[#b4530e]">
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-[#b4530e]">
                 <Link href={`/invoice/${invoice.id}?token=${encodeURIComponent(invoice.customerToken)}`} target="_blank" className="hover:underline">
                   Open public page ↗
                 </Link>
@@ -632,7 +632,7 @@ function InvoiceDetailContent() {
                   type="button"
                   onClick={handleCopyLink}
                   title="Copy the public, no-login link customers use to view this invoice"
-                  className="inline-flex items-center gap-1 hover:underline"
+                  className="tap-area inline-flex min-h-0 items-center gap-1 hover:underline"
                 >
                   {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                   {copied ? "Copied" : "Copy link"}
@@ -688,7 +688,7 @@ function InvoiceDetailContent() {
       <div className="mt-10 divide-y divide-[#f0d2b4] border-y border-[#f0d2b4]">
         {estimate && (
           <details className="group py-3">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
+            <summary className="tap-area flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
               Contract summary
               <span className="text-xs font-normal text-muted-foreground group-open:hidden">Show</span>
               <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">Hide</span>
@@ -749,7 +749,7 @@ function InvoiceDetailContent() {
         )}
 
         <details className="group py-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
+          <summary className="tap-area flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
             Activity
             <span className="text-xs font-normal text-muted-foreground">
               {activity.length} {activity.length === 1 ? "event" : "events"} · <span className="group-open:hidden">Show</span>

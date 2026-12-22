@@ -110,10 +110,10 @@ function MyPayContent() {
 
         <div className="flex flex-col">
           {me.lines.map((l, i) => (
-            <div key={`${l.label}-${i}`} className="flex items-center justify-between gap-3 border-b border-border py-2 text-sm">
-              <span className="min-w-0 truncate text-foreground">{l.label}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {money(l.paid)} / {money(l.earned)} <span className="ml-2 font-medium text-foreground">{money(l.owed)} owed</span>
+            <div key={`${l.label}-${i}`} className="flex justify-between gap-x-3 gap-y-0.5 border-b border-border py-2 text-sm max-sm:flex-col sm:items-center">
+              <span className="min-w-0 text-foreground sm:truncate">{l.label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground max-sm:flex max-sm:justify-between">
+                <span>{money(l.paid)} / {money(l.earned)}</span> <span className="ml-2 font-medium text-foreground">{money(l.owed)} owed</span>
               </span>
             </div>
           ))}

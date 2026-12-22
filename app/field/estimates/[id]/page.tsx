@@ -427,13 +427,13 @@ function FieldEstimatePage() {
         className={`fixed inset-x-0 top-0 z-30 border-b border-[var(--doc-line)] bg-[var(--doc-page)]/95 pt-[env(safe-area-inset-top)] backdrop-blur transition-opacity duration-150 lg:left-[200px] ${compact ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         <div className="mx-auto flex h-12 max-w-[1180px] items-center gap-3 px-4 lg:px-7">
-          <Link href="/field" className="text-sm font-semibold text-[var(--doc-accent-strong)]" tabIndex={compact ? 0 : -1}>‹</Link>
+          <Link href="/field" className="tap-area text-sm font-semibold text-[var(--doc-accent-strong)]" tabIndex={compact ? 0 : -1}>‹</Link>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{heading}</span>
           <span className="text-sm font-semibold tabular-nums">{formatMoney(estimate.total)}</span>
         </div>
       </div>
 
-      <Link href="/field" className="mb-2 inline-flex min-h-8 items-center text-sm font-semibold text-[var(--doc-accent-strong)]">
+      <Link href="/field" className="tap-area mb-2 inline-flex min-h-8 items-center text-sm font-semibold text-[var(--doc-accent-strong)]">
         ‹ Active<span className="hidden lg:inline">&nbsp;estimates</span>
       </Link>
 
