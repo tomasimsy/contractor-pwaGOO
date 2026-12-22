@@ -57,7 +57,8 @@ export interface TeamAssignmentService {
 
   /** Active assignments across a scope — for future cross-project views.
    * Present now so callers never reach past this service to the table. */
-  listAssignments(scope: QueryScope): Promise<TeamAssignmentWithName[]>;
+  /** `projectIds` narrows the company's assignments to several projects in one read. */
+  listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<TeamAssignmentWithName[]>;
 
   assign(input: {
     companyId: UUID;

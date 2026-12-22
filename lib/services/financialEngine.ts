@@ -131,15 +131,15 @@ import {
 } from "./financialCalculations";
 import { billedChangeOrderIds } from "./changeOrderInvoiceSync";
 import { salesTaxByInvoice } from "./salesTax";
-import type { ProjectService } from "./projectService";
-import type { EstimateService } from "./estimateService";
-import type { ChangeOrderService } from "./changeOrderService";
-import type { InvoiceService, InvoiceLineItem } from "./invoiceService";
+import type { Project, ProjectService } from "./projectService";
+import type { Estimate, EstimateService } from "./estimateService";
+import type { ChangeOrder, ChangeOrderService } from "./changeOrderService";
+import type { Invoice, InvoiceService, InvoiceLineItem } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
 import type { SubcontractorService } from "./subcontractorService";
 import type { AgentCommissionService } from "./agentCommissionService";
 import type { TransactionService } from "./transactionService";
-import { EXPENSE_TYPE_LABEL, type Expense, type ExpenseService } from "./expenseService";
+import { EXPENSE_TYPE_LABEL, type Expense, type ExpenseService, type MileageTrip } from "./expenseService";
 import type { FilteringService } from "./filteringService";
 import type { TeamAssignmentService } from "./teamAssignmentService";
 import type { TimeEntryService } from "./timeEntryService";
@@ -361,6 +361,17 @@ export interface FinancialEngineDeps {
   getIncomeTaxRate?: (companyId: UUID) => Promise<number>;
 }
 
+function groupBy<K, T>(rows: T[], keyOf: (row: T) => K): Map<K, T[]> {
+  const out = new Map<K, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const list = out.get(key);
+    if (list) list.push(row);
+    else out.set(key, [row]);
+  }
+  return out;
+}
+
 /** Inclusive date-range test on a plain YYYY-MM-DD string. Expense dates
  * are stored as dates, not timestamps, so lexicographic comparison is
  * exact here — no timezone shifting, which is what made the equivalent
@@ -545,24 +556,117 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     return byEstimate;
   }
 
-  async function getProjectFinancials(projectId: UUID): Promise<ProjectFinancials> {
-    // includeDeleted: true — financial history is permanent. A deleted
-    // (or archived) project must still have its revenue/costs
+  /** Everything one project's figures are computed from. */
+  interface ProjectRows {
+    project: Project;
+    invoices: Invoice[];
+    approvedChangeOrders: ChangeOrder[];
+    subAssignments: Array<{ subcontractorId: UUID; contractedAmount: number }>;
+    agentAssignments: Array<{ agentId: UUID; assignedAmount: number }>;
+    teamAssignments: Array<{ userId: UUID; amount: number }>;
+    expenses: Expense[];
+    mileageTrips: MileageTrip[];
+    /** Deleted ones included. */
+    estimates: Estimate[];
+    /** Line items of the revenue invoices; empty when there is no approved change order. */
+    revenueLines: InvoiceLineItem[][];
+    paymentSummaries: Array<{ totalPaid: number }>;
+    laborByEstimate: Map<UUID, number>;
+  }
+
+  /** Reads the rows for many projects together: the number of requests
+   * stays the same however many projects are asked for. A single project uses
+   * the per-project reads, which its page also makes and so shares. */
+  async function loadProjectRows(projectIds: UUID[]): Promise<ProjectRows[]> {
+    // listByIds includes deleted projects — financial history is permanent.
+    // A deleted (or archived) project must still have its revenue/costs
     // computable; only the UI decides whether to surface a deleted
     // project's page, never FinancialEngine.
-    const project = await projectService.getById(projectId, true);
-    if (!project) throw new Error(`getProjectFinancials: no project found for id ${projectId}`);
-    const scope: QueryScope = { companyId: project.companyId, projectId };
+    const only = projectIds.length === 1 ? projectIds[0] : null;
+    const found = only ? [await projectService.getById(only, true)] : await projectService.listByIds(projectIds);
+    const projectById = new Map(found.flatMap((p) => (p ? [[p.id, p] as const] : [])));
+    const projects = projectIds.map((id) => {
+      const project = projectById.get(id);
+      if (!project) throw new Error(`getProjectFinancials: no project found for id ${id}`);
+      return project;
+    });
+    const idsByCompany = groupBy(projects, (p) => p.companyId);
+    const perCompany = async <T,>(read: (scope: QueryScope & { projectIds?: UUID[] }) => Promise<T[]>): Promise<T[]> =>
+      (
+        await Promise.all(
+          [...idsByCompany].map(([companyId, list]) =>
+            read(only ? { companyId, projectId: only } : { companyId, projectIds: list.map((p) => p.id) })
+          )
+        )
+      ).flat();
 
-    const [invoices, approvedChangeOrders, subAssignments, agentAssignments, expenses, mileageTrips, teamAssignments] = await Promise.all([
-      invoiceService.listForProject(projectId),
-      changeOrderService.listApprovedChangeOrders(projectId),
-      subcontractorService.listAssignments(scope),
-      agentCommissionService.listAssignments(scope),
-      expenseService.listForProject(projectId),
-      expenseService.listMileageForProject(projectId),
-      deps.teamAssignmentService?.listAssignments(scope) ?? Promise.resolve([]),
+    const [invoices, changeOrders, subs, agents, team, expenses, mileage, estimates, labor] = await Promise.all([
+      only ? invoiceService.listForProject(only) : invoiceService.listForProjects(projectIds),
+      only ? changeOrderService.listApprovedChangeOrders(only) : changeOrderService.listForProjects(projectIds),
+      perCompany((scope) => subcontractorService.listAssignments(scope)),
+      perCompany((scope) => agentCommissionService.listAssignments(scope)),
+      perCompany((scope) => deps.teamAssignmentService?.listAssignments(scope) ?? Promise.resolve([])),
+      only
+        ? expenseService.listForProject(only).then((rows) => new Map([[only, rows]]))
+        : expenseService.listForProjects(projectIds),
+      Promise.all(projectIds.map((id) => expenseService.listMileageForProject(id))),
+      // includeDeleted: true — a quoted amount doesn't stop having been
+      // quoted just because the estimate record was later deleted.
+      only ? estimateService.listForProject(only, true) : estimateService.listForProjects(projectIds, true),
+      Promise.all(
+        [...idsByCompany.keys()].map(
+          async (id) => [id, await coalesce(`laborByEstimate:${id}`, () => getApprovedLaborByEstimate(id))] as const
+        )
+      ),
     ]);
+    const invoicesBy = groupBy(invoices, (r) => r.projectId);
+    const changeOrdersBy = groupBy(changeOrders.filter((co) => co.status === "approved"), (r) => r.projectId);
+    const subsBy = groupBy(subs, (r) => r.projectId);
+    const agentsBy = groupBy(agents, (r) => r.projectId);
+    const teamBy = groupBy(team, (r) => r.projectId);
+    const estimatesBy = groupBy(estimates, (r) => r.projectId);
+    const laborBy = new Map(labor);
+
+    // Void/cancelled invoices never count as revenue — see isRevenueInvoice.
+    const revenueInvoices = invoices.filter(isRevenueInvoice);
+    // Line items only matter where there is an approved change order.
+    const withChangeOrders = revenueInvoices.filter((inv) => inv.projectId && changeOrdersBy.has(inv.projectId));
+    const [summaries, linesByInvoice] = await Promise.all([
+      paymentService.getSummariesForInvoices(revenueInvoices.map((inv) => ({ id: inv.id, total: inv.total }))),
+      withChangeOrders.length > 0
+        ? invoiceService.listLineItemsForInvoices(withChangeOrders.map((inv) => inv.id))
+        : new Map<UUID, InvoiceLineItem[]>(),
+    ]);
+
+    return projects.map((project, i) => {
+      const own = invoicesBy.get(project.id) ?? [];
+      const ownRevenue = own.filter(isRevenueInvoice);
+      return {
+        project,
+        invoices: own,
+        approvedChangeOrders: changeOrdersBy.get(project.id) ?? [],
+        subAssignments: subsBy.get(project.id) ?? [],
+        agentAssignments: agentsBy.get(project.id) ?? [],
+        teamAssignments: teamBy.get(project.id) ?? [],
+        expenses: expenses.get(project.id) ?? [],
+        mileageTrips: mileage[i],
+        estimates: estimatesBy.get(project.id) ?? [],
+        revenueLines: ownRevenue.map((inv) => linesByInvoice.get(inv.id) ?? []),
+        paymentSummaries: ownRevenue.map((inv) => summaries[inv.id]).filter((s) => !!s),
+        laborByEstimate: laborBy.get(project.companyId) ?? new Map(),
+      };
+    });
+  }
+
+  async function getProjectFinancials(projectId: UUID): Promise<ProjectFinancials> {
+    const [rows] = await loadProjectRows([projectId]);
+    return computeProjectFinancials(rows);
+  }
+
+  /** THE project formula. Reads nothing: every figure comes from `rows`. */
+  function computeProjectFinancials(rows: ProjectRows): ProjectFinancials {
+    const { project, invoices, approvedChangeOrders, subAssignments, agentAssignments, expenses, mileageTrips, teamAssignments, estimates } = rows;
+    const projectId = project.id;
 
     // ---------- REVENUE (invoices + payments + approved change orders — never estimates.total) ----------
     // Void/cancelled invoices never count as revenue — see isRevenueInvoice.
@@ -582,14 +686,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     // contributes exactly once: as an invoice line once billed, as a
     // standalone revenue input until then.
     //
-    // The line-item fetch is skipped entirely when there are no
-    // approved change orders — the overwhelmingly common case — so
-    // this costs nothing on the hot path. listForProject does not
-    // return line items; only getById does.
-    const revenueInvoiceIds = invoices.filter(isRevenueInvoice).map((inv) => inv.id);
-    const billed = approvedChangeOrders.length > 0
-      ? billedChangeOrderIds(await revenueInvoiceLines(scope.companyId, revenueInvoiceIds))
-      : new Set<UUID>();
+    // loadProjectRows skips the line-item read when there are no
+    // approved change orders — the overwhelmingly common case.
+    const billed = approvedChangeOrders.length > 0 ? billedChangeOrderIds(rows.revenueLines) : new Set<UUID>();
     const unbilledApprovedChangeOrders = approvedChangeOrders.filter((co) => !billed.has(co.id));
     const approvedChangeOrderTotal = sumApprovedChangeOrderRevenue(unbilledApprovedChangeOrders);
     const revisedTotal = invoicesTotal + approvedChangeOrderTotal;
@@ -600,7 +699,6 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     // amount doesn't stop having been quoted just because the estimate
     // record was later deleted; this must stay consistent with every
     // other "historical totals" lookup in this file.
-    const estimates = await estimateService.listForProject(projectId, true);
     const originalEstimateTotal = estimates.reduce((sum, e) => sum + e.total, 0);
 
     // Real, persisted payment data — the SAME PaymentService.
@@ -609,17 +707,8 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     // can never disagree about where the number comes from. Previously
     // sourced from transactionService.getProjectLedger, which no real
     // payment ever wrote to in production (see DASHBOARD_AUDIT_REPORT.md).
-    // BATCHED: getSummaryForInvoice costs two round-trips per invoice
-    // (the invoice's own total, then its payments) and this ran it once
-    // per invoice. getSummariesForInvoices takes the totals we already
-    // hold and fetches every invoice's payments in ONE query — same
-    // formulas, same figures. At a measured ~130ms round-trip floor,
-    // that is the difference between 2N calls and 1.
     const revenueInvoices = invoices.filter(isRevenueInvoice);
-    const invoicePaymentSummaries = Object.values(
-      await paymentService.getSummariesForInvoices(revenueInvoices.map((inv) => ({ id: inv.id, total: inv.total })))
-    );
-    const amountPaid = asRealizedCost(invoicePaymentSummaries.reduce((sum, s) => sum + s.totalPaid, 0));
+    const amountPaid = asRealizedCost(rows.paymentSummaries.reduce((sum, s) => sum + s.totalPaid, 0));
     const remainingBalance = calculateRemainingBalance(invoicesTotal, amountPaid);
 
     // ---------- COSTS ----------
@@ -729,7 +818,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
      * profit number moves. */
     const outstandingTeamLabour = asCommittedCost(
       sumOutstandingAgainstContracts(
-        (teamAssignments as Array<{ userId: UUID; amount: number }>).map((a) => ({
+        teamAssignments.map((a) => ({
           payeeId: a.userId,
           contracted: a.amount,
         })),
@@ -739,10 +828,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     );
 
     // Approved time-entry labor on this project = the labor on each of its estimates.
-    const projectEstimateIds = new Set((await estimateService.listForProject(projectId)).map((e) => e.id));
-    const laborByEstimate = await getApprovedLaborByEstimate(project.companyId);
+    const projectEstimateIds = new Set(estimates.filter((e) => !e.deletedAt).map((e) => e.id));
     let laborCost = 0;
-    for (const [estimateId, amount] of laborByEstimate) if (projectEstimateIds.has(estimateId)) laborCost += amount;
+    for (const [estimateId, amount] of rows.laborByEstimate) if (projectEstimateIds.has(estimateId)) laborCost += amount;
 
     // ---------- COST + PROFIT ----------
     // Sales tax is owed to the state, never income (owner decision Dec
@@ -1522,8 +1610,13 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
   }
 
   async function getFinancialsForProjects(projectIds: UUID[]): Promise<Map<UUID, ProjectFinancials>> {
-    const entries = await Promise.all(projectIds.map(async (id) => [id, await getProjectFinancials(id)] as const));
-    return new Map(entries);
+    const ids = [...new Set(projectIds)];
+    // Batches keep request URLs short for a company with hundreds of projects.
+    const BATCH = 100;
+    const batches: UUID[][] = [];
+    for (let i = 0; i < ids.length; i += BATCH) batches.push(ids.slice(i, i + BATCH));
+    const rows = (await Promise.all(batches.map(loadProjectRows))).flat();
+    return new Map(rows.map((r) => [r.project.id, computeProjectFinancials(r)]));
   }
 
   async function getClientFinancials(clientId: UUID, companyId: UUID) {

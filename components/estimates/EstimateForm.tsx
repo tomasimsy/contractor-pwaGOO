@@ -46,8 +46,7 @@ import { ROOFING_AREA_QUANTITY_UNITS } from "@/lib/services/roofingAreaService";
 import type { RoofingAreaTemplate } from "@/lib/services/roofingAreaTemplateService";
 import type { DraftAreaLineItem } from "@/components/estimates/RoofingAreaLineItemEditor";
 
-/** "flat" makes every Section a heading with a divider instead of a bordered card. */
-const SectionStyleContext = createContext<"card" | "flat" | "document">("card");
+const SectionStyleContext = createContext<"card" | "document">("card");
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { hidesMobileBottomNav } from "@/lib/layout/mobileBottomNav";
 import { Building2, FileText, Home, ListChecks, Calculator, Camera } from "lucide-react";
@@ -177,19 +176,6 @@ function Section({
           {headerRight && <span className="ml-auto">{headerRight}</span>}
         </header>
         <div className="mt-2 space-y-3 empty:hidden">{children}</div>
-      </section>
-    );
-  }
-  if (style === "flat") {
-    return (
-      <section className="space-y-4 border-t border-border pt-5 first:border-t-0 first:pt-0">
-        <header className="flex items-baseline gap-2">
-          <Icon className="size-4 shrink-0 translate-y-0.5 text-muted-foreground" />
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          {hint && <span className="ml-auto hidden text-[11px] text-muted-foreground sm:block">{hint}</span>}
-          {headerRight && <span className={hint ? "" : "ml-auto"}>{headerRight}</span>}
-        </header>
-        <div>{children}</div>
       </section>
     );
   }
@@ -343,7 +329,7 @@ const FORM_CONTROL = "h-9 rounded-lg border border-[var(--doc-line)] bg-[var(--d
 /** Pricing & Totals. Owns only its own collapse state; every figure and
  * setter comes in as a prop from EstimateForm, which owns the draft. */
 interface PricingSectionProps {
-  layout: "classic" | "steps" | "flat" | "document";
+  layout: "classic" | "steps" | "document";
   estimateType: "standard" | "roofing";
   roofingAreas: RoofingArea[];
   areaLineItems: Record<string, DraftAreaLineItem[]>;
@@ -610,7 +596,7 @@ function PricingSection({
  * classic layout are two presentations of the same fields; both read and
  * write the same draft values passed in as props. */
 interface JobSectionProps {
-  layout: "classic" | "steps" | "flat" | "document";
+  layout: "classic" | "steps" | "document";
   estimateType: EstimateType;
   setEstimateType: (value: EstimateType) => void;
   typeLocked: boolean;
@@ -910,7 +896,7 @@ function JobSection({
  * attachments, the roof-area editor (with its line items and photo
  * placeholder), and standard line items. Owns its photo collapse state. */
 interface ScopeTemplatesProps {
-  layout: "classic" | "steps" | "flat" | "document";
+  layout: "classic" | "steps" | "document";
   estimateType: EstimateType;
   roofAreasRef: RefObject<RoofingAreasEditorV2Ref | null>;
   savedAreaTemplates: RoofingAreaTemplate[];
@@ -952,7 +938,7 @@ function ScopeTemplates({ layout, estimateType, roofAreasRef, savedAreaTemplates
 
 
 interface ScopeSectionProps {
-  layout: "classic" | "steps" | "flat" | "document";
+  layout: "classic" | "steps" | "document";
   estimateType: EstimateType;
   estimate: Estimate | undefined;
   companyId: string;
@@ -1328,8 +1314,8 @@ export function EstimateForm({
   layout = "classic",
 }: {
   estimate?: Estimate;
-  /** "steps" shows one part at a time; "flat" shows everything on one page with fewer boxes; "classic" is the default. */
-  layout?: "classic" | "steps" | "flat" | "document";
+  /** "steps" shows one part at a time; "classic" is the default. */
+  layout?: "classic" | "steps" | "document";
   lineItems?: EstimateLineItem[];
   /**
    * Estimate Roof V2 only. When true: estimate type is locked to
@@ -2136,7 +2122,7 @@ export function EstimateForm({
   };
 
   return (
-    <SectionStyleContext.Provider value={layout === "document" ? "document" : layout === "flat" ? "flat" : "card"}>
+    <SectionStyleContext.Provider value={layout === "document" ? "document" : "card"}>
     <>
     {/* Trailing padding clears the sticky action bar, plus the bottom
         nav when it's there — 65px less to reserve when it isn't. */}

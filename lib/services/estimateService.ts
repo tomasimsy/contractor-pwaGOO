@@ -288,7 +288,7 @@ export interface EstimateService {
   /** Live estimates of several projects in one read, newest first. Empty
    * input returns [] without a query. For list pages that show each row's
    * estimate count. */
-  listForProjects(projectIds: UUID[]): Promise<Estimate[]>;
+  listForProjects(projectIds: UUID[], includeDeleted?: boolean): Promise<Estimate[]>;
   /** The live estimates with these ids, in one read. Ids that are missing
    * or deleted are left out. */
   listByIds(estimateIds: UUID[]): Promise<Estimate[]>;

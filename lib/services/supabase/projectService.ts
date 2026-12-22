@@ -124,6 +124,13 @@ export function createSupabaseProjectService(
     return data ? rowToProject(data as ProjectRow) : null;
   }
 
+  async function listByIds(projectIds: UUID[]): Promise<Project[]> {
+    if (projectIds.length === 0) return [];
+    const { data, error } = await supabase.from("projects").select("*").in("id", projectIds);
+    if (error) throw new Error(`Failed to load projects: ${error.message}`);
+    return (data as ProjectRow[]).map(rowToProject);
+  }
+
   async function list(scope: QueryScope): Promise<Project[]> {
     let query = supabase.from("projects").select("*").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
@@ -363,5 +370,5 @@ export function createSupabaseProjectService(
     };
   }
 
-  return { getById, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, listByIds, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }

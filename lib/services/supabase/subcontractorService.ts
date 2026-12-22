@@ -254,9 +254,10 @@ export function createSupabaseSubcontractorService(
     if (error) throw new Error(`Failed to restore subcontractor: ${error.message}`);
   }
 
-  async function listAssignments(scope: QueryScope): Promise<Array<SubcontractorAssignment & { subcontractorName: string; trade: string | null }>> {
+  async function listAssignments(scope: QueryScope & { projectIds?: UUID[] }): Promise<Array<SubcontractorAssignment & { subcontractorName: string; trade: string | null }>> {
     let query = supabase.from("estimate_subcontractors").select("*").eq("company_id", scope.companyId).is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
+    if (scope.projectIds) query = query.in("project_id", scope.projectIds);
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to load subcontractor assignments: ${error.message}`);
     const assignments = (data as AssignmentRow[]).map(rowToAssignment);

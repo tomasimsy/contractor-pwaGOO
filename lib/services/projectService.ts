@@ -73,6 +73,8 @@ export interface ProjectService {
    * Financial history is permanent: an invoice must never lose its
    * project's name just because the project was deleted later. */
   getById(projectId: UUID, includeDeleted?: boolean): Promise<Project | null>;
+  /** Many projects in one read. Deleted ones included: used for figures, which outlive the project page. */
+  listByIds(projectIds: UUID[]): Promise<Project[]>;
   list(scope: QueryScope): Promise<Project[]>;
 
   /** The calendar's project set: every live project scheduled to overlap

@@ -256,10 +256,10 @@ function ProjectsListContent() {
                         )}
                       </div>
                     </td>
-                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">
+                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell whitespace-nowrap">
                       {displayDate(project.createdAt)}
                     </td>
-                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">
+                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell whitespace-nowrap">
                       {displayDate(project.updatedAt)}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">

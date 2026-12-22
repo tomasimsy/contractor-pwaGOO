@@ -229,6 +229,53 @@ export function createSupabaseExpenseService(
     return Array.from(seen.values());
   }
 
+  /** Same two attachment paths as listForProject (see its comment), read for
+   * all the projects together. */
+  async function listForProjects(projectIds: UUID[]): Promise<Map<UUID, Expense[]>> {
+    const byProject = new Map<UUID, Map<UUID, Expense>>(projectIds.map((id) => [id, new Map()]));
+    if (projectIds.length === 0) return new Map();
+    const estimates = await estimateService.listForProjects(projectIds, true);
+    const projectOfEstimate = new Map(estimates.map((e) => [e.id, e.projectId]));
+
+    // PostgREST returns at most one server-set page of rows per request, so
+    // read until a short page comes back; ids go in batches to keep URLs short.
+    const PAGE = 1000;
+    const ID_BATCH = 150;
+    async function readBy(column: "project_id" | "estimate_id", ids: UUID[]): Promise<ExpenseRow[]> {
+      const rows: ExpenseRow[] = [];
+      for (let i = 0; i < ids.length; i += ID_BATCH) {
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await supabase
+            .from("estimate_expenses")
+            .select(SELECT)
+            .in(column, ids.slice(i, i + ID_BATCH))
+            .is("deleted_at", null)
+            .order("id", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (error) throw new Error(`Failed to load expenses: ${error.message}`);
+          const page = (data ?? []) as ExpenseRow[];
+          rows.push(...page);
+          if (page.length < PAGE) break;
+        }
+      }
+      return rows;
+    }
+    const [direct, viaEstimate] = await Promise.all([
+      readBy("project_id", projectIds),
+      readBy("estimate_id", [...projectOfEstimate.keys()]),
+    ]);
+
+    // Keyed by expense id, so a row reached by both paths counts once.
+    for (const expense of direct.map(rowToExpense)) {
+      if (expense.projectId) byProject.get(expense.projectId)?.set(expense.id, expense);
+    }
+    for (const expense of viaEstimate.map(rowToExpense)) {
+      const projectId = expense.estimateId ? projectOfEstimate.get(expense.estimateId) : undefined;
+      if (projectId) byProject.get(projectId)?.set(expense.id, expense);
+    }
+    return new Map([...byProject].map(([id, rows]) => [id, [...rows.values()]]));
+  }
+
   async function listForEstimate(estimateId: UUID): Promise<Expense[]> {
     const { data, error } = await supabase
       .from("estimate_expenses")
@@ -622,6 +669,7 @@ export function createSupabaseExpenseService(
 
   return {
     listForProject,
+    listForProjects,
     listForEstimate,
     listForCompany,
     listPage,
