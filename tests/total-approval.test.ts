@@ -6,7 +6,7 @@ import { describe, test, expect, beforeEach } from "vitest";
 import { createInMemoryServices, createInMemoryStore, type InMemoryServices } from "../lib/services/testing/inMemoryServices";
 import { afterSignedEstimateSave, approvePendingTotal } from "../lib/services/totalApprovalWorkflow";
 import { agreedTotal, isTotalPendingApproval } from "../lib/services/totalApproval";
-import { signEstimate, unsignEstimate } from "../lib/services/estimateWorkflow";
+import { resignEstimate, signEstimate, unsignEstimate } from "../lib/services/estimateWorkflow";
 
 const COMPANY_ID = "co-total-approval";
 const SIGNATURE = { type: "type" as const, value: "Jane Customer", date: "2026-01-02" };
@@ -159,5 +159,35 @@ describe("one ensure-invoice rule (R6, R7)", () => {
     const live = (await services.invoiceService.listForProject(estimate.projectId)).filter((i) => i.lifecycleStatus !== "void");
     expect(live).toHaveLength(1);
     expect(live[0].id).not.toBe(invoice.id);
+  });
+});
+
+describe("replacing a signature", () => {
+  const NEW_SIGNATURE = { type: "type" as const, value: "John Customer", date: "2026-02-03" };
+
+  test("signs the current total and makes a new invoice for it", async () => {
+    const { estimate, invoice } = await seedSigned(10_000);
+    await price(estimate.id, 12_000);
+
+    expect((await resignEstimate(wfDeps(), estimate.id, NEW_SIGNATURE)).ok).toBe(true);
+
+    const e = await est(estimate.id);
+    expect(e.signature?.value).toBe("John Customer");
+    expect(e.status).toBe("converted_to_invoice");
+    const active = (await services.invoiceService.listForProject(estimate.projectId)).filter((i) => !i.deletedAt);
+    expect(active).toHaveLength(1);
+    expect(active[0].id).not.toBe(invoice.id);
+    expect(active[0].total).toBe(12_000);
+  });
+
+  test("is refused once a payment is recorded, and changes nothing", async () => {
+    const { estimate, invoice } = await seedSigned(10_000);
+    await services.paymentService.record({ companyId: COMPANY_ID, invoiceId: invoice.id, amount: 500, method: "check", paymentDate: "2026-01-05" });
+
+    const r = await resignEstimate(wfDeps(), estimate.id, NEW_SIGNATURE);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("payment");
+    expect((await est(estimate.id)).signature?.value).toBe("Jane Customer");
+    expect((await inv(invoice.id)).deletedAt ?? null).toBeNull();
   });
 });

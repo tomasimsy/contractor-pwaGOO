@@ -522,9 +522,13 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     setError(null);
     setNotice(null);
     try {
-      const result = await estimateWorkflow.signEstimate(estimate.id, signature);
+      const result = estimate.signature
+        ? await estimateWorkflow.resignEstimate(estimate.id, signature)
+        : await estimateWorkflow.signEstimate(estimate.id, signature);
       if (!result.ok || !result.estimate) {
         const message = result.message ?? "Failed to save signature.";
+        // The old signature is already gone, so show the page as it is now.
+        if (result.estimate) await load();
         setError(message);
         return { ok: false, message };
       }
@@ -1526,6 +1530,12 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   existingSignature={estimate.signature}
                   onSave={handleSignature}
                   onRemove={handleRemoveSignature}
+                  resignBlockedReason={
+                    Object.values(paidTotalByInvoice).some((paid) => paid > 0)
+                      ? "A payment is recorded on this estimate's invoice, so the signature can't be replaced. Void or refund the payment first."
+                      : null
+                  }
+                  resignNote="Saving replaces the current signature. An unpaid invoice is archived and a new one is made from this estimate."
                 />
               </div>
             </div>
