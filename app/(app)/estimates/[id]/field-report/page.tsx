@@ -20,6 +20,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 import { defectAreaRows } from "@/lib/fieldReports/defectAreas";
 import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, defectActionLabel, ticketTypeOf } from "@/lib/fieldTicket";
+import { displayDate } from "@/lib/formatDate";
 
 type Defect = { id: string; title: string; found: string | null; corrected: string | null; created_at: string };
 type Photo = { id: string; storage_path: string; photo_type: string; defect_id: string | null };
@@ -166,7 +167,7 @@ export default function FieldReportPage() {
         <button type="button" onClick={openMail} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
           Email to customer
         </button>
-        <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-foreground px-3 text-sm font-medium text-background hover:bg-foreground/90">
+        <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
           Print / Save PDF
         </button>
       </div>
@@ -185,7 +186,7 @@ export default function FieldReportPage() {
           <p className="mt-2 text-[12px] text-neutral-500">The report below goes under your message, with its Before and After photos. No prices.</p>
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" onClick={() => setMail(null)} className="h-9 px-3 text-sm text-neutral-600">Cancel</button>
-            <button type="button" onClick={sendMail} disabled={sending || !mail.to.trim() || !mail.subject.trim() || !mail.message.trim()} className="h-9 rounded-md bg-neutral-900 px-3 text-sm font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={sendMail} disabled={sending || !mail.to.trim() || !mail.subject.trim() || !mail.message.trim()} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50">
               {sending ? "Sending…" : "Send"}
             </button>
           </div>
@@ -206,7 +207,7 @@ export default function FieldReportPage() {
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-b border-neutral-200 py-3 text-[13px] sm:grid-cols-[auto_1fr_auto_1fr]">
           <dt className="text-neutral-500">Client</dt><dd>{client || "—"}</dd>
-          <dt className="text-neutral-500">Visit date</dt><dd>{visitDate ? new Date(`${visitDate}T12:00:00`).toLocaleDateString() : "—"}</dd>
+          <dt className="text-neutral-500">Visit date</dt><dd>{displayDate(visitDate)}</dd>
           <dt className="text-neutral-500">Property</dt><dd>{address || "—"}</dd>
           {type === "inspection" && (<><dt className="text-neutral-500">Inspected by</dt><dd>{agent ?? "—"}</dd></>)}
         </dl>

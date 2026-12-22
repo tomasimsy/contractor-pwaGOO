@@ -6,6 +6,7 @@
 import type { FieldDefect, FieldPhoto } from "@/lib/fieldJob";
 import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, ticketTypeOf } from "@/lib/fieldTicket";
 import { Thumbs } from "@/components/fieldJob/DefectsPanel";
+import { displayDate } from "@/lib/formatDate";
 
 const LABEL = "text-[12.5px] text-[var(--doc-muted)]";
 
@@ -41,7 +42,7 @@ export function ReportPreview({
         <dt className={LABEL}>Client</dt>
         <dd>{client || "—"}</dd>
         <dt className={LABEL}>Visit date</dt>
-        <dd>{new Date(`${visitDate}T12:00:00`).toLocaleDateString()}</dd>
+        <dd>{displayDate(visitDate)}</dd>
         <dt className={LABEL}>Property</dt>
         <dd>{address || "—"}</dd>
       </dl>

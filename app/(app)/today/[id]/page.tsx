@@ -687,7 +687,7 @@ export default function FieldJobPage() {
           aria-label="New note"
           className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[15px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
         />
-        <button type="submit" disabled={busy !== null} className="min-h-12 rounded-[10px] bg-[var(--doc-ink)] px-4 text-[14px] font-semibold text-[var(--doc-page)] disabled:opacity-60">
+        <button type="submit" disabled={busy !== null} className="min-h-12 rounded-[10px] bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white disabled:opacity-60">
           {busy === "note" ? "…" : "Post"}
         </button>
       </form>

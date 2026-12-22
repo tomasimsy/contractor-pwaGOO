@@ -22,6 +22,7 @@ import type {
   InvoiceListSummary,
   InvoiceListTab,
 } from "@/lib/services/invoiceService";
+import { displayDate } from "@/lib/formatDate";
 
 type SortKey = InvoiceListSort;
 type TabFilter = InvoiceListTab;
@@ -352,7 +353,7 @@ function InvoicesListContent() {
                         <Link href={`/invoices/${invoice.id}`} className="font-semibold text-foreground hover:text-primary hover:underline">
                           {invoice.invoiceNumber || invoice.id.slice(0, 8)}
                         </Link>
-                        <div className="text-[12px] text-muted-foreground">{invoice.issueDate ?? "—"}</div>
+                        <div className="text-[12px] text-muted-foreground">{displayDate(invoice.issueDate)}</div>
                       </td>
 
                       <td className="px-4 py-2.5">
@@ -379,7 +380,7 @@ function InvoicesListContent() {
                         {view.detail && <div className={`text-[12px] ${view.tone === "danger" ? "text-danger" : "text-muted-foreground"}`}>{view.detail}</div>}
                       </td>
 
-                      <td className={`px-4 py-2.5 tabular-nums ${overdue ? "text-danger" : "text-muted-foreground"}`}>{invoice.dueDate ?? "—"}</td>
+                      <td className={`px-4 py-2.5 tabular-nums ${overdue ? "text-danger" : "text-muted-foreground"}`}>{displayDate(invoice.dueDate)}</td>
 
                       {tab !== "open" && <td className="px-4 py-2.5 text-right tabular-nums text-foreground">{formatMoney(invoice.total)}</td>}
 
@@ -450,7 +451,7 @@ function InvoicesListContent() {
                       <span className={`font-semibold ${STATUS_TEXT[view.tone]}`}>{view.label}</span>
                       {view.detail && <span className={`ml-1.5 ${view.tone === "danger" ? "text-danger" : "text-muted-foreground"}`}>{view.detail}</span>}
                       {invoice.dueDate && view.tone !== "muted" && (
-                        <span className="ml-1.5 text-muted-foreground">· due {invoice.dueDate}</span>
+                        <span className="ml-1.5 text-muted-foreground">· due {displayDate(invoice.dueDate)}</span>
                       )}
                     </div>
                     {showReceivePayment(invoice) && (

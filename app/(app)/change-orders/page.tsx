@@ -18,6 +18,7 @@ import { calculateChangeOrderRevenue } from "@/lib/services/financialCalculation
 import type { ChangeOrder, ChangeOrderListSort, ChangeOrderListStatus } from "@/lib/services/changeOrderService";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { ChangeOrderStatus } from "@/lib/services";
+import { displayDate } from "@/lib/formatDate";
 
 const STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -186,7 +187,7 @@ function ChangeOrdersListContent() {
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-right font-medium text-foreground">{formatMoney(calculateChangeOrderRevenue(co.totalAmount, co.tax))}</td>
-                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">{new Date(co.createdAt).toLocaleDateString()}</td>
+                    <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">{displayDate(co.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

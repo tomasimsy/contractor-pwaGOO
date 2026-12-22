@@ -50,7 +50,7 @@ import { businessDateString } from "@/lib/businessDate";
  * handleSubmit) — this component only collects the picked File and the
  * confirmed vendor/amount/date, passed up through `onSubmit`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
 import { X, HandCoins, Trash2, Camera, Loader2 } from "lucide-react";
 import { CreateOrSelect, type DirectoryOption } from "@/components/shared/CreateOrSelect";
 import { createVendorDirectory } from "./directories";
@@ -68,6 +68,8 @@ import {
   type ExpenseType,
   type PaidByType,
 } from "@/lib/services";
+import { useDialog } from "@/components/ui/useDialog";
+import { displayDate } from "@/lib/formatDate";
 
 /** What ExpenseFormV2 actually hands to `onSubmit` — the real
  * ExpenseCreateInput fields plus three client-only receipt fields that
@@ -89,7 +91,7 @@ const GENERAL_EXPENSE_TYPES = EXPENSE_TYPES.filter(
 );
 
 const FIELD =
-  "h-9 w-full rounded-lg bg-muted px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20";
+  "h-9 w-full rounded-lg bg-muted px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30";
 const LABEL = "mb-1 block text-xs font-semibold text-foreground";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -298,6 +300,9 @@ export function ExpenseFormV2({
    * already been PAID OUT — that is settled cash, not a typo. That
    * error is surfaced verbatim rather than swallowed. */
   const { ask, dialog } = useConfirmDialog();
+  // Escape does what the X does, except while a save is running.
+  const panelRef = useDialog(true, () => !saving && onClose());
+  const titleId = useId();
 
   async function handleDelete(e: Expense) {
     const confirmed = await ask({ title: `Delete this ${money(e.amount)} cost?`, message: "It can be restored later.", confirmLabel: "Delete", destructive: true });
@@ -394,9 +399,10 @@ export function ExpenseFormV2({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="w-full outline-none sm:max-w-lg">
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl bg-card shadow-xl sm:max-w-lg sm:rounded-xl"
+        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl bg-card shadow-xl sm:rounded-xl"
       >
         {/* The reimbursement case is called out here, not left to be
             inferred from a checkbox further down: it is the difference
@@ -404,13 +410,13 @@ export function ExpenseFormV2({
             somebody back, and it was chosen a screen ago. */}
         <header
           className={`flex items-center justify-between gap-3 px-3.5 py-3 sm:px-4 ${
-            reimbursable ? "bg-red-50" : "bg-muted"
+            reimbursable ? "bg-warning/10" : "bg-muted"
           }`}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-sm font-bold text-foreground">Record expense</h2>
+            <h2 id={titleId} className="text-sm font-bold text-foreground">Record expense</h2>
             {reimbursable && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-700">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning-foreground">
                 <HandCoins className="size-3" /> Reimbursement
               </span>
             )}
@@ -427,13 +433,13 @@ export function ExpenseFormV2({
 
         <div className="flex-1 space-y-3.5 overflow-y-auto p-3.5 sm:p-4">
           {error && (
-            <div role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+            <div role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
               {error}
             </div>
           )}
 
           {reimbursable && (
-            <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+            <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
               This will be recorded as money the company owes{" "}
               <span className="font-semibold">{paidByLabel ?? "whoever paid"}</span> back.
             </p>
@@ -460,7 +466,7 @@ export function ExpenseFormV2({
                 setAmountFromScan(false);
               }}
               placeholder="0.00"
-              className="h-11 w-full rounded-lg bg-muted px-3 text-base font-semibold text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20"
+              className="h-11 w-full rounded-lg bg-muted px-3 text-base font-semibold text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30"
               required
               autoFocus
             />
@@ -532,7 +538,7 @@ export function ExpenseFormV2({
                   aria-pressed={expenseType === t}
                   className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                     expenseType === t
-                      ? "bg-red-600 text-white shadow-sm"
+                      ? "bg-primary text-primary-foreground"
                       : "bg-muted text-foreground hover:bg-muted"
                   }`}
                 >
@@ -576,7 +582,7 @@ export function ExpenseFormV2({
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
               placeholder="Anything worth remembering about this cost"
-              className="w-full rounded-lg bg-muted px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-red-500/20"
+              className="w-full rounded-lg bg-muted px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </label>
 
@@ -611,14 +617,14 @@ export function ExpenseFormV2({
 
                       {/* Date */}
                       <span className="shrink-0 text-muted-foreground">
-                        {new Date(e.createdAt).toLocaleDateString()}
+                        {displayDate(e.createdAt)}
                       </span>
 
                       {/* Paid by */}
                       <span
                         className={`shrink-0 ${
                           paidByYou
-                            ? "font-semibold text-red-600"
+                            ? "font-semibold text-foreground"
                             : "text-muted-foreground"
                         }`}
                       >
@@ -650,7 +656,7 @@ export function ExpenseFormV2({
               ? `Reimbursing ${paidByLabel ?? "whoever paid"}`
               : "Company paid — no reimbursement"}
           </span>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -661,13 +667,14 @@ export function ExpenseFormV2({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-red-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+              className="whitespace-nowrap rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
             >
               {saving ? "Saving…" : "Save expense"}
             </button>
           </div>
         </footer>
       </form>
+      </div>
       {dialog}
     </div>
   );

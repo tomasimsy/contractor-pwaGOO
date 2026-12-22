@@ -18,7 +18,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Subcontractor } from "@/lib/services/subcontractorService";
 import { subcontractorCompliance, type SubcontractorDocument } from "@/lib/services/subcontractorDocumentService";
-import { ComplianceMarks, complianceIssueLine } from "@/components/subcontractors/ComplianceMarks";
+import { complianceIssueLine } from "@/components/subcontractors/complianceIssueLine";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
@@ -247,7 +247,7 @@ function SubcontractorsContent() {
                 <tr>
                   <th>Name</th>
                   <th className="hidden md:table-cell">Contact</th>
-                  <th>Papers</th>
+                  <th className="hidden sm:table-cell">Papers</th>
                   <th className="hidden text-right sm:table-cell">Jobs</th>
                   <th className="text-right">Owed</th>
                 </tr>
@@ -255,6 +255,7 @@ function SubcontractorsContent() {
               <tbody className="divide-y divide-border">
                 {visible.map((s) => {
                   const c = compliance.get(s.id)!;
+                  const paperTone = c.worst === "problem" ? "text-danger" : c.worst === "expiring" ? "text-warning" : "text-muted-foreground";
                   const owedNow = owed.get(s.id) ?? 0;
                   return (
                     <tr key={s.id} className="align-top hover:bg-muted/30">
@@ -266,6 +267,8 @@ function SubcontractorsContent() {
                         <div className="text-[12px] text-muted-foreground">
                           {[s.trade, s.companyName && s.companyName !== s.name ? s.companyName : null].filter(Boolean).join(" · ") || "—"}
                         </div>
+                        {/* The Papers column, on a phone. */}
+                        {!docsError && <div className={`text-[12px] sm:hidden ${paperTone}`}>{complianceIssueLine(c)}</div>}
                       </td>
                       <td className="hidden px-4 py-2.5 text-[12px] md:table-cell">
                         <div className="text-foreground">{s.contactPerson || "—"}</div>
@@ -275,16 +278,13 @@ function SubcontractorsContent() {
                           {s.email ? <a href={`mailto:${s.email}`} className="hover:underline max-sm:inline-block max-sm:py-1">{s.email}</a> : null}
                         </div>
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td className="hidden px-4 py-2.5 sm:table-cell">
                         {docsError ? (
                           <span className="text-[12px] text-muted-foreground">—</span>
                         ) : (
-                          <>
-                            <ComplianceMarks summary={c} />
-                            <div className={`text-[11px] ${c.worst === "problem" ? "text-danger" : c.worst === "expiring" ? "text-warning" : "text-muted-foreground"}`}>
-                              {complianceIssueLine(c)}
-                            </div>
-                          </>
+                          <span className={`text-[12px] ${paperTone}`}>
+                            {complianceIssueLine(c)}
+                          </span>
                         )}
                       </td>
                       <td className="hidden px-4 py-2.5 text-right tabular-nums text-muted-foreground sm:table-cell">{jobs.get(s.id) ?? 0}</td>
@@ -303,14 +303,6 @@ function SubcontractorsContent() {
               </tbody>
             </table>
           </div>
-        )}
-        {!docsError && (
-          <p className="text-[11px] text-muted-foreground">
-            <span className="font-semibold text-success">Green</span> on file ·{" "}
-            <span className="font-semibold text-warning">amber</span> expires within 30 days ·{" "}
-            <span className="font-semibold text-danger line-through">red</span>{" "}missing or expired. GL general liability, WC
-            workers&apos; comp, Agmt signed agreement.
-          </p>
         )}
       </div>
     </PageContainer>

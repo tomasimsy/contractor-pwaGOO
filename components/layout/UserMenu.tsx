@@ -5,10 +5,13 @@ import { useState } from "react";
 import { ChevronDown, LogOut, Settings as SettingsIcon, Smartphone, Tags } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { usePermission } from "@/lib/hooks/usePermission";
 
 export function UserMenu() {
   const { user, profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  // The Estimates app is the estimate pages: no use to a role that can't open them.
+  const canViewEstimates = usePermission("estimate", "view");
 
   const name = profile?.fullName?.trim() || null;
   const initial = (name ?? user?.email ?? "?").charAt(0).toUpperCase();
@@ -61,15 +64,17 @@ export function UserMenu() {
                 Catalog prices
               </Link>
             )}
-            <Link
-              href="/field"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
-            >
-              <Smartphone className="size-3.5" aria-hidden="true" />
-              Get the Estimates app
-            </Link>
+            {canViewEstimates && (
+              <Link
+                href="/field"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
+              >
+                <Smartphone className="size-3.5" aria-hidden="true" />
+                Get the Estimates app
+              </Link>
+            )}
             <button
               type="button"
               role="menuitem"

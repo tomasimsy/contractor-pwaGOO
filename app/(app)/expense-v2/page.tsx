@@ -8,15 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Users,
-  HardHat,
-  ArrowLeft,
-  Home,
-  HandCoins,
-  ArrowRight,
-  Receipt,
-} from "lucide-react";
+import { Home } from "lucide-react";
 
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -33,7 +25,7 @@ import type {
 import type { PayeeBalance } from "@/lib/services/types";
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
-import { HowItWorks } from "@/components/ui/HowItWorks";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
 const money = (n: number) =>
@@ -350,339 +342,171 @@ function ExpenseV2Content() {
 
   if (!companyId) return null;
 
-  return (
-<div className="min-h-screen text-foreground pb-16">
-  <PageContainer>
-    {/* -------------------------------------------------------
-        HEADER - COMPACT
-    ------------------------------------------------------- */}
-    <div className="mb-6 pt-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-card p-4 shadow-sm border border-border sm:p-5">
-        <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-200">
-            <Receipt className="size-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg">
-              Expense Center
-            </h1>
-            <p className="text-xs text-muted-foreground truncate sm:text-sm">
-              Track job expenditures & receipts
-            </p>
-            <HowItWorks guide={HOW_IT_WORKS.expenses} className="mt-1" />
-          </div>
-        </div>
+  const payeeGroups = [
+    { rows: subBalances, label: "Subcontractors", href: "/subcontractors" },
+    { rows: agentBalances, label: "Agents", href: "/agents" },
+  ].filter((g) => g.rows.length > 0);
 
-        <div className="flex items-center gap-2 ml-auto">
-          <div className="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-1.5 border border-warning/30">
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-warning/15 text-warning-foreground">
-              <HandCoins className="size-3.5" />
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-warning-foreground">
-                Owed
-              </div>
-              <div
-                className={`text-xs font-bold tabular-nums ${
-                  owedToMe > 0 ? "text-warning-foreground" : "text-foreground"
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Job Expenses"
+        description="Record costs and receipts on signed jobs."
+        howItWorks={HOW_IT_WORKS.expenses}
+        actions={
+          <div className="text-sm text-muted-foreground sm:text-right">
+            Company owes you{" "}
+            <span className={`font-semibold tabular-nums sm:block sm:text-lg ${owedToMe > 0 ? "text-warning" : "text-foreground"}`}>{money(owedToMe)}</span>
+          </div>
+        }
+      />
+
+      {error && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+          <span>{error}</span>
+          <button type="button" onClick={() => load()} className="tap-area font-medium underline">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {savedNote && (
+        <div role="status" className="mb-4 rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
+          {savedNote}
+        </div>
+      )}
+
+      <section className="mb-8">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Jobs</h2>
+          <div className="flex gap-1">
+            {(["active", "completed", "all"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setJobFilter(f)}
+                aria-pressed={jobFilter === f}
+                className={`h-8 rounded-md px-3 text-xs font-medium capitalize transition-colors max-sm:h-11 ${
+                  jobFilter === f ? "bg-primary text-primary-foreground" : "border border-border bg-card text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {money(owedToMe)}
-              </div>
-            </div>
+                {f}
+              </button>
+            ))}
           </div>
-
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-foreground px-3 py-1.5 text-xs font-semibold text-background shadow-sm transition-all hover:opacity-90 hover:shadow-md active:scale-[0.98]"
-          >
-            <ArrowLeft className="size-3.5" />
-            <span className="hidden xs:inline">Dashboard</span>
-          </Link>
         </div>
-      </div>
-    </div>
 
-    {/* -------------------------------------------------------
-        ALERTS
-    ------------------------------------------------------- */}
-    {error && (
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-danger/10 px-3 py-2.5 text-xs font-semibold text-danger border border-danger/30">
-        <span className="flex items-center gap-2">
-          <span className="text-rose-500">⚠</span>
-          {error}
-        </span>
-        <button
-          type="button"
-          onClick={() => load()}
-          className="font-medium text-danger underline-offset-2 hover:underline"
-        >
-          Retry
-        </button>
-      </div>
-    )}
-
-    {savedNote && (
-      <div className="mb-4 rounded-xl bg-success/10 px-3 py-2.5 text-xs font-semibold text-success border border-success/30">
-        <span className="flex items-center gap-2">
-          <span className="text-emerald-500">✓</span>
-          {savedNote}
-        </span>
-      </div>
-    )}
-
-    {/* -------------------------------------------------------
-        RECENT JOBS LIST
-    ------------------------------------------------------- */}
-    <section className="mb-8">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Projects & Estimates
-        </h2>
-        <div className="flex gap-1 rounded-full border border-border bg-muted p-0.5">
-          {(["active", "completed", "all"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setJobFilter(f)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                jobFilter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-20 animate-pulse rounded-2xl bg-muted"
-            />
-          ))}
-        </div>
-      ) : recentJobs.length === 0 ? (
-        <EmptyState
-          icon={Home}
-          title={jobFilter === "completed" ? "No completed jobs yet" : "No invoiced jobs available"}
-          description={
-            jobFilter === "completed"
-              ? "Jobs show up here once their project is marked complete or archived."
-              : "Only jobs that have been signed into an invoice show up here — sign an estimate first to begin mapping expenses."
-          }
-        />
-      ) : (
-        <div className="space-y-3">
-          {recentJobs.map((e, index) => {
-            const project = e.projectId
-              ? projectsById[e.projectId]
-              : undefined;
-
-            const total = estimateExpenseTotals[e.id] ?? 0;
-            
-            // Cycle through green variations
-            const colors = [
-              { bg: "from-emerald-500 to-emerald-600", light: "bg-emerald-50", border: "border-emerald-200", hover: "hover:border-emerald-300", icon: "text-emerald-600" },
-              { bg: "from-green-500 to-green-600", light: "bg-green-50", border: "border-green-200", hover: "hover:border-green-300", icon: "text-green-600" },
-              { bg: "from-teal-500 to-teal-600", light: "bg-teal-50", border: "border-teal-200", hover: "hover:border-teal-300", icon: "text-teal-600" },
-              { bg: "from-emerald-600 to-emerald-700", light: "bg-emerald-50", border: "border-emerald-200", hover: "hover:border-emerald-300", icon: "text-emerald-600" },
-              { bg: "from-green-600 to-green-700", light: "bg-green-50", border: "border-green-200", hover: "hover:border-green-300", icon: "text-green-600" },
-              { bg: "from-teal-600 to-teal-700", light: "bg-teal-50", border: "border-teal-200", hover: "hover:border-teal-300", icon: "text-teal-600" },
-            ];
-            
-            const color = colors[index % colors.length];
-
-            return (
-              <div
-                key={e.id}
-                className={`group relative flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-br ${color.bg} p-4 shadow-sm border ${color.border} transition-all hover:shadow-md ${color.hover} sm:flex-row sm:items-center`}
-              >
-                {/* Left Side: Info & Context */}
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color.light} text-white shadow-sm`}>
-                    <Receipt className="size-5 text-gray-700" />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-white/80">
-                      <span className="inline-flex items-center gap-1.5 text-white font-semibold">
-                        <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
-                        {profile?.fullName || "User"}
-                      </span>
-                      <span className="text-white/50">/</span>
-                      <span className="truncate text-white/70">
-                        {project?.name ?? "General Project"}
-                      </span>
-                    </div>
-
-                    <div className="mt-0.5 flex items-center gap-3">
-                      <Link
-                        href={`/estimates/${e.id}`}
-                        className="truncate text-sm font-bold text-white transition-opacity hover:opacity-80"
-                      >
+        {loading ? (
+          <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
+        ) : recentJobs.length === 0 ? (
+          <EmptyState
+            icon={Home}
+            title={jobFilter === "completed" ? "No completed jobs yet" : "No signed jobs yet"}
+            description={
+              jobFilter === "completed"
+                ? "Jobs show up here once their project is marked complete or archived."
+                : "A job shows up here once its estimate is signed and turned into an invoice."
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+            {recentJobs.map((e) => {
+              const project = e.projectId ? projectsById[e.projectId] : undefined;
+              return (
+                <li key={e.id} className="flex flex-col gap-2 px-3 py-2.5 hover:bg-muted/30 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
+                  <div className="flex min-w-0 flex-1 items-start justify-between gap-3 sm:items-center">
+                    <div className="min-w-0">
+                      <Link href={`/estimates/${e.id}`} className="tap-area block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
                         {estimateLabel(e)}
                       </Link>
+                      <div className="truncate text-xs text-muted-foreground">{project?.name ?? "General project"}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-sm font-semibold tabular-nums text-foreground">{money(estimateExpenseTotals[e.id] ?? 0)}</div>
+                      <div className="text-xs text-muted-foreground">spent so far</div>
                     </div>
                   </div>
-                </div>
-
-                {/* Right Side: Expense Total + Quick Record Actions */}
-                <div className="flex items-center justify-between sm:justify-end gap-3 border-t border-white/20 pt-3 sm:border-t-0 sm:pt-0">
-                  <div className="text-left sm:text-right">
-                    <div className="text-[8px] font-bold uppercase tracking-wider text-white/60">
-                      Total Logged
-                    </div>
-                    <div className="text-sm font-bold tabular-nums text-white">
-                      {money(total)}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {ENTRY_CHOICES.map((c) => {
-                      const isPayByMe = c.id === "i_paid";
-
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setEstimateId(e.id);
-                            setChoice(c.id);
-                            setSavedNote(null);
-                            setDialogOpen(true);
-                          }}
-                          className={`h-8 px-3 text-[10px] font-bold rounded-xl transition-all shadow-sm active:scale-95 ${
-                            isPayByMe
-                              ? "bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border border-white/30"
-                              : "bg-white text-gray-900 hover:bg-white/90 hover:shadow-md border border-white/30"
-                          }`}
-                        >
-                          {c.shortLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-
-    {/* -------------------------------------------------------
-        OUTSTANDING BALANCES SECTION
-    ------------------------------------------------------- */}
-    <section className="rounded-2xl bg-card p-5 shadow-sm border border-border">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-bold tracking-tight text-foreground">
-            Outstanding Payee Balances
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Pending obligations across partners
-          </p>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="py-6 text-center text-xs text-muted-foreground">
-          Crunching numbers...
-        </div>
-      ) : subBalances.length === 0 && agentBalances.length === 0 ? (
-        <div className="py-5 text-center text-xs text-muted-foreground rounded-xl bg-muted border border-border">
-          All accounts balanced. No active pending debts.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            {
-              rows: subBalances,
-              label: "Subcontractors",
-              href: "/subcontractors",
-              icon: HardHat,
-              color: "from-emerald-500 to-emerald-600",
-              light: "bg-emerald-50",
-            },
-            {
-              rows: agentBalances,
-              label: "Agents",
-              href: "/agents",
-              icon: Users,
-              color: "from-teal-500 to-teal-600",
-              light: "bg-teal-50",
-            },
-          ].map(
-            ({ rows, label, href, icon: Icon, color, light }) =>
-              rows.length === 0 ? null : (
-                <div key={label} className={`rounded-xl bg-gradient-to-br ${color} p-4 border border-white/20 shadow-sm`}>
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-xs font-bold text-white">
-                      <Icon className="size-4" />
-                      {label}
-                    </span>
-
-                    <Link
-                      href={href}
-                      className="text-xs font-semibold text-white/80 hover:text-white hover:underline transition-colors"
-                    >
-                      View all →
-                    </Link>
-                  </div>
-
-                  <div className="divide-y divide-border overflow-hidden rounded-lg bg-card border border-white/30">
-                    {rows.map((b) => (
-                      <div
-                        key={b.payeeId}
-                        className="flex items-center justify-between px-3 py-2.5 text-xs hover:bg-muted transition-colors"
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    {ENTRY_CHOICES.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-label={`${c.shortLabel}: record an expense on ${estimateLabel(e)}`}
+                        onClick={() => {
+                          setEstimateId(e.id);
+                          setChoice(c.id);
+                          setSavedNote(null);
+                          setDialogOpen(true);
+                        }}
+                        className="h-11 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:border-primary hover:text-primary sm:h-8"
                       >
-                        <span className="font-semibold text-foreground truncate">
-                          {b.payeeName}
-                        </span>
-                        <span className="text-muted-foreground shrink-0 tabular-nums">
-                          {money(b.paid)} / {money(b.contracted)} ·{" "}
-                          <span className="font-bold text-warning">
-                            {money(b.outstanding)} due
-                          </span>
-                        </span>
-                      </div>
+                        {c.shortLabel}
+                      </button>
                     ))}
                   </div>
-                </div>
-              )
-          )}
-        </div>
-      )}
-    </section>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
-    {/* -------------------------------------------------------
-        FORM DIALOG
-    ------------------------------------------------------- */}
-    {dialogOpen && selectedChoice && (
-      <ExpenseFormV2
-        companyId={companyId}
-        projectId={projectId || null}
-        estimateId={estimateId || null}
-        initialPaidByType={selectedChoice.paidByType}
-        initialReimbursable={selectedChoice.reimbursable}
-        initialPaidById={
-          selectedChoice.id === "i_paid" ? userId : null
-        }
-        initialPaidByLabel={
-          selectedChoice.id === "i_paid"
-            ? profile?.fullName || "you"
-            : null
-        }
-        onClose={() => setDialogOpen(false)}
-        onSubmit={handleSubmit}
-        onChanged={load}
-      />
-    )}
-  </PageContainer>
-</div>
+      <section>
+        <h2 className="mb-2 text-sm font-semibold text-foreground">Still owed to subcontractors and agents</h2>
+        {loading ? (
+          <div className="py-6 text-center text-sm text-muted-foreground">Loading…</div>
+        ) : payeeGroups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Everyone is paid up.</p>
+        ) : (
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+            {payeeGroups.map(({ rows, label, href }) => (
+              <div key={label}>
+                <div className="flex items-baseline justify-between border-b border-border pb-1.5">
+                  <h3 className="text-xs font-semibold text-muted-foreground">{label}</h3>
+                  <Link href={href} className="tap-area text-xs font-medium text-primary hover:underline">
+                    View all
+                  </Link>
+                </div>
+                <ul className="divide-y divide-border">
+                  {rows.map((b) => (
+                    <li key={b.payeeId} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                      <span className="min-w-0 truncate font-medium text-foreground">{b.payeeName}</span>
+                      <span className="shrink-0 text-right">
+                        <span className="font-semibold tabular-nums text-warning">{money(b.outstanding)} due</span>
+                        <span className="block text-xs tabular-nums text-muted-foreground">
+                          {money(b.paid)} of {money(b.contracted)} paid
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {dialogOpen && selectedChoice && (
+        <ExpenseFormV2
+          companyId={companyId}
+          projectId={projectId || null}
+          estimateId={estimateId || null}
+          initialPaidByType={selectedChoice.paidByType}
+          initialReimbursable={selectedChoice.reimbursable}
+          initialPaidById={
+            selectedChoice.id === "i_paid" ? userId : null
+          }
+          initialPaidByLabel={
+            selectedChoice.id === "i_paid"
+              ? profile?.fullName || "you"
+              : null
+          }
+          onClose={() => setDialogOpen(false)}
+          onSubmit={handleSubmit}
+          onChanged={load}
+        />
+      )}
+    </PageContainer>
   );
 }
 

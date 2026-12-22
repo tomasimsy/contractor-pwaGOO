@@ -15,9 +15,10 @@ import { useCallback, useEffect, useState } from "react";
 import { StickyNote, Loader2, Trash2, Pencil, Plus, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { listEstimateNotes, addEstimateNote, updateEstimateNote, deleteEstimateNote, type EstimateNote } from "@/lib/notes/estimateNotes";
+import { displayDateTime } from "@/lib/formatDate";
 
 function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString();
+  return displayDateTime(iso);
 }
 
 export function EstimateNotesPanel({

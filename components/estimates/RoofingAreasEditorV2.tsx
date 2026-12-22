@@ -627,7 +627,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
             type="button"
             onClick={handleAddArea}
             disabled={savingAreaIds.size > 0 || deletingAreaIds.size > 0}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             <Plus className="size-4" /> Add First Area
           </button>

@@ -26,6 +26,7 @@ import type { UUID } from "@/lib/services/types";
 import { periodContaining, shiftPeriodDays, shortDate, type PeriodLength } from "@/lib/payPeriods";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate } from "@/lib/formatDate";
 
 const INPUT =
   "h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -802,7 +803,7 @@ function PayrollContent() {
                             <div className="mt-3 text-muted-foreground">
                               {p.lastPaid && (
                                 <>
-                                  Last paid {p.lastPaid.date} · {p.lastPaid.method}
+                                  Last paid {displayDate(p.lastPaid.date)} · {p.lastPaid.method}
                                   {p.lastPaid.reference ? ` · #${p.lastPaid.reference}` : ""} ·{" "}
                                 </>
                               )}
@@ -847,7 +848,7 @@ function PayrollContent() {
               type="button"
               disabled={busy}
               onClick={openReview}
-              className="h-9 rounded-md bg-foreground px-4 text-[13px] font-medium text-background hover:bg-foreground/90 disabled:opacity-60"
+              className="h-9 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
             >
               Review and pay
             </button>
@@ -904,7 +905,7 @@ function PayrollContent() {
                               <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                             </button>
                           </td>
-                          <td className="py-2 pr-3 whitespace-nowrap">{x.paidOn}</td>
+                          <td className="py-2 pr-3 whitespace-nowrap">{displayDate(x.paidOn)}</td>
                           <td className="py-2 pr-3 max-[359px]:[overflow-wrap:anywhere]">
                             {x.payee} <span className="text-[11px] text-muted-foreground">{kindLabel(x.kind)}</span>
                           </td>
@@ -1056,7 +1057,7 @@ function PayrollContent() {
             <button type="button" disabled={busy} onClick={() => setReviewing(false)} className="h-9 rounded-md border border-border px-3 text-foreground disabled:opacity-60">
               Cancel
             </button>
-            <button type="button" disabled={busy} onClick={recordAll} className="h-9 rounded-md bg-foreground px-4 font-medium text-background disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={recordAll} className="h-9 rounded-md bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
               {busy ? "Recording…" : `Record ${selected.length} ${selected.length === 1 ? "payment" : "payments"}`}
             </button>
           </div>

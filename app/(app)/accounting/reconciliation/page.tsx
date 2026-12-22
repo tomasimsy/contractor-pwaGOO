@@ -38,6 +38,7 @@ import {
 } from "@/lib/bankStatementCsv";
 import { categorizeUnmatched } from "@/lib/bankReconciliationReview";
 import type { BankReconciliationReport } from "@/lib/services/bankReconciliationService";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -314,11 +315,11 @@ function ReconciliationContent() {
                       <tr key={m.bankLine.id}>
                         <td className="px-3 py-2">
                           <div className="text-foreground">{m.bankLine.description}</div>
-                          <div className="text-xs text-muted-foreground">{m.bankLine.date}</div>
+                          <div className="text-xs text-muted-foreground">{displayDate(m.bankLine.date)}</div>
                         </td>
                         <td className="px-3 py-2">
                           <div className="text-foreground">{m.ledgerDescription}</div>
-                          <div className="text-xs text-muted-foreground">{m.ledgerDate}</div>
+                          <div className="text-xs text-muted-foreground">{displayDate(m.ledgerDate)}</div>
                         </td>
                         <td className={`px-3 py-2 text-right font-medium tabular-nums ${m.amount >= 0 ? "text-success" : "text-foreground"}`}>
                           {money(m.amount)}
@@ -357,11 +358,11 @@ function ReconciliationContent() {
                       <tr key={c.bankLine.id}>
                         <td className="px-3 py-2">
                           <div className="text-foreground">{c.bankLine.description}</div>
-                          <div className="text-xs text-muted-foreground">{c.bankLine.date}</div>
+                          <div className="text-xs text-muted-foreground">{displayDate(c.bankLine.date)}</div>
                         </td>
                         <td className="px-3 py-2">
                           <div className="text-foreground">{c.ledgerCandidate.description}</div>
-                          <div className="text-xs text-muted-foreground">{c.ledgerCandidate.date}</div>
+                          <div className="text-xs text-muted-foreground">{displayDate(c.ledgerCandidate.date)}</div>
                         </td>
                         <td className="px-3 py-2">
                           <Badge tone="warning">{Math.round(c.dateDiffDays)} day{Math.round(c.dateDiffDays) === 1 ? "" : "s"}</Badge>
@@ -397,7 +398,7 @@ function ReconciliationContent() {
                     {categorized.trulyUnmatchedBankLines.map((l) => (
                       <tr key={l.id}>
                         <td className="px-3 py-2 text-foreground">{l.description}</td>
-                        <td className="px-3 py-2 text-xs text-muted-foreground">{l.date}</td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">{displayDate(l.date)}</td>
                         <td className="px-3 py-2 text-right font-medium tabular-nums text-foreground">{money(l.amount)}</td>
                       </tr>
                     ))}
@@ -431,7 +432,7 @@ function ReconciliationContent() {
                     {report.unmatchedLedgerLines.map((l) => (
                       <tr key={l.transactionId}>
                         <td className="px-3 py-2 text-foreground">{l.description}</td>
-                        <td className="px-3 py-2 text-xs text-muted-foreground">{l.date}</td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">{displayDate(l.date)}</td>
                         <td className="px-3 py-2 text-right font-medium tabular-nums text-foreground">{money(l.amount)}</td>
                       </tr>
                     ))}

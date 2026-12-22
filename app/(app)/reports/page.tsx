@@ -21,6 +21,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import type { CpaYearEndPackage, PayeeReportRow } from "@/lib/services/cpaPackageService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate } from "@/lib/formatDate";
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount || 0);
@@ -86,9 +87,7 @@ function CpaPackageContent() {
         <div>
           <h1 className="text-xl font-bold text-foreground">Year-End CPA Package</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Cash-basis income, expenses, and payee totals for handing to your accountant. See{" "}
-            <code className="rounded bg-muted px-1 py-0.5 text-[11px]">docs/CPA_YEAR_END_PACKAGE.md</code> for exactly what
-            each report contains and why.
+            Cash-basis income, expenses, and payee totals for handing to your accountant.
           </p>
           <HowItWorks guide={HOW_IT_WORKS.reports} className="mt-1.5" />
         </div>
@@ -230,7 +229,7 @@ function CpaPackageContent() {
                       <tbody>
                         {pkg.transactions.moneyReceived.map((r, i) => (
                           <tr key={i} className="border-b border-border/60 last:border-0">
-                            <td className="py-1.5 pr-3 text-foreground">{r.date}</td>
+                            <td className="py-1.5 pr-3 text-foreground">{displayDate(r.date)}</td>
                             <td className="py-1.5 pr-3 text-foreground">{r.clientName}</td>
                             <td className="py-1.5 pr-3 text-muted-foreground">{r.invoiceNumber}</td>
                             <td className="py-1.5 pr-3 text-muted-foreground">{r.projectName ?? "—"}</td>
@@ -266,7 +265,7 @@ function CpaPackageContent() {
                       <tbody>
                         {pkg.transactions.moneyPaid.map((r, i) => (
                           <tr key={i} className="border-b border-border/60 last:border-0">
-                            <td className="py-1.5 pr-3 text-foreground">{r.date}</td>
+                            <td className="py-1.5 pr-3 text-foreground">{displayDate(r.date)}</td>
                             <td className="py-1.5 pr-3 text-foreground">{r.payee}</td>
                             <td className="py-1.5 pr-3 text-muted-foreground">{r.category}</td>
                             <td className="py-1.5 pr-3 text-muted-foreground">{r.projectName ?? "—"}</td>

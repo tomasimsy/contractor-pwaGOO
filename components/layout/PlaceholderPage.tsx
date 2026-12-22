@@ -26,7 +26,7 @@ export function PlaceholderPage({
   const content = (
     <>
       <PageHeader title={title} description={description} />
-      <EmptyState icon={icon} title={`${title} module coming soon`} description="This page's layout, navigation, and permissions are wired up — real functionality lands in a future update." />
+      <EmptyState icon={icon} title={`${title} isn't available yet`} description="Nothing to see here for now." />
     </>
   );
 

@@ -21,6 +21,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SignaturePad } from "@/components/estimates/SignaturePad";
+import { displayDate } from "@/lib/formatDate";
 
 export interface PortalChangeOrder {
   id: string;
@@ -116,7 +117,7 @@ export function ChangeOrderApprovalCard({ token, changeOrder }: { token: string;
 
       {status === "approved" && changeOrder.approved_at && (
         <div className="mt-0.5 text-gray-400">
-          Approved {new Date(changeOrder.approved_at).toLocaleDateString()}
+          Approved {displayDate(changeOrder.approved_at)}
         </div>
       )}
 

@@ -14,6 +14,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
+import { displayDate } from "@/lib/formatDate";
 
 function TrashedEstimatesContent() {
   const { estimateService, projectService } = useServices();
@@ -107,7 +108,7 @@ function TrashedEstimatesContent() {
                       {estimate.projectId ? projectsById[estimate.projectId]?.name ?? "Unknown project" : "No project"}
                     </td>
                     <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap">
-                      {estimate.deletedAt ? new Date(estimate.deletedAt).toLocaleDateString() : "—"}
+                      {displayDate(estimate.deletedAt)}
                     </td>
                     <td className="px-3 py-1.5 text-muted-foreground italic truncate max-w-[140px]">
                       {estimate.deleteReason ? `"${estimate.deleteReason}"` : "—"}
@@ -147,7 +148,7 @@ function TrashedEstimatesContent() {
                       {estimate.projectId ? projectsById[estimate.projectId]?.name ?? "Unknown project" : "No project"}
                     </span>
                     <span>·</span>
-                    <span>{estimate.deletedAt ? new Date(estimate.deletedAt).toLocaleDateString() : "—"}</span>
+                    <span>{displayDate(estimate.deletedAt)}</span>
                     {estimate.deleteReason && (
                       <>
                         <span>·</span>

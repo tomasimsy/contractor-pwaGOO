@@ -5,6 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
 import { calculateSubtotal, calculateInvoiceTotal, calculateRemainingBalance, deriveInvoiceStatus } from "@/lib/services/financialCalculations";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
+import { displayDate } from "@/lib/formatDate";
 
 /**
  * PUBLIC customer invoice page — deliberately OUTSIDE the app/(app)
@@ -145,8 +146,9 @@ export default async function PublicInvoicePage({
           <div className="text-[11px] text-[#fff4ea]">{[company.company_phone, company.company_email].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="flex items-center gap-2.5 text-right">
-          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#fff4ea]">Invoice</div>
-          <div className="text-[15px] font-bold">#{invoice.invoice_number || id.slice(0, 8)}</div>
+          <h1 className="flex items-center gap-2.5 text-[15px] font-bold">
+            <span className="text-[11px] uppercase tracking-[0.12em] text-[#fff4ea]">Invoice</span> #{invoice.invoice_number || id.slice(0, 8)}
+          </h1>
           <span className="rounded-full bg-[#ffd98a] px-2 py-0.5 text-[11px] font-semibold capitalize text-[#2a1c10]">{status.replace(/_/g, " ")}</span>
         </div>
       </header>
@@ -162,8 +164,8 @@ export default async function PublicInvoicePage({
         </div>
         <div className="sm:text-right">
           <div className={LABEL}>Dates</div>
-          <div className="mt-0.5 text-[12px]">Issued {invoice.issue_date ?? "—"}</div>
-          <div className="text-[12px]">Due {invoice.due_date ?? "—"}</div>
+          <div className="mt-0.5 text-[12px]">Issued {displayDate(invoice.issue_date)}</div>
+          <div className="text-[12px]">Due {displayDate(invoice.due_date)}</div>
         </div>
       </section>
 
@@ -233,7 +235,7 @@ export default async function PublicInvoicePage({
                       {co.description && <div className="text-[11px] text-[var(--inv-muted)]">{co.description}</div>}
                     </td>
                     <td className="px-2 py-1.5 text-[11px] text-[var(--inv-muted)]">
-                      {co.approved_at ? new Date(co.approved_at).toLocaleDateString() : "—"}
+                      {displayDate(co.approved_at)}
                     </td>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(co.amount ?? 0)}</td>
                   </tr>
@@ -264,7 +266,7 @@ export default async function PublicInvoicePage({
           <ul className="mt-1.5 divide-y divide-[var(--inv-line)] rounded-lg border border-[var(--inv-line)]">
             {paymentRows.map((p, i) => (
               <li key={i} className="flex items-center justify-between px-2.5 py-1.5 text-[12px]">
-                <span className="text-[var(--inv-muted)]">{p.payment_date ?? "—"}{p.method ? ` · ${formatPaymentMethod(p.method)}` : ""}</span>
+                <span className="text-[var(--inv-muted)]">{displayDate(p.payment_date)}{p.method ? ` · ${formatPaymentMethod(p.method)}` : ""}</span>
                 <span className="font-semibold tabular-nums">{money(p.amount ?? 0)}</span>
               </li>
             ))}

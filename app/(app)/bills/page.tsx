@@ -427,7 +427,9 @@ function BillsContent() {
       <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>
       <div className={`mt-1 text-[15px] font-semibold tabular-nums ${amount > 0.005 ? tone : "text-foreground"}`}>
         {money(amount)}
-        <span className="ml-1.5 text-[12px] font-normal text-muted-foreground">{n}</span>
+      </div>
+      <div className="text-[12px] text-muted-foreground">
+        {n} {n === 1 ? "bill" : "bills"}
       </div>
     </button>
   );

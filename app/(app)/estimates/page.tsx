@@ -31,6 +31,7 @@ import { isStaleDraft } from "@/components/estimates/estimateStatus";
 import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/email/emailTracking";
 import { FieldReportsList } from "@/components/estimates/FieldReportsList";
 import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
+import { displayDate } from "@/lib/formatDate";
 
 type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
 type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all" | "field";
@@ -438,7 +439,7 @@ function EstimatesListContent() {
                     </div>
                     {estimate.closedOutAt ? (
                       <div className="text-[12px] text-muted-foreground">
-                        Closed {new Date(estimate.closedOutAt).toLocaleDateString()}
+                        Closed {displayDate(estimate.closedOutAt)}
                         {estimate.closedOutReason ? ` · ${CLOSE_OUT_REASON_LABEL[estimate.closedOutReason] ?? ""}` : ""}
                       </div>
                     ) : (
@@ -446,11 +447,11 @@ function EstimatesListContent() {
                     )}
                     {!estimate.closedOutAt && !!estimate.jobCompletedAt && <div className="text-[12px] font-medium text-success">Job complete</div>}
                   </td>
-                  <td className="hidden px-4 py-2.5 tabular-nums text-muted-foreground md:table-cell">{new Date(estimate.createdAt).toLocaleDateString()}</td>
+                  <td className="hidden px-4 py-2.5 tabular-nums text-muted-foreground md:table-cell">{displayDate(estimate.createdAt)}</td>
                   <td className="hidden px-4 py-2.5 tabular-nums text-muted-foreground md:table-cell">
                     {estimate.closedOutAt
-                      ? `Closed ${new Date(estimate.closedOutAt).toLocaleDateString()}`
-                      : new Date(estimate.updatedAt).toLocaleDateString()}
+                      ? `Closed ${displayDate(estimate.closedOutAt)}`
+                      : displayDate(estimate.updatedAt)}
                   </td>
                   {showProfit && (
                     <td className="px-4 py-2.5 text-right">
@@ -514,7 +515,7 @@ function EstimatesListContent() {
                   {stale && <span className="font-semibold text-danger"> · Stale</span>}
                   {nextStep && <span className="ml-1.5">{nextStep}</span>}
                   {!estimate.closedOutAt && !!estimate.jobCompletedAt && <span className="ml-1.5 font-medium text-success">Job complete</span>}
-                  {estimate.closedOutAt && <span className="ml-1.5">Closed {new Date(estimate.closedOutAt).toLocaleDateString()}</span>}
+                  {estimate.closedOutAt && <span className="ml-1.5">Closed {displayDate(estimate.closedOutAt)}</span>}
                 </div>
                 {emailStatus && <EmailStatusChip status={emailStatus} />}
               </div>
@@ -524,9 +525,9 @@ function EstimatesListContent() {
                   {estimate.estimateNumber ?? estimate.id.slice(0, 6)} · {estimate.estimateType === "roofing" ? "Roofing" : "Standard"}
                 </span>
                 <span className="tabular-nums">
-                  Created {new Date(estimate.createdAt).toLocaleDateString()}
-                  {new Date(estimate.updatedAt).toLocaleDateString() !== new Date(estimate.createdAt).toLocaleDateString() &&
-                    ` · updated ${new Date(estimate.updatedAt).toLocaleDateString()}`}
+                  Created {displayDate(estimate.createdAt)}
+                  {displayDate(estimate.updatedAt) !== displayDate(estimate.createdAt) &&
+                    ` · updated ${displayDate(estimate.updatedAt)}`}
                 </span>
               </div>
 

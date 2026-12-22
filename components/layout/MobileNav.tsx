@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useFilteredNavGroups } from "@/lib/hooks/useFilteredNavGroups";
 import { cn } from "@/lib/utils";
+import { useDialog } from "@/components/ui/useDialog";
 
 /** Slide-over drawer for `<lg:` widths — 20 nav items don't fit a
  * bottom tab bar, so this is a full drawer (hamburger-triggered from
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 export function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const groups = useFilteredNavGroups();
+  const panelRef = useDialog(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -37,7 +39,7 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
-      <div role="dialog" aria-modal="true" aria-label="Main navigation" className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-card shadow-xl">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-card shadow-xl outline-none">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
           <span className="text-sm font-semibold text-foreground">OSR Pros</span>
           <button

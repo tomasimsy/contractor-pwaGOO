@@ -42,6 +42,7 @@ import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { useRouter } from "next/navigation";
 import { useCurrentRole } from "@/lib/hooks/usePermission";
 import { isFieldHomeRole } from "@/lib/navigation";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -441,7 +442,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                       </div>
                       <div className="truncate text-xs text-emerald-200/80">
                         {projectsById[invoice.projectId]?.name ?? "—"}
-                        {invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}
+                        {invoice.dueDate ? ` · Due ${displayDate(invoice.dueDate)}` : ""}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">

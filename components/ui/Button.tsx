@@ -1,7 +1,7 @@
 /**
  * Shared button for the app. Four variants, one size, taken from the
- * estimate design: small outlined buttons, a dark primary for the main
- * edit action, a tinted teal for "complete", and a red outline for delete.
+ * estimate design: small outlined buttons, a green primary for the main
+ * action, a tinted green for "complete", and a red outline for delete.
  *
  * Use `buttonClass()` on a <Link> or <span> that needs the same look.
  */
@@ -14,11 +14,11 @@ const BASE =
   "inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "border border-[var(--doc-ink)] bg-[var(--doc-ink)] font-semibold text-[var(--doc-surface)] hover:bg-[var(--doc-ink)]/85",
+  primary: "border border-primary bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
   secondary: "border border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] hover:bg-[var(--doc-tint)]",
   success: "border border-[var(--doc-accent)] bg-[var(--doc-accent-tint)] font-semibold text-[var(--doc-accent-strong)] hover:bg-[var(--doc-accent-tint)]",
-  // Solid teal for the main "complete / sign" action (was DOC_BUTTON_TEAL).
-  teal: "border border-[var(--doc-accent)] bg-[var(--doc-accent)] font-semibold text-white hover:bg-[var(--doc-accent-hover)]",
+  // The same green: every main action in the app has one colour. The name is kept for its callers.
+  teal: "border border-primary bg-primary font-semibold text-primary-foreground hover:bg-primary/90",
   danger: "border border-[var(--doc-danger)]/40 bg-[var(--doc-surface)] text-[var(--doc-danger)] hover:bg-[var(--doc-danger-tint)]",
 };
 

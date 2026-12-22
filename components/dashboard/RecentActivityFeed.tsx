@@ -15,6 +15,7 @@ import { Activity, FileText, FolderKanban, Receipt } from "lucide-react";
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
+import { displayDate } from "@/lib/formatDate";
 
 type ActivityItem =
   | { kind: "project"; entity: Project }
@@ -65,7 +66,7 @@ export function RecentActivityFeed({ projects, estimates, invoices, limit = 8 }:
                     <Icon className="size-3 text-emerald-400" />
                   </span>
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  <span className="shrink-0 text-xs text-emerald-200/70">{new Date(item.entity.updatedAt).toLocaleDateString()}</span>
+                  <span className="shrink-0 text-xs text-emerald-200/70">{displayDate(item.entity.updatedAt)}</span>
                 </Link>
               </li>
             );

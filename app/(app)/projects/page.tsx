@@ -22,6 +22,7 @@ import type { ProjectStatus } from "@/lib/services";
 import type { UUID } from "@/lib/services/types";
 import { isNeverInvoiced } from "@/components/projects/projectStatus";
 import { useLatestRequest } from "@/lib/hooks/useLatestRequest";
+import { displayDate } from "@/lib/formatDate";
 
 const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -256,10 +257,10 @@ function ProjectsListContent() {
                       </div>
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">
-                      {new Date(project.createdAt).toLocaleDateString()}
+                      {displayDate(project.createdAt)}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground md:table-cell">
-                      {new Date(project.updatedAt).toLocaleDateString()}
+                      {displayDate(project.updatedAt)}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground lg:table-cell">
                       {pending ?? (projectEstimates.length === 0
@@ -300,7 +301,7 @@ function ProjectsListContent() {
                   </div>
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">{project.clientId ? clientNameById[project.clientId] ?? "—" : "No client"}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">Updated {new Date(project.updatedAt).toLocaleDateString()}</div>
+                <div className="mt-0.5 text-xs text-muted-foreground">Updated {displayDate(project.updatedAt)}</div>
               </Link>
             ))}
           </div>
