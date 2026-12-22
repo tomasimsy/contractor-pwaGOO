@@ -36,6 +36,7 @@ import {
   draftFromEstimate,
   estimateDraftReducer,
   createEmptyEstimateDraft,
+  projectsForClient,
   validateEstimateDraft,
   type EstimateDraft,
   type EstimateDraftField,
@@ -63,7 +64,7 @@ import { formatPropertyAddress, type Property } from "@/lib/services/propertySer
 import { ClientForm } from "@/components/clients/ClientForm";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
-import { createEstimateForClient } from "@/lib/services/estimateCreationWorkflow";
+import { createEstimateForClient, resolveProjectForClient } from "@/lib/services/estimateCreationWorkflow";
 import { EMERGENCY_ROOF_RESPONSE_TEMPLATE, EMERGENCY_ROOF_AREA_TEMPLATE } from "@/lib/estimateQuickTemplates";
 import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
@@ -649,6 +650,8 @@ interface JobSectionProps {
   projectLabel?: (project: Project) => string;
   /** Set when the client's properties could not be loaded. */
   propertyLoadError?: string | null;
+  /** A signed estimate keeps its customer: its signature and invoice are theirs. */
+  clientLocked?: boolean;
   termsTemplate: EstimateTermsTemplateKey;
   setTermsTemplate: (value: EstimateTermsTemplateKey) => void;
   setShowNewProjectModal: (value: boolean) => void;
@@ -662,7 +665,7 @@ const ADD_PROPERTY_OPTION = "__add_property__";
 function JobSection({
   layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients,
   projectId, setProjectId, manualClientId, setManualClientId, selectedProject,
-  clientProperties, propertyId, setPropertyId, pickedProjectProperty, propertyPickableWithProject = false, projectLabel = (p) => p.name, propertyLoadError = null,
+  clientProperties, propertyId, setPropertyId, pickedProjectProperty, propertyPickableWithProject = false, projectLabel = (p) => p.name, propertyLoadError = null, clientLocked = false,
   termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
   setShowNewPropertyModal,
 }: JobSectionProps) {
@@ -684,11 +687,11 @@ function JobSection({
                     <span className="min-w-0 truncate text-[11px] font-normal text-[var(--doc-hint)]">
                       Phone {selectedClient?.phone || "—"} · Email {selectedClient?.email || "—"}
                     </span>
-                    <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">
+                    {!clientLocked && <button type="button" onClick={() => setShowNewClientModal(true)} className="ml-auto shrink-0 text-[11px] font-medium text-[var(--doc-accent-strong)] hover:underline">
                       + New client
-                    </button>
+                    </button>}
                   </div>
-                  <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" className={DOC_COMPACT_CONTROL}>
+                  <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" disabled={clientLocked} title={clientLocked ? "Signed estimate: the client can’t change" : undefined} className={`${DOC_COMPACT_CONTROL} disabled:opacity-70`}>
                     <option value="">No client</option>
                     {clients.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
@@ -755,7 +758,7 @@ function JobSection({
                   <span className="flex items-center gap-2">
                     <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={`${DOC_COMPACT_CONTROL} min-w-0 flex-1`}>
                       <option value="">Auto — use the client’s project</option>
-                      {projects.map((p) => (
+                      {projectsForClient(projects, manualClientId, projectId).map((p) => (
                         <option key={p.id} value={p.id}>{projectLabel(p)}</option>
                       ))}
                     </select>
@@ -1474,10 +1477,26 @@ export function EstimateForm({
       type: "restoreDraft",
       draft: draftFromEstimate(undefined, { roofV2, urlProjectId: searchParams.get("projectId") ?? "" }),
     });
+    // Roof areas live outside the draft; left behind, they would carry one
+    // customer's scope and price into the next estimate.
+    dispatchRoofScope({ type: "setAreas", update: () => [] });
+    dispatchRoofScope({ type: "setAreaLineItems", update: () => ({}) });
+    seededRef.current = false;
     setDraftRestored(false);
   }
-  const setProjectId = (value: string) => dispatch({ type: "setProject", projectId: value });
-  const setManualClientId = (value: string) => dispatch({ type: "setClient", clientId: value });
+  /** The project's client is the estimate's client, so the two fields always
+   * agree. Going back to Auto keeps the client that was on screen. */
+  const selectProject = (project: Project | undefined) => {
+    const clientId = (project ?? selectedProject)?.clientId;
+    if (clientId) dispatch({ type: "setClient", clientId });
+    dispatch({ type: "setProject", projectId: project?.id ?? "" });
+  };
+  const setProjectId = (value: string) => selectProject(projects.find((p) => p.id === value));
+  /** A project belonging to another client can't stay picked. */
+  const setManualClientId = (value: string) => {
+    dispatch({ type: "setClient", clientId: value });
+    if (selectedProject?.clientId && selectedProject.clientId !== value) dispatch({ type: "setProject", projectId: "" });
+  };
   const setPropertyId = (value: string) => dispatch({ type: "setProperty", propertyId: value });
   // Set by chooseProperty when the pick has to wait for the property list
   // to reload (the project went back to Auto); the list effect selects it.
@@ -1560,6 +1579,32 @@ export function EstimateForm({
     if (!roofingAreas.some((a) => a.areaName === GENERAL_AREA_NAME)) addAreaRow(GENERAL_AREA_NAME);
   }, [layout, estimate, estimateType, roofingAreas.length]);
   const { ask, dialog } = useConfirmDialog();
+  // Unsaved edits to an EXISTING estimate (a new one autosaves). Data that
+  // loads after mount also changes the draft, so changes only count once the
+  // user has touched the form.
+  const touchedRef = useRef(false);
+  const editedRef = useRef(false);
+  useEffect(() => {
+    if (estimate && touchedRef.current) editedRef.current = true;
+  }, [estimate, draft, roofScope]);
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (editedRef.current) e.preventDefault(); };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+  async function leaveForm(go: () => void) {
+    if (editedRef.current) {
+      const ok = await ask({
+        title: "Leave without saving?",
+        message: "Your changes to this estimate will be lost.",
+        confirmLabel: "Leave",
+        destructive: true,
+      });
+      if (ok === null) return;
+      editedRef.current = false;
+    }
+    go();
+  }
   const [estimatePhotos, setEstimatePhotos] = useState<{ before: EstimatePhoto[]; after: EstimatePhoto[] }>({ before: [], after: [] });
   /** Lets "Save changes" persist roof areas too — the per-area
    * "Save Area" button is gone, so this form is now the ONLY way area
@@ -1789,6 +1834,7 @@ export function EstimateForm({
   const typeLocked = !!estimate && (lineItems.length > 0 || roofingAreas.length > 0);
 
   const selectedProject = projects.find((p) => p.id === projectId);
+  const effectiveClientId = selectedProject?.clientId ?? manualClientId;
 
   /** Property dropdown change (and a property just added in the modal).
    * The project stays as picked: the property is the estimate's own. */
@@ -1846,7 +1892,7 @@ export function EstimateForm({
   const total = calc.total;
   const fieldErrors: Partial<Record<EstimateDraftField, string>> = showFieldErrors
     ? Object.fromEntries(
-        validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length }).map((i) => [i.field, i.message])
+        validateEstimateDraft(calcDraft, { clientPropertyCount: clientProperties.length }).map((i) => [i.field, i.message])
       )
     : {};
   // What's still missing, surfaced at the Create button once a save has been
@@ -1868,8 +1914,9 @@ export function EstimateForm({
     setShowFieldErrors(true);
     if (!profile?.companyId) return;
     // Same rules as before, now in one pure helper (validateEstimateDraft).
-    // The property rule only applies to new estimates, as it always has.
-    const issues = validateEstimateDraft(calcDraft, { clientPropertyCount: estimate ? 0 : clientProperties.length });
+    // The property rule only fires with no project picked (new estimates, or
+    // an existing one whose client was just changed).
+    const issues = validateEstimateDraft(calcDraft, { clientPropertyCount: clientProperties.length });
     if (issues.length > 0) {
       // On phones each step is a separate slide, so an error on a step the
       // user can't see would make Create look like it did nothing. Take them
@@ -1923,12 +1970,33 @@ export function EstimateForm({
         // The estimate's own property: null when it is the project's own
         // (or none), so the project's property shows, as for older estimates.
         const chosenPropertyId = propertyId || null;
-        const editedPropertyId = chosenPropertyId && chosenPropertyId !== (selectedProject?.propertyId ?? null) ? chosenPropertyId : null;
+        // No project: the client was changed (or Auto was picked), so the
+        // estimate moves to a job of that client's, as a new estimate would.
+        const editedClientId = selectedProject?.clientId ?? (manualClientId || null);
+        let savedProject = selectedProject ?? null;
+        if (!projectId && editedClientId) {
+          const resolved = await resolveProjectForClient(
+            projectService,
+            {
+              companyId: profile.companyId,
+              clientId: editedClientId,
+              clientName: clients.find((c) => c.id === editedClientId)?.name ?? "Client",
+              property: clientProperties.find((p) => p.id === propertyId) ?? null,
+              jobTitle: title.trim(),
+            },
+            estimateService
+          );
+          savedProject = resolved.project;
+          // Kept so a retry after a failed save reuses this job.
+          setProjects((prev) => (prev.some((p) => p.id === resolved.project.id) ? prev : [...prev, resolved.project]));
+        }
+        const savedProjectId = savedProject?.id ?? projectId;
+        const editedPropertyId = chosenPropertyId && chosenPropertyId !== (savedProject?.propertyId ?? null) ? chosenPropertyId : null;
         await estimateService.update(estimate.id, {
           title: title.trim(),
           description: description || null,
-          projectId,
-          clientId: selectedProject?.clientId ?? (manualClientId || null),
+          projectId: savedProjectId,
+          clientId: editedClientId,
           // Only sent when it changes, so other edits save as before.
           ...(editedPropertyId !== (estimate.propertyId ?? null) ? { propertyId: editedPropertyId } : {}),
           markup: calc.markup,
@@ -1980,7 +2048,8 @@ export function EstimateForm({
             try { sessionStorage.setItem(`estimate-notice:${estimate.id}`, syncNotice); } catch { /* storage blocked: skip the note */ }
           }
         }
-        await saveSchedule(estimate.id, projectId || null);
+        await saveSchedule(estimate.id, savedProjectId || null);
+        editedRef.current = false;
         router.push(`${basePath}/${estimate.id}`);
       } else {
         // Roof areas are saved through the editor once the estimate exists;
@@ -2068,7 +2137,7 @@ export function EstimateForm({
   // Document-layout step props, built once so each step reads the same values.
   const jobSectionProps: JobSectionProps = {
     layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
-    manualClientId, setManualClientId, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
+    manualClientId: effectiveClientId, setManualClientId, clientLocked: !!estimate?.signature, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
     pickedProjectProperty, propertyPickableWithProject: true, projectLabel, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
     setShowNewPropertyModal,
   };
@@ -2078,7 +2147,7 @@ export function EstimateForm({
     refreshRoofingTotals, title, description, setTitle, setDescription, areaFocused, setAreaFocused, focusBlockRef,
   };
   const pricingSectionProps: PricingSectionProps = {
-    layout, estimateType, roofingAreas, areaLineItems, lineItems, manualClientId, title, total,
+    layout, estimateType, roofingAreas, areaLineItems, lineItems, manualClientId: effectiveClientId, title, total,
     markup: calc.markup, markupPercent, discount,
     taxRate, depositAmount, setMarkupPercent, setDiscount, setTaxRate, setDepositAmount,
   };
@@ -2099,6 +2168,8 @@ export function EstimateForm({
     <FieldErrorContext.Provider value={fieldErrors}>
     <form
       onSubmit={handleSubmit}
+      onPointerDownCapture={() => { touchedRef.current = true; }}
+      onKeyDownCapture={() => { touchedRef.current = true; }}
       onFocusCapture={(e) => {
         if (focusBlockRef.current && !focusBlockRef.current.contains(e.target as Node)) setAreaFocused(false);
       }}
@@ -2110,7 +2181,14 @@ export function EstimateForm({
     >
       {layout === "document" && (
         <div className="col-span-full mb-2 flex flex-wrap items-center gap-3 px-2 lg:col-span-2 lg:mb-3 lg:px-0">
-          <Link href={basePath} className="shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
+          <Link
+            href={basePath}
+            onClick={(e) => {
+              if (!editedRef.current || e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              void leaveForm(() => router.push(basePath));
+            }}
+            className="shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
             ← Estimates
           </Link>
           <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--doc-line)]" />
@@ -2164,7 +2242,7 @@ export function EstimateForm({
       {isDocLayout(layout) ? (<>
         <StepCard n={1} title="Who and where" errors={[fieldErrors.client, fieldErrors.property].filter(Boolean).length}>
           <JobSection {...jobSectionProps} />
-          <FieldScheduleSection ref={scheduleRef} companyId={profile?.companyId ?? null} estimateId={estimate?.id ?? null} projectId={projectId} projects={projects} onPeopleChange={setAssignedNames} />
+          <FieldScheduleSection ref={scheduleRef} companyId={profile?.companyId ?? null} estimateId={estimate?.id ?? null} projectId={projectId} projects={projects} onPeopleChange={setAssignedNames} onEdited={() => { if (estimate) editedRef.current = true; }} />
         </StepCard>
         <StepCard n={2} title="What" errors={fieldErrors.title ? 1 : 0}>
           <TitleScopeFields title={title} description={description} setTitle={setTitle} setDescription={setDescription} />
@@ -2510,7 +2588,7 @@ export function EstimateForm({
     <div className="flex shrink-0 gap-1.5 sm:gap-2">
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => void leaveForm(() => router.back())}
         className={buttonClass("secondary", "h-[34px] px-3 text-[13px]")}
       >
         Cancel
@@ -2546,7 +2624,7 @@ export function EstimateForm({
       <ProjectForm
         onCreated={(created) => {
           setProjects((prev) => [...prev, created]);
-          setProjectId(created.id);
+          selectProject(created);
           setShowNewProjectModal(false);
         }}
         onCancel={() => setShowNewProjectModal(false)}
