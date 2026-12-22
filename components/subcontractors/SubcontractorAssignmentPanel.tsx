@@ -165,23 +165,23 @@ export const SubcontractorAssignmentPanel = forwardRef<ClearableRef, {
           {balance && (
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <div className="text-[11px] text-zinc-500">Contracted</div>
-                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.contracted)}</div>
+                <div className="text-xs text-[var(--doc-muted)]">Contracted</div>
+                <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(balance.contracted)}</div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-500">Paid</div>
-                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.paid)}</div>
+                <div className="text-xs text-[var(--doc-muted)]">Paid</div>
+                <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(balance.paid)}</div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-500">Outstanding</div>
-                <div className="font-semibold tabular-nums text-zinc-950">{money(balance.outstanding)}</div>
+                <div className="text-xs text-[var(--doc-muted)]">Outstanding</div>
+                <div className="font-semibold tabular-nums text-[var(--doc-ink)]">{money(balance.outstanding)}</div>
               </div>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-4">
             <Link
               href={`/payroll?person=${encodeURIComponent(`sub:${a.subcontractorId}`)}`}
-              className="font-medium text-[#17794f] underline-offset-2 hover:text-[#105a3a] hover:underline"
+              className="font-medium text-[var(--doc-accent-strong)] underline-offset-2 hover:text-[var(--doc-accent-strong)] hover:underline"
             >
               Pay in Payroll →
             </Link>
@@ -192,7 +192,7 @@ export const SubcontractorAssignmentPanel = forwardRef<ClearableRef, {
                   markFinal(a.id);
                   onChanged?.();
                 }}
-                className="font-medium text-zinc-700 underline-offset-2 hover:underline"
+                className="font-medium text-[var(--doc-ink)] underline-offset-2 hover:underline"
               >
                 Mark as final
               </button>
@@ -212,7 +212,7 @@ export const SubcontractorAssignmentPanel = forwardRef<ClearableRef, {
         error={assignError ?? error ?? null}
         pickerLabel="Subcontractor"
         picker={
-          <select value={subcontractorId} onChange={(e) => setSubcontractorId(e.target.value)} className={FIELD_CLASS}>
+          <select value={subcontractorId} onChange={(e) => setSubcontractorId(e.target.value)} className={FIELD_CLASS} aria-label="Subcontractor">
             <option value="">Select subcontractor…</option>
             {roster.map((s) => (
               <option key={s.id} value={s.id} disabled={assignedIds.has(s.id)}>
@@ -254,7 +254,7 @@ function NewSubcontractorForm({
   const [trade, setTrade] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <div className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+    <div className="grid gap-2 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-tint)] p-3 sm:grid-cols-[1fr_1fr_auto_auto]">
       <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLASS} aria-label="New subcontractor name" />
       <input placeholder="Trade (optional)" value={trade} onChange={(e) => setTrade(e.target.value)} className={FIELD_CLASS} aria-label="Trade" />
       <button
@@ -275,7 +275,7 @@ function NewSubcontractorForm({
       <button
         type="button"
         onClick={onCancel}
-        className="h-9 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-950 hover:bg-zinc-50"
+        className="h-11 lg:h-[38px] rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-sm font-medium text-[var(--doc-ink)] hover:bg-[var(--doc-tint)]"
       >
         Cancel
       </button>

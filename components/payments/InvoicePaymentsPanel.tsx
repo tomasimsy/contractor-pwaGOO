@@ -24,7 +24,7 @@ import type { CustomerPayment } from "@/lib/services/paymentService";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 const FIELD =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-950 placeholder:text-zinc-400 outline-none transition-colors focus:border-zinc-900 focus:ring-[3px] focus:ring-zinc-900/15";
+  "w-full rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] outline-none transition-colors focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/15";
 
 /** Lets a caller (e.g. a "Record Payment" button in a page header, above
  * where this panel actually renders) open the same record-payment
@@ -149,14 +149,14 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
   }
 
   return (
-    <div className={compact ? "" : "rounded-xl border border-[#c5e3d3] bg-white p-4"}>
+    <div className={compact ? "" : "rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4"}>
       <div className="mb-2 flex items-center justify-between gap-2">
         {!compact ? (
-          <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500">
-            <Wallet className="size-3.5 text-zinc-500" /> Payments
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">
+            <Wallet className="size-3.5 text-[var(--doc-muted)]" /> Payments
           </h3>
         ) : (
-          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500 tabular-nums">
+          <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)] tabular-nums">
             {payments.length} {payments.length === 1 ? "payment" : "payments"}
           </span>
         )}
@@ -172,38 +172,38 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
       </div>
 
       {error && (
-        <div role="alert" className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div role="alert" className="mb-2 rounded-md border border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] px-3 py-2 text-xs text-[var(--doc-danger)]">
           {error}
         </div>
       )}
 
       {payments.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-zinc-300 bg-[#f6fbf8] px-3 py-4 text-center">
-          <div className="text-sm font-medium text-zinc-950">No payments recorded yet</div>
-          <div className="mt-0.5 text-xs text-zinc-500">Payments received against this invoice will appear here.</div>
+        <div className="rounded-lg border border-dashed border-[var(--doc-line)] bg-[var(--doc-tint)] px-3 py-4 text-center">
+          <div className="text-sm font-medium text-[var(--doc-ink)]">No payments recorded yet</div>
+          <div className="mt-0.5 text-xs text-[var(--doc-muted)]">Payments received against this invoice will appear here.</div>
         </div>
       ) : (
-        <ul className="max-h-48 divide-y divide-[#c5e3d3] overflow-y-auto">
+        <ul className="max-h-48 divide-y divide-[var(--doc-line)] overflow-y-auto">
           {payments.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
-                <div className="text-sm tabular-nums text-zinc-950">{p.paymentDate}</div>
-                <div className="truncate text-xs text-zinc-500">
+                <div className="text-sm tabular-nums text-[var(--doc-ink)]">{p.paymentDate}</div>
+                <div className="truncate text-xs text-[var(--doc-muted)]">
                   {formatPaymentMethod(p.method)}
                   {p.referenceNumber ? ` · ${p.referenceNumber}` : ""}
                 </div>
-                {p.notes && <div className="truncate text-xs text-zinc-500">{p.notes}</div>}
+                {p.notes && <div className="truncate text-xs text-[var(--doc-muted)]">{p.notes}</div>}
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
-                <span className="min-w-[72px] text-right text-sm font-semibold tabular-nums text-zinc-950">{money(p.amount)}</span>
+                <span className="min-w-[72px] text-right text-sm font-semibold tabular-nums text-[var(--doc-ink)]">{money(p.amount)}</span>
                 {canEdit && (
                   <>
                     <button
                       type="button"
                       onClick={() => setDialogFor(p)}
                       aria-label="Edit payment"
-                      className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+                      className="inline-flex h-11 w-9 items-center justify-center rounded-md lg:size-7 text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-tint)] hover:text-[var(--doc-ink)]"
                     >
                       <Pencil className="size-3.5" />
                     </button>
@@ -211,7 +211,7 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
                       type="button"
                       onClick={() => requestDelete(p)}
                       aria-label="Delete payment"
-                      className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-700"
+                      className="inline-flex h-11 w-9 items-center justify-center rounded-md lg:size-7 text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-danger-tint)] hover:text-[var(--doc-danger)]"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -236,10 +236,10 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
       <Modal open={!!deleteTarget} onClose={() => { if (!deleteBusy) setDeleteTarget(null); }} title="Delete this payment?">
         {deleteTarget && (
           <div className="space-y-3 text-sm">
-            <p className="text-zinc-950">
+            <p className="text-[var(--doc-ink)]">
               Delete this <span className="tabular-nums">{money(deleteTarget.amount)}</span> payment? This can be restored later.
             </p>
-            <label className="block text-xs font-medium text-zinc-600">
+            <label className="block text-xs font-medium text-[var(--doc-muted)]">
               Reason (required)
               <textarea
                 value={deleteReason}
@@ -250,13 +250,13 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
                 placeholder="e.g. recorded in error…"
               />
             </label>
-            {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
+            {error && <div role="alert" className="rounded-md border border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] px-3 py-2 text-xs text-[var(--doc-danger)]">{error}</div>}
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
                 disabled={deleteBusy}
-                className="h-[38px] rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-950 hover:bg-[#f6fbf8] disabled:opacity-40"
+                className="h-11 lg:h-[38px] rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-sm font-medium text-[var(--doc-ink)] hover:bg-[var(--doc-tint)] disabled:opacity-40"
               >
                 Cancel
               </button>
@@ -264,7 +264,7 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
                 type="button"
                 onClick={handleDelete}
                 disabled={deleteBusy || !deleteReason.trim()}
-                className="h-[38px] rounded-md border border-red-700 bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-40"
+                className="h-11 lg:h-[38px] rounded-md border border-[var(--doc-danger)] bg-danger px-4 text-sm font-medium text-danger-foreground hover:bg-danger/90 disabled:opacity-40"
               >
                 {deleteBusy ? "Deleting…" : "Delete"}
               </button>

@@ -1,121 +1,214 @@
 "use client";
 
 /**
- * Defects on the field job page: title, what was found, what was corrected,
- * and its photos. Field agents add and edit; crew read. No dollars here.
- * Every photo gets a Before or After tag picked by the person adding it.
+ * Defects on the field job page. The list is plain rows (title, one line of
+ * what was found, photo count); tapping a row opens DefectScreen, which holds
+ * everything for that defect: Found, Corrected / Recommended repair, its
+ * Before and After photos, and Remove. Field agents edit; crew read.
+ * No dollars here.
  */
 import { useRef, useState } from "react";
 import type { FieldDefect, FieldPhoto, PhotoTag } from "@/lib/fieldJob";
 
 const INPUT =
-  "w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-2.5 py-2 text-[15px] text-[var(--doc-ink)] focus:border-[var(--doc-accent)] focus:outline-none";
-const LINK = "min-h-9 text-[13px] font-semibold text-[var(--doc-accent-strong)]";
+  "w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 py-2.5 text-[15px] text-[var(--doc-ink)] focus:border-[var(--doc-accent)] focus:outline-none";
+const LABEL = "block text-[12px] font-bold uppercase tracking-[0.07em] text-[var(--doc-muted)]";
 
-type Draft = { id: string | null; title: string; found: string; corrected: string };
+export type DefectDraft = { id: string | null; title: string; found: string; corrected: string };
 
-export function DefectsPanel({
+/** True when a Service defect still has no Corrected text. */
+export function notFixed(d: FieldDefect, actionLabel: string): boolean {
+  return actionLabel === "Corrected" && !d.corrected?.trim();
+}
+
+export function DefectRows({
   defects,
+  photos,
+  actionLabel,
+  srcFor,
+  onOpen,
+}: {
+  defects: FieldDefect[];
+  photos: FieldPhoto[];
+  actionLabel: string;
+  srcFor: (p: FieldPhoto) => string | undefined;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <ul>
+      {defects.map((d) => {
+        const mine = photos.filter((p) => p.defectId === d.id);
+        const open = notFixed(d, actionLabel);
+        const line = [d.corrected?.trim() || d.found?.trim(), mine.length ? `${mine.length} photo${mine.length === 1 ? "" : "s"}` : "no photos"]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={d.id} className="border-b border-[var(--doc-line)]">
+            <button type="button" onClick={() => onOpen(d.id)} className="flex min-h-[56px] w-full items-center gap-3 py-2 text-left">
+              {mine[0] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={srcFor(mine[0])} alt="" className="size-10 shrink-0 rounded-md bg-[var(--doc-tint)] object-cover" loading="lazy" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold text-[var(--doc-ink)]">{d.title}</span>
+                <span className="block truncate text-[13px] text-[var(--doc-muted)]">{line}</span>
+              </span>
+              {open ? (
+                <span className="shrink-0 text-[11.5px] font-bold uppercase tracking-wide text-[var(--doc-notice-text)]">Not fixed</span>
+              ) : (
+                <span aria-hidden className="shrink-0 text-[18px] text-[var(--doc-muted)]">›</span>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function DefectScreen({
+  defect,
   photos,
   canEdit,
   busy,
+  actionLabel,
   srcFor,
   onOpenPhoto,
   onSave,
   onDelete,
   onAddPhotos,
-  actionLabel = "Corrected",
+  onClose,
 }: {
-  defects: FieldDefect[];
+  /** null = a new defect. */
+  defect: FieldDefect | null;
   photos: FieldPhoto[];
   canEdit: boolean;
   busy: boolean;
-  srcFor: (p: FieldPhoto) => string;
+  actionLabel: string;
+  srcFor: (p: FieldPhoto) => string | undefined;
   onOpenPhoto: (p: FieldPhoto) => void;
-  onSave: (d: Draft) => Promise<void>;
+  /** Resolves with the saved defect's id. */
+  onSave: (d: DefectDraft) => Promise<string | null>;
   onDelete: (id: string) => Promise<void>;
   onAddPhotos: (defectId: string, tag: PhotoTag, files: File[]) => Promise<void>;
-  /** "Corrected" on Service, "Recommended repair" on Field bid / Inspection. */
-  actionLabel?: string;
+  onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<DefectDraft>({
+    id: defect?.id ?? null,
+    title: defect?.title ?? "",
+    found: defect?.found ?? "",
+    corrected: defect?.corrected ?? "",
+  });
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const pending = useRef<{ defectId: string; tag: PhotoTag } | null>(null);
+  const tag = useRef<PhotoTag>("before");
+  const mine = defect ? photos.filter((p) => p.defectId === defect.id) : [];
+  const dirty =
+    !defect || draft.title !== defect.title || draft.found !== (defect.found ?? "") || draft.corrected !== (defect.corrected ?? "");
 
-  function pick(defectId: string, tag: PhotoTag) {
-    pending.current = { defectId, tag };
+  async function pick(t: PhotoTag) {
+    // A new defect needs an id before photos can hang off it: save it first.
+    let id = draft.id;
+    if (!id) {
+      if (!draft.title.trim()) return;
+      id = await onSave(draft);
+      if (!id) return;
+      setDraft((d) => ({ ...d, id }));
+    }
+    tag.current = t;
     fileRef.current?.click();
   }
 
-  const form = draft && (
+  if (!canEdit) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <div className={LABEL}>Found</div>
+          <p className="mt-1 whitespace-pre-wrap text-[15px]">{defect?.found || "—"}</p>
+        </div>
+        <div>
+          <div className={LABEL}>{actionLabel}</div>
+          <p className="mt-1 whitespace-pre-wrap text-[15px]">{defect?.corrected || "—"}</p>
+        </div>
+        <Thumbs photos={mine} srcFor={srcFor} onOpen={onOpenPhoto} />
+      </div>
+    );
+  }
+
+  return (
     <form
-      className="space-y-2 border-b border-[var(--doc-line)] pb-3"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(draft).then(() => setDraft(null));
+        if (!draft.title.trim()) return;
+        void onSave(draft).then((id) => id && onClose());
       }}
     >
-      <input autoFocus className={INPUT} placeholder="Title, e.g. Lifted shingles at ridge" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-      <label className="block text-[12px] font-semibold uppercase tracking-wide text-[var(--doc-muted)]">
+      <label className={LABEL}>
+        Defect
+        <input
+          autoFocus={!defect}
+          className={`${INPUT} mt-1 font-semibold normal-case tracking-normal`}
+          placeholder="e.g. Lifted shingles at ridge"
+          value={draft.title}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+      </label>
+      <label className={LABEL}>
         Found
         <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} value={draft.found} onChange={(e) => setDraft({ ...draft, found: e.target.value })} />
       </label>
-      <label className="block text-[12px] font-semibold uppercase tracking-wide text-[var(--doc-muted)]">
+      <label className={LABEL}>
         {actionLabel}
-        <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} placeholder={actionLabel === "Corrected" ? "Leave empty if not fixed yet" : "What should be done"} value={draft.corrected} onChange={(e) => setDraft({ ...draft, corrected: e.target.value })} />
+        <textarea
+          rows={2}
+          className={`${INPUT} mt-1 normal-case tracking-normal`}
+          placeholder={actionLabel === "Corrected" ? "Leave empty if not fixed yet" : "What should be done"}
+          value={draft.corrected}
+          onChange={(e) => setDraft({ ...draft, corrected: e.target.value })}
+        />
       </label>
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => setDraft(null)} className="min-h-11 rounded-lg px-4 text-[14px] font-semibold text-[var(--doc-label)]">
-          Cancel
-        </button>
-        <button type="submit" disabled={busy || !draft.title.trim()} className="min-h-11 rounded-lg bg-[var(--doc-accent)] px-5 text-[14px] font-semibold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-50">
-          {busy ? "Saving…" : "Save defect"}
+
+      <div>
+        <div className={LABEL}>Photos</div>
+        <Thumbs photos={mine} srcFor={srcFor} onOpen={onOpenPhoto} />
+        <div className="mt-2 grid grid-cols-2 gap-2.5">
+          {(["before", "after"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              disabled={busy || !draft.title.trim()}
+              onClick={() => void pick(t)}
+              className="min-h-12 rounded-[10px] border border-dashed border-[var(--doc-line)] text-[15px] font-bold text-[var(--doc-accent-strong)] disabled:opacity-50"
+            >
+              {busy ? "Saving…" : t === "before" ? "+ Before" : "+ After"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 pt-2">
+        {defect ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => (confirmRemove ? void onDelete(defect.id).then(onClose) : setConfirmRemove(true))}
+            className="min-h-11 text-[14px] font-semibold text-[var(--doc-danger)]"
+          >
+            {confirmRemove ? "Tap again to remove" : "Remove defect"}
+          </button>
+        ) : (
+          <span />
+        )}
+        <button
+          type="submit"
+          disabled={busy || !draft.title.trim() || (!!defect && !dirty)}
+          className="min-h-12 min-w-32 rounded-[10px] bg-[var(--doc-accent)] px-6 text-[15px] font-bold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Save"}
         </button>
       </div>
-    </form>
-  );
 
-  return (
-    <div role="tabpanel">
-      {draft && !draft.id && form}
-      {defects.length === 0 && !draft && <p className="py-2 text-[13px] text-[var(--doc-muted)]">{canEdit ? "No defects yet." : "The field agent hasn't logged any defects."}</p>}
-      <ol className="divide-y divide-[var(--doc-line)]">
-        {defects.map((d, i) =>
-          draft?.id === d.id ? (
-            <li key={d.id} className="py-3">{form}</li>
-          ) : (
-            <li key={d.id} className="py-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-[14.5px] font-semibold text-[var(--doc-ink)]">
-                  <span className="mr-1.5 tabular-nums text-[var(--doc-muted)]">{i + 1}.</span>
-                  {d.title}
-                </h3>
-                {!d.corrected && actionLabel === "Corrected" && <span className="shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-[var(--doc-notice-text)]">Not fixed</span>}
-              </div>
-              <dl className="mt-1 grid grid-cols-[76px_1fr] gap-x-2 gap-y-0.5 text-[13.5px] leading-snug">
-                <dt className="text-[var(--doc-muted)]">Found</dt>
-                <dd className="whitespace-pre-wrap text-[var(--doc-ink)]">{d.found || "—"}</dd>
-                <dt className="text-[var(--doc-muted)]">{actionLabel}</dt>
-                <dd className="whitespace-pre-wrap text-[var(--doc-ink)]">{d.corrected || "—"}</dd>
-              </dl>
-              <PhotoStrip photos={photos.filter((p) => p.defectId === d.id)} srcFor={srcFor} onOpen={onOpenPhoto} />
-              {canEdit && (
-                <div className="mt-1 flex flex-wrap gap-x-4">
-                  <button type="button" disabled={busy} className={LINK} onClick={() => pick(d.id, "before")}>+ Before photo</button>
-                  <button type="button" disabled={busy} className={LINK} onClick={() => pick(d.id, "after")}>+ After photo</button>
-                  <button type="button" className={LINK} onClick={() => setDraft({ id: d.id, title: d.title, found: d.found ?? "", corrected: d.corrected ?? "" })}>Edit</button>
-                  <button type="button" className="min-h-9 text-[13px] font-semibold text-danger" onClick={() => void onDelete(d.id)}>Remove</button>
-                </div>
-              )}
-            </li>
-          )
-        )}
-      </ol>
-      {canEdit && !draft && (
-        <button type="button" onClick={() => setDraft({ id: null, title: "", found: "", corrected: "" })} className="mt-1 min-h-11 w-full rounded-lg border border-dashed border-[var(--doc-line)] text-[14px] font-semibold text-[var(--doc-accent-strong)]">
-          + Add defect
-        </button>
-      )}
       <input
         ref={fileRef}
         type="file"
@@ -125,15 +218,14 @@ export function DefectsPanel({
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          const p = pending.current;
-          if (files.length && p) void onAddPhotos(p.defectId, p.tag, files);
+          if (files.length && draft.id) void onAddPhotos(draft.id, tag.current, files);
         }}
       />
-    </div>
+    </form>
   );
 }
 
-function PhotoStrip({ photos, srcFor, onOpen }: { photos: FieldPhoto[]; srcFor: (p: FieldPhoto) => string; onOpen: (p: FieldPhoto) => void }) {
+export function Thumbs({ photos, srcFor, onOpen }: { photos: FieldPhoto[]; srcFor: (p: FieldPhoto) => string | undefined; onOpen: (p: FieldPhoto) => void }) {
   if (!photos.length) return null;
   return (
     <div className="mt-2 grid grid-cols-4 gap-1.5">
@@ -150,8 +242,8 @@ function PhotoStrip({ photos, srcFor, onOpen }: { photos: FieldPhoto[]; srcFor: 
 
 export function TagBadge({ tag }: { tag: PhotoTag }) {
   return (
-    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-white">
-      {tag === "before" ? "Before" : "After"}
+    <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1 py-px text-[10px] font-bold text-white" aria-label={tag === "before" ? "Before" : "After"}>
+      {tag === "before" ? "B" : "A"}
     </span>
   );
 }

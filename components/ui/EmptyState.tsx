@@ -17,7 +17,7 @@ export function EmptyState({
         </div>
       )}
       <p className="text-sm font-semibold text-foreground">{title}</p>
-      {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
+      {description && <p className="max-w-sm text-sm text-[var(--doc-muted)]">{description}</p>}
     </div>
   );
 }

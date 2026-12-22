@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertPair, parseSheet, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
+import { insertPair, parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 
 describe("field shorthand", () => {
@@ -33,7 +33,7 @@ describe("field shorthand", () => {
     const r = { ...defaultRates(2), laborHours: 3, travelHours: 1 };
     const t = tally(p, r);
     expect(t).toEqual({ materials: 100, labor: 330, travel: 110, total: 540 });
-    expect(summaryText(p, r, t)).toContain("Labor (2 techs x 3 hrs) $55 = $330.00");
+    expect(summaryText(p, r, t)).toContain("Labor: 2 Techs x 3 Hrs x $55 = $330.00");
     expect(summaryText(p, r, t)).toContain("Total: $540.00");
   });
 
@@ -46,5 +46,28 @@ describe("field shorthand", () => {
   it("reads saved rates with defaults", () => {
     expect(parseRates(null, 3).techs).toBe(3);
     expect(parseRates({ laborHours: 4 }, 0)).toMatchObject({ techs: 1, laborHours: 4, laborRate: 55 });
+  });
+});
+
+describe("labor / travel lines", () => {
+  it("parse hours and optional rate, tag LAB / TRV", () => {
+    const p = parseSheet(["labor 6 @ 65", "travel 1.5", "labor 2 hrs", "Labor (2 techs x 3 hrs) $55 = $330"].join("\n"), catalogItem);
+    expect(p.tags).toEqual(["LAB", "TRV", "LAB", "SKIP"]);
+    expect(p.laborHours).toBe(8);
+    expect(p.laborRate).toBe(65);
+    expect(p.travelHours).toBe(1.5);
+    expect(p.travelRate).toBeNull();
+  });
+
+  it("override Rates & hours in the tally", () => {
+    const p = parseSheet("labor 6 @ 65\ntravel 1 @ $50/hr", catalogItem);
+    const r = sheetRates(p, { ...defaultRates(2), laborHours: 1, travelHours: 9 });
+    expect(r).toMatchObject({ techs: 2, laborHours: 6, laborRate: 65, travelHours: 1, travelRate: 50 });
+    expect(tally(p, r)).toMatchObject({ labor: 780, travel: 100, total: 880 });
+  });
+
+  it("leave Rates & hours alone when no lines", () => {
+    const base = { ...defaultRates(1), laborHours: 3 };
+    expect(sheetRates(parseSheet("m 10", catalogItem), base)).toEqual(base);
   });
 });

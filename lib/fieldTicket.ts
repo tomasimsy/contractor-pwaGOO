@@ -22,3 +22,6 @@ export function defectActionLabel(v: unknown): string {
 
 export const DEFAULT_INSPECTION_DISCLAIMER =
   "This report reflects a visual inspection of accessible areas on the date shown. It is not a warranty or guarantee of the roof's condition, and hidden or inaccessible damage may not be noted.";
+
+/** Heading of the customer report for each ticket type (office report page and the field agent's preview). */
+export const REPORT_TITLE: Record<FieldTicketType, string> = { service: "Service report", field_bid: "Field bid", inspection: "Inspection report" };

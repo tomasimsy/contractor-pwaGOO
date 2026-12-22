@@ -3,11 +3,11 @@
 /**
  * The field sheet's writing area: a monospace textarea that grows with its
  * text (the page scrolls, never the box) and, from 640px up, a gutter that
- * tags each line MAT / ITEM / SKU / PAIR / NOTE / SKIP / ?. Each tag is
+ * tags each line MAT / ITEM / SKU / LAB / TRV / PAIR / NOTE / SKIP / ?. Each tag is
  * sized to its line's real height, measured in a hidden mirror with the
  * same width and font, so tags stay aligned when a long line wraps.
  */
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, type ReactNode, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { LineTag } from "@/lib/fieldShorthand";
 
 const MIN_HEIGHT = 120;
@@ -19,6 +19,8 @@ const TAG_TONE: Partial<Record<LineTag, string>> = {
   MAT: "text-[var(--doc-accent-strong)]",
   ITEM: "text-[var(--doc-accent-strong)]",
   SKU: "text-[var(--doc-accent-strong)]",
+  LAB: "text-[var(--doc-accent-strong)]",
+  TRV: "text-[var(--doc-accent-strong)]",
   PAIR: "text-[var(--doc-label)]",
   NOTE: "text-[var(--doc-hint)]",
   SKIP: "text-[var(--doc-hint)] line-through",
@@ -33,8 +35,8 @@ export interface ShorthandEditorHandle {
 
 export const ShorthandEditor = forwardRef<
   ShorthandEditorHandle,
-  { value: string; onChange: (v: string) => void; tags: LineTag[]; readOnly?: boolean; placeholder?: string }
->(function ShorthandEditor({ value, onChange, tags, readOnly, placeholder }, ref) {
+  { value: string; onChange: (v: string) => void; tags: LineTag[]; readOnly?: boolean; placeholder?: string; footer?: ReactNode }
+>(function ShorthandEditor({ value, onChange, tags, readOnly, placeholder, footer }, ref) {
   const area = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const [heights, setHeights] = useState<number[]>([]);
@@ -77,7 +79,8 @@ export const ShorthandEditor = forwardRef<
           </span>
         ))}
       </div>
-      <div className="relative">
+      {/* The box (border, focus ring) wraps the textarea and the optional footer, so both read as one field. */}
+      <div className={`relative overflow-hidden rounded-[10px] border border-[var(--doc-line)] focus-within:border-[var(--doc-accent)] focus-within:ring-[3px] focus-within:ring-[var(--doc-accent-tint)] ${readOnly ? "bg-[var(--doc-tint)]" : "bg-[var(--doc-field)] focus-within:bg-[var(--doc-surface)]"}`}>
         <textarea
           ref={area}
           value={value}
@@ -87,7 +90,7 @@ export const ShorthandEditor = forwardRef<
           autoCapitalize="sentences"
           aria-label="Job sheet"
           placeholder={placeholder}
-          className={`block w-full resize-none overflow-hidden rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] ${readOnly ? "px-4 py-3" : PAD} ${TEXT} text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:bg-[var(--doc-surface)] focus:outline-none focus:ring-[3px] focus:ring-[var(--doc-accent-tint)] read-only:bg-[var(--doc-tint)]`}
+          className={`block w-full resize-none overflow-hidden border border-transparent bg-transparent ${readOnly ? "px-4 py-3" : PAD} ${TEXT} text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] focus:outline-none`}
           style={{ minHeight: readOnly ? undefined : MIN_HEIGHT }}
         />
         <div ref={mirror} aria-hidden className={`pointer-events-none invisible absolute left-0 top-0 border border-transparent px-4 ${TEXT} whitespace-pre-wrap break-words`}>
@@ -95,6 +98,7 @@ export const ShorthandEditor = forwardRef<
             <div key={i}>{l || "\u200b"}</div>
           ))}
         </div>
+        {footer && <div className="border-t border-dashed border-[var(--doc-line)] px-4 py-2.5">{footer}</div>}
       </div>
     </div>
   );

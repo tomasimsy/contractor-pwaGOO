@@ -80,7 +80,7 @@ export const SURFACE = "rounded-[14px] bg-[var(--doc-surface)] shadow-[0_0_0_1px
 export const SECTION_LABEL = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--doc-muted)]";
 /** Small "Send" chip on draft rows. */
 export const SEND_CHIP =
-  "rounded-lg bg-[var(--doc-accent-tint)] px-2.5 py-1 text-[12.5px] font-semibold text-[var(--doc-accent)] hover:bg-[var(--doc-accent)] hover:text-white";
+  "rounded-lg bg-[var(--doc-accent-tint)] px-2.5 py-1 text-[12.5px] font-semibold text-[var(--doc-accent-strong)] hover:bg-[var(--doc-accent)] hover:text-white";
 
 /** Milliseconds since an ISO time. */
 export const ageMs = (iso: string) => Date.now() - new Date(iso).getTime();

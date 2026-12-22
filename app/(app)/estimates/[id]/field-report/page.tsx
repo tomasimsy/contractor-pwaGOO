@@ -18,12 +18,13 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
-import { DEFAULT_INSPECTION_DISCLAIMER, defectActionLabel, ticketTypeOf, type FieldTicketType } from "@/lib/fieldTicket";
+import { defectAreaRows } from "@/lib/fieldReports/defectAreas";
+import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, defectActionLabel, ticketTypeOf } from "@/lib/fieldTicket";
 
 type Defect = { id: string; title: string; found: string | null; corrected: string | null; created_at: string };
 type Photo = { id: string; storage_path: string; photo_type: string; defect_id: string | null };
 
-const TITLE: Record<FieldTicketType, string> = { service: "Service report", field_bid: "Field bid", inspection: "Inspection report" };
+const TITLE = REPORT_TITLE;
 
 function photoSrc(path: string) {
   return `/api/estimate-photos/download?path=${encodeURIComponent(path)}`;
@@ -94,26 +95,7 @@ export default function FieldReportPage() {
     const { data: areas, error: aErr } = await supabase
       .from("estimate_areas").select("defect, sequence_number").eq("estimate_id", id).is("deleted_at", null);
     if (aErr) { setCopyNote(aErr.message); setCopying(false); return; }
-    const have = new Set((areas ?? []).map((a) => String((a as { defect: string | null }).defect ?? "").trim().toLowerCase()));
-    let seq = Math.max(0, ...(areas ?? []).map((a) => Number((a as { sequence_number: number }).sequence_number) || 0));
-    const rows = defects
-      .filter((d) => !have.has(d.title.trim().toLowerCase()))
-      .map((d) => ({
-        id: crypto.randomUUID(),
-        estimate_id: id,
-        company_id: est.company_id as string,
-        area_name: d.title,
-        sequence_number: ++seq,
-        area_total: 0,
-        quantity: 1,
-        defect: d.title,
-        location: d.found,
-        corrective_action: d.corrected,
-        material_cost: 0,
-        labor_cost: 0,
-        tax: 0,
-        estimated_repair_cost: 0,
-      }));
+    const rows = defectAreaRows(defects, (areas ?? []) as Array<{ defect: string | null; sequence_number: number }>, id, est.company_id as string);
     if (!rows.length) { setCopyNote("Every defect is already on the estimate."); setCopying(false); return; }
     const { error: iErr } = await supabase.from("estimate_areas").insert(rows);
     setCopyNote(iErr ? iErr.message : `Added ${rows.length} roof area${rows.length === 1 ? "" : "s"} at $0. Price them on the estimate.`);

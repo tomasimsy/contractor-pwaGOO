@@ -17,7 +17,7 @@ export function PhotoViewer({
   start: number | null;
   onClose: () => void;
   /** Where each photo loads from. Defaults to the office photo route. */
-  srcFor?: (p: ViewerPhoto) => string;
+  srcFor?: (p: ViewerPhoto) => string | undefined;
 }) {
   const track = useRef<HTMLDivElement>(null);
 

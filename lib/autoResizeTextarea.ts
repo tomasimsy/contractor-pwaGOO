@@ -10,5 +10,7 @@
 export function autoResizeTextarea(el: HTMLTextAreaElement | null) {
   if (!el) return;
   el.style.height = "auto";
+  // Hidden (inside a closed section): it measures 0, so keep its natural height.
+  if (el.scrollHeight === 0) return;
   el.style.height = `${el.scrollHeight}px`;
 }

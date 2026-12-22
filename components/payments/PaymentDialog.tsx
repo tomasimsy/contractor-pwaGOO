@@ -19,6 +19,7 @@ import { businessDateString } from "@/lib/businessDate";
  */
 import { useState } from "react";
 import { X } from "lucide-react";
+import { useDialog } from "@/components/ui/useDialog";
 import { PAYMENT_METHODS } from "./paymentMethods";
 import { calculateRemainingBalance } from "@/lib/services/financialCalculations";
 import type { CustomerPayment } from "@/lib/services/paymentService";
@@ -26,8 +27,8 @@ import type { CustomerPayment } from "@/lib/services/paymentService";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 const FIELD =
-  "h-[38px] w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-950 placeholder:text-zinc-400 outline-none transition-colors focus:border-zinc-900 focus:ring-[3px] focus:ring-zinc-900/15";
-const LABEL = "block text-xs font-medium text-zinc-600";
+  "h-11 lg:h-[38px] w-full rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] outline-none transition-colors focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/15";
+const LABEL = "block text-xs font-medium text-[var(--doc-muted)]";
 
 export function PaymentDialog({
   invoiceTotal,
@@ -66,6 +67,7 @@ export function PaymentDialog({
   const [allowOverpayment, setAllowOverpayment] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialog(true, onClose);
 
   const parsedAmount = parseFloat(amount) || 0;
   const remainingAfter = calculateRemainingBalance(invoiceTotal, paidExcludingThis + parsedAmount);
@@ -88,36 +90,36 @@ export function PaymentDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-zinc-200 bg-white p-5 shadow-[0_1px_2px_rgba(9,9,11,0.04),0_8px_24px_-12px_rgba(9,9,11,0.12)] sm:rounded-xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={isEdit ? "Edit payment" : "Record payment"} tabIndex={-1} className="outline-none max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-5 shadow-[0_1px_2px_rgba(9,9,11,0.04),0_8px_24px_-12px_rgba(9,9,11,0.12)] sm:rounded-xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500">Payment</div>
-            <h2 className="text-base font-semibold tracking-tight text-zinc-950">{isEdit ? "Edit payment" : "Record payment"}</h2>
+            <div className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">Payment</div>
+            <h2 className="text-base font-semibold tracking-tight text-[var(--doc-ink)]">{isEdit ? "Edit payment" : "Record payment"}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
+            className="inline-flex h-11 w-9 items-center justify-center rounded-md lg:size-7 text-[var(--doc-muted)] transition-colors hover:bg-[var(--doc-tint)] hover:text-[var(--doc-ink)]"
           >
             <X className="size-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+          {error && <div role="alert" className="rounded-md border border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] px-3 py-2 text-sm text-[var(--doc-danger)]">{error}</div>}
 
-          <dl className="space-y-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm">
-            <div className="flex items-center justify-between gap-3 text-zinc-600"><dt>Invoice total</dt><dd className="tabular-nums">{money(invoiceTotal)}</dd></div>
-            <div className="flex items-center justify-between gap-3 text-zinc-600"><dt>Already paid</dt><dd className="tabular-nums">{money(paidExcludingThis)}</dd></div>
-            <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-1 font-semibold text-zinc-950"><dt>Balance due</dt><dd className="tabular-nums">{money(remainingBefore)}</dd></div>
+          <dl className="space-y-1 rounded-lg border border-[var(--doc-line)] bg-[var(--doc-tint)] px-3 py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-3 text-[var(--doc-muted)]"><dt>Invoice total</dt><dd className="tabular-nums">{money(invoiceTotal)}</dd></div>
+            <div className="flex items-center justify-between gap-3 text-[var(--doc-muted)]"><dt>Already paid</dt><dd className="tabular-nums">{money(paidExcludingThis)}</dd></div>
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-1 font-semibold text-[var(--doc-ink)]"><dt>Balance due</dt><dd className="tabular-nums">{money(remainingBefore)}</dd></div>
           </dl>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className={LABEL}>Amount *</label>
-              <input
+              <label htmlFor="payment-amount" className={LABEL}>Amount *</label>
+              <input id="payment-amount"
                 type="number" step="0.01" min="0" required autoFocus
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -125,8 +127,8 @@ export function PaymentDialog({
               />
             </div>
             <div className="space-y-1">
-              <label className={LABEL}>Date *</label>
-              <input
+              <label htmlFor="payment-date" className={LABEL}>Date *</label>
+              <input id="payment-date"
                 type="date" required value={paymentDate}
                 onChange={(e) => setPaymentDate(e.target.value)}
                 className={`${FIELD} tabular-nums`}
@@ -134,13 +136,13 @@ export function PaymentDialog({
             </div>
           </div>
           {parsedAmount > 0 && (
-            <p className="-mt-1 text-xs text-zinc-500">
-              Balance after this payment: <span className="font-medium tabular-nums text-zinc-950">{money(remainingAfter)}</span>
+            <p className="-mt-1 text-xs text-[var(--doc-muted)]">
+              Balance after this payment: <span className="font-medium tabular-nums text-[var(--doc-ink)]">{money(remainingAfter)}</span>
             </p>
           )}
 
           {isOverpayment && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-md border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-3 py-2 text-xs text-[var(--doc-notice-text)]">
               <p>
                 This is <span className="tabular-nums">{money(parsedAmount - remainingBefore)}</span> more than the balance due. That may be intentional (a
                 deposit ahead of extra work, or a rounded payment), so it isn&apos;t blocked — but it must be
@@ -154,15 +156,15 @@ export function PaymentDialog({
           )}
 
           <div className="space-y-1">
-            <label className={LABEL}>Method</label>
-            <select value={method} onChange={(e) => setMethod(e.target.value)} className={FIELD}>
+            <label htmlFor="payment-method" className={LABEL}>Method</label>
+            <select id="payment-method" value={method} onChange={(e) => setMethod(e.target.value)} className={FIELD}>
               {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </div>
 
           <div className="space-y-1">
-            <label className={LABEL}>Reference</label>
-            <input
+            <label htmlFor="payment-reference" className={LABEL}>Reference</label>
+            <input id="payment-reference"
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
               placeholder="Check no., transaction id…"
@@ -171,8 +173,8 @@ export function PaymentDialog({
           </div>
 
           <div className="space-y-1">
-            <label className={LABEL}>Notes</label>
-            <textarea
+            <label htmlFor="payment-notes" className={LABEL}>Notes</label>
+            <textarea id="payment-notes"
               value={notes} rows={2}
               onChange={(e) => setNotes(e.target.value)}
               className={`${FIELD} h-auto py-2`}
@@ -183,7 +185,7 @@ export function PaymentDialog({
             <button
               type="button"
               onClick={onClose}
-              className="h-[38px] rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-950 transition-colors hover:bg-zinc-50"
+              className="h-11 lg:h-[38px] rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 text-sm font-medium text-[var(--doc-ink)] transition-colors hover:bg-[var(--doc-tint)]"
             >
               Cancel
             </button>

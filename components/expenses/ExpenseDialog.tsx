@@ -13,6 +13,7 @@ import { businessDateString } from "@/lib/businessDate";
 import { useMemo, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { X, Check, Trash2 } from "lucide-react";
+import { useDialog } from "@/components/ui/useDialog";
 import { CreateOrSelect, type DirectoryOption } from "@/components/shared/CreateOrSelect";
 import { AgentCommissionPreview } from "./AgentCommissionPreview";
 import { createAgentDirectory, createSubcontractorDirectory, createVendorDirectory, createCompanyUserDirectory } from "./directories";
@@ -74,6 +75,7 @@ export function ExpenseDialog({
   const { profile } = useAuth();
   const isEdit = !!expense;
   const formRef = useRef<HTMLFormElement>(null);
+  const dialogRef = useDialog(true, onClose);
 
   const initialTab: TabId = expense
     ? expense.expenseType === "subcontractor"
@@ -395,7 +397,7 @@ export function ExpenseDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
-      <div className="flex h-[95vh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-card sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={isEdit ? "Edit expense" : "Record expense"} tabIndex={-1} className="outline-none flex h-[95vh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-card sm:h-auto sm:max-h-[90vh] sm:rounded-2xl">
         {/* Header – fixed */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">
@@ -404,7 +406,8 @@ export function ExpenseDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-muted-foreground hover:bg-muted"
+            aria-label="Close"
+            className="-my-2 -mr-2 inline-flex size-11 items-center justify-center rounded text-muted-foreground hover:bg-muted"
           >
             <X className="size-4" />
           </button>

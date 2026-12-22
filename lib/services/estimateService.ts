@@ -243,6 +243,25 @@ export interface ScopeLine {
   groupName?: string | null;
 }
 
+/** A standard estimate's scope is its line items. For callers that already
+ * loaded the items and don't need getScopeLines to read them again. */
+export function lineItemsToScopeLines(items: EstimateLineItem[]): ScopeLine[] {
+  return items.map((li) => ({
+    id: li.id,
+    category: li.category,
+    name: li.name,
+    description: li.description,
+    quantity: li.quantity,
+    unitPrice: li.unitPrice,
+    unit: li.unit ?? null,
+    total: li.total,
+    source: "estimate_item" as const,
+    areaId: null,
+    areaName: null,
+    groupName: li.groupName ?? null,
+  }));
+}
+
 export interface EstimateService {
   /** `includeDeleted` (default false) — same contract as
    * ProjectService/ClientService.getById: pass `true` when this

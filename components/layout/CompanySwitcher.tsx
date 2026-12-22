@@ -75,7 +75,7 @@ export function CompanySwitcher() {
         className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
       >
         <Building2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
-        <span className="max-w-[8rem] truncate">{companyName}</span>
+        <span className="max-w-[6.5rem] truncate sm:max-w-[8rem]">{companyName}</span>
         <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
       </button>
 
