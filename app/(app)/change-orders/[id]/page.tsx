@@ -184,11 +184,11 @@ function ChangeOrderDetailContent() {
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Project</dt>
-                <dd className="mt-0.5 text-foreground">{project ? <Link href={`/projects/${project.id}`} className="text-primary hover:underline">{project.name}</Link> : "—"}</dd>
+                <dd className="mt-0.5 text-foreground">{project ? <Link href={`/projects/${project.id}`} className="tap-area text-primary hover:underline">{project.name}</Link> : "—"}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Estimate</dt>
-                <dd className="mt-0.5 text-foreground">{estimate ? <Link href={`/estimates/${estimate.id}`} className="text-primary hover:underline">{estimate.title ?? estimate.id.slice(0, 8)}</Link> : "—"}</dd>
+                <dd className="mt-0.5 text-foreground">{estimate ? <Link href={`/estimates/${estimate.id}`} className="tap-area text-primary hover:underline">{estimate.title ?? estimate.id.slice(0, 8)}</Link> : "—"}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</dt>

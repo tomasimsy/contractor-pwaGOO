@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Reusable stat tile — optimized for a 4-column ultra-dense mobile grid.
+ * Reusable stat tile — two per row on a phone, one row on desktop.
  *
  * Color-coded by `tone`: a colored left border + a tinted icon chip,
  * so the row of tiles reads at a glance (green = good/money in, red =
@@ -43,6 +43,7 @@ export function StatCard({
   hint,
   size = "sm",
   trendPercent,
+  trendUpIs = "good",
   dark = false,
 }: {
   label: string;
@@ -52,57 +53,59 @@ export function StatCard({
   hint?: string;
   size?: "sm" | "md";
   /** Optional period-over-period % change — renders as a small
-   * up/down pill in the corner, matching the label's own tinted-chip
+   * up/down pill before the hint, matching the label's own tinted-chip
    * language. Omit entirely (not 0) when there's no real prior-period
    * figure to compare against; never pass a fabricated number. */
   trendPercent?: number | null;
+  /** Whether a rise is good news. Costs pass "bad", so a rise reads red. */
+  trendUpIs?: "good" | "bad";
   /** Opt into the dark forest-green palette — see file header. */
   dark?: boolean;
 }) {
   const t = dark ? DARK_TONE_STYLES[tone] : TONE_STYLES[tone];
   const hasTrend = trendPercent !== undefined && trendPercent !== null;
   const trendUp = hasTrend && trendPercent >= 0;
+  const trendGood = trendUp === (trendUpIs === "good");
 
   return (
     <div
       className={`relative flex flex-col justify-between overflow-hidden rounded-md border border-l-4 ${t.border} ${
         dark ? "border-white/[0.06] bg-white/[0.03]" : "border-border bg-card"
-      } p-1 shadow-xs transition-all active:scale-[0.98]`}
+      } px-2.5 py-2 shadow-xs`}
     >
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0">
           {/* Header row: tinted icon chip + label */}
-          <div className={`flex items-center gap-1 text-[8px] font-semibold uppercase tracking-wider ${dark ? "text-emerald-300/60" : "text-muted-foreground"}`}>
-            <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full ${t.iconBg}`}>
-              <Icon className={`size-2 ${t.iconText}`} />
+          <div className={`flex items-start gap-1.5 text-[12px] font-medium leading-4 ${dark ? "text-emerald-200/80" : "text-muted-foreground"}`}>
+            <span className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full ${t.iconBg}`}>
+              <Icon className={`size-2.5 ${t.iconText}`} />
             </span>
-            <span className="truncate">{label}</span>
+            <span>{label}</span>
           </div>
 
-          {/* Value: Micro font size to prevent breaking into multiple lines */}
           <div
-            className={`font-extrabold tracking-tight leading-tight mt-0.5 text-[11px] sm:text-base ${t.valueText}`}
+            className={`mt-1 text-[15px] font-bold leading-tight tabular-nums sm:text-base ${t.valueText}`}
           >
             {value}
           </div>
         </div>
-
-        {hasTrend && (
-          <span
-            className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1 py-px text-[7px] font-bold sm:px-1.5 sm:text-[10px] ${
-              dark
-                ? trendUp ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"
-                : trendUp ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
-            }`}
-          >
-            {trendUp ? <TrendingUp className="size-2 sm:size-2.5" /> : <TrendingDown className="size-2 sm:size-2.5" />}
-            {Math.abs(trendPercent).toFixed(1)}%
-          </span>
-        )}
       </div>
 
-      {hint && (
-        <div className={`mt-0.5 text-[7px] sm:text-[10px] truncate ${dark ? "text-emerald-300/40" : "text-muted-foreground/80"}`}>
+      {(hint || hasTrend) && (
+        <div className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-4 ${dark ? "text-emerald-200/70" : "text-muted-foreground"}`}>
+          {hasTrend && (
+            <span
+              className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[11px] font-semibold tabular-nums ${
+                dark
+                  ? trendGood ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"
+                  : trendGood ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+              }`}
+            >
+              {trendUp ? <TrendingUp className="size-2.5" /> : <TrendingDown className="size-2.5" />}
+              <span className="sr-only">{trendUp ? "Up" : "Down"} </span>
+              {Math.abs(trendPercent).toFixed(1)}%
+            </span>
+          )}
           {hint}
         </div>
       )}
@@ -113,7 +116,7 @@ export function StatCard({
 export function StatCardSkeleton({ className = "", dark = false }: { className?: string; dark?: boolean }) {
   return (
     <div
-      className={`flex flex-col justify-between rounded-md border p-1 shadow-xs ${
+      className={`flex flex-col justify-between rounded-md border px-2.5 py-2 shadow-xs ${
         dark ? "border-white/[0.06] bg-white/[0.03]" : "border-border bg-card"
       } ${className}`}
     >

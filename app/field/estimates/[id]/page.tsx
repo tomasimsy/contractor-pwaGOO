@@ -459,7 +459,7 @@ function FieldEstimatePage() {
         <div className="mb-3 rounded-[14px] bg-[var(--doc-ink)] p-4 text-[var(--doc-surface)] lg:mb-5 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:rounded-xl lg:px-5 lg:py-3">
           <div className="min-w-0">
             <span className="block text-[15px] font-semibold lg:inline">{barTitle}</span>
-            <span className="mt-0.5 block text-[13px] text-[#c9d0d8] lg:ml-2 lg:mt-0 lg:inline">{contact}</span>
+            <span className="mt-0.5 block text-[13px] opacity-80 lg:ml-2 lg:mt-0 lg:inline">{contact}</span>
           </div>
           <div className="mt-3 flex shrink-0 gap-2 lg:mt-0">
             <button type="button" onClick={() => setSendMode("email")} className="min-h-11 flex-1 rounded-full bg-[var(--doc-surface)] px-5 text-sm font-semibold text-[var(--doc-ink)] lg:min-h-9 lg:flex-none">

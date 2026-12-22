@@ -193,7 +193,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
   const subtotal = calculateSubtotal(items.map((item) => ({ total: calculateLineItemTotal(item) })));
 
   if (loading) {
-    return <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-xs text-gray-500">Loading line items…</div>;
+    return <div className="rounded-lg border border-dashed border-input p-4 text-center text-xs text-muted-foreground">Loading line items…</div>;
   }
 
   return (
@@ -209,19 +209,19 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
           purely how the same inputs are arranged. */}
       <div className="space-y-2 sm:hidden">
         {items.map((item, i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-gray-200 p-2.5">
+          <div key={i} className="space-y-2 rounded-lg border border-border p-2.5">
             <div className="flex items-start gap-2">
               <input
                 value={item.name}
                 onChange={(e) => updateItem(i, { name: e.target.value })}
                 placeholder="Item name"
-                className="h-11 w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs outline-none focus:border-blue-500"
+                className="h-11 w-full min-w-0 rounded-md border border-input px-2 py-1.5 text-xs outline-none focus:border-ring"
               />
               <button
                 type="button"
                 onClick={() => removeItem(i)}
                 aria-label="Remove line item"
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md p-1.5 text-muted-foreground hover:bg-danger/10 hover:text-danger"
               >
                 <Trash2 className="size-4" />
               </button>
@@ -229,11 +229,11 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
 
             <div className="grid grid-cols-3 gap-2">
               <label className="block">
-                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Category</span>
+                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Category</span>
                 <select
                   value={item.category}
                   onChange={(e) => updateItem(i, { category: e.target.value as DraftAreaLineItem["category"] })}
-                  className="h-11 w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-input bg-background px-1.5 py-1.5 text-xs outline-none focus:border-ring"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -241,20 +241,20 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                 </select>
               </label>
               <label className="block">
-                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Qty</span>
+                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Qty</span>
                 <NumberField
                   min="0"
                   value={item.quantity}
                   onValueChange={(n) => updateItem(i, { quantity: n })}
-                  className="h-11 w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-input px-1.5 py-1.5 text-xs outline-none focus:border-ring"
                 />
               </label>
               <label className="block">
-                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Unit</span>
+                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Unit</span>
                 <select
                   value={item.unit ?? ""}
                   onChange={(e) => updateItem(i, { unit: (e.target.value || null) as DraftAreaLineItem["unit"] })}
-                  className="h-11 w-full rounded-md border border-gray-300 bg-white px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-input bg-background px-1.5 py-1.5 text-xs outline-none focus:border-ring"
                 >
                   <option value="">—</option>
                   {UNITS.map((u) => (
@@ -266,17 +266,17 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
 
             <div className="grid grid-cols-2 items-end gap-2">
               <label className="block">
-                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Unit Price</span>
+                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Unit Price</span>
                 <NumberField
                   min="0"
                   value={item.unitPrice}
                   onValueChange={(n) => updateItem(i, { unitPrice: n })}
-                  className="h-11 w-full rounded-md border border-gray-300 px-1.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  className="h-11 w-full rounded-md border border-input px-1.5 py-1.5 text-xs outline-none focus:border-ring"
                 />
               </label>
               <div className="text-right">
-                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-gray-500">Total</span>
-                <span className="block py-1.5 text-xs font-semibold text-gray-900">
+                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total</span>
+                <span className="block py-1.5 text-xs font-semibold text-foreground">
                   {calculateLineItemTotal(item).toLocaleString("en-US", { style: "currency", currency: "USD" })}
                 </span>
               </div>
@@ -284,31 +284,31 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
           </div>
         ))}
         {items.length === 0 && (
-          <div className="rounded-lg border border-gray-200 px-2 py-3 text-center text-xs text-gray-500">No line items yet.</div>
+          <div className="rounded-lg border border-border px-2 py-3 text-center text-xs text-muted-foreground">No line items yet.</div>
         )}
       </div>
 
-      <div className="hidden overflow-x-auto rounded-lg border border-gray-200 sm:block">
+      <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
         <table className="w-full text-xs">
-          <thead className="bg-gray-50">
+          <thead className="bg-muted">
             <tr>
-              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-gray-500">Category</th>
-              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-gray-500">Name</th>
-              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-gray-500">Qty</th>
-              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-gray-500">Unit</th>
-              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-gray-500">Unit Price</th>
-              <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wide text-gray-500">Total</th>
+              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-muted-foreground">Category</th>
+              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-muted-foreground">Name</th>
+              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-muted-foreground">Qty</th>
+              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-muted-foreground">Unit</th>
+              <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wide text-muted-foreground">Unit Price</th>
+              <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wide text-muted-foreground">Total</th>
               <th className="px-2 py-1.5"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-border">
             {items.map((item, i) => (
               <tr key={i}>
                 <td className="px-2 py-1">
                   <select
                     value={item.category}
                     onChange={(e) => updateItem(i, { category: e.target.value as DraftAreaLineItem["category"] })}
-                    className="w-full rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-blue-500"
+                    className="w-full rounded-md border border-input bg-background px-1.5 py-1 text-xs outline-none focus:border-ring"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>{c}</option>
@@ -320,7 +320,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                     value={item.name}
                     onChange={(e) => updateItem(i, { name: e.target.value })}
                     placeholder="Item name"
-                    className="w-full min-w-[110px] rounded-md border border-gray-300 px-1.5 py-1 text-xs outline-none focus:border-blue-500"
+                    className="w-full min-w-[110px] rounded-md border border-input px-1.5 py-1 text-xs outline-none focus:border-ring"
                   />
                 </td>
                 <td className="px-2 py-1">
@@ -328,14 +328,14 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                     min="0"
                     value={item.quantity}
                     onValueChange={(n) => updateItem(i, { quantity: n })}
-                    className="w-16 rounded-md border border-gray-300 px-1.5 py-1 text-xs outline-none focus:border-blue-500"
+                    className="w-16 rounded-md border border-input px-1.5 py-1 text-xs outline-none focus:border-ring"
                   />
                 </td>
                 <td className="px-2 py-1">
                   <select
                     value={item.unit ?? ""}
                     onChange={(e) => updateItem(i, { unit: (e.target.value || null) as DraftAreaLineItem["unit"] })}
-                    className="w-16 rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs outline-none focus:border-blue-500"
+                    className="w-16 rounded-md border border-input bg-background px-1.5 py-1 text-xs outline-none focus:border-ring"
                   >
                     <option value="">—</option>
                     {UNITS.map((u) => (
@@ -348,14 +348,14 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
                     min="0"
                     value={item.unitPrice}
                     onValueChange={(n) => updateItem(i, { unitPrice: n })}
-                    className="w-20 rounded-md border border-gray-300 px-1.5 py-1 text-xs outline-none focus:border-blue-500"
+                    className="w-20 rounded-md border border-input px-1.5 py-1 text-xs outline-none focus:border-ring"
                   />
                 </td>
-                <td className="px-2 py-1 text-right font-medium text-gray-900">
+                <td className="px-2 py-1 text-right font-medium text-foreground">
                   {calculateLineItemTotal(item).toLocaleString("en-US", { style: "currency", currency: "USD" })}
                 </td>
                 <td className="px-2 py-1 text-right">
-                  <button type="button" onClick={() => removeItem(i)} aria-label="Remove line item" className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600">
+                  <button type="button" onClick={() => removeItem(i)} aria-label="Remove line item" className="rounded-md p-1 text-muted-foreground hover:bg-danger/10 hover:text-danger">
                     <Trash2 className="size-3.5" />
                   </button>
                 </td>
@@ -363,7 +363,7 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-2 py-3 text-center text-xs text-gray-500">No line items yet.</td>
+                <td colSpan={7} className="px-2 py-3 text-center text-xs text-muted-foreground">No line items yet.</td>
               </tr>
             )}
           </tbody>
@@ -377,14 +377,14 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
               key={q.category}
               type="button"
               onClick={() => addItem(q.category)}
-              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-gray-300 px-3 py-1 sm:min-h-0 sm:px-2 text-xs font-medium text-gray-700 hover:bg-gray-100"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-input px-3 py-1 sm:min-h-0 sm:px-2 text-xs font-medium text-foreground hover:bg-muted"
             >
               <Plus className="size-3.5" /> {q.label}
             </button>
           ))}
         </div>
-        <div className="text-xs text-gray-600">
-          Area subtotal: <span className="font-semibold text-gray-900">{subtotal.toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>
+        <div className="text-xs text-muted-foreground">
+          Area subtotal: <span className="font-semibold text-foreground">{subtotal.toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>
         </div>
       </div>
     </div>

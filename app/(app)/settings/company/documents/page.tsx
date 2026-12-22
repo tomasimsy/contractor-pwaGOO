@@ -12,7 +12,7 @@ import { businessDateString } from "@/lib/businessDate";
  * comment) — reused here for consistency even though a document isn't
  * a financial record itself.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useId, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, Eye, FolderLock, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -113,6 +113,7 @@ function TextPreview({ storagePath, name }: { storagePath: string; name: string 
 }
 
 function CompanyDocumentsContent() {
+  const uid = useId();
   const { companyDocumentService } = useServices();
   const { profile } = useAuth();
   const canUpload = usePermission("company_settings", "create");
@@ -237,8 +238,9 @@ function CompanyDocumentsContent() {
       {canUpload && (
         <div className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">Category</label>
+            <label htmlFor={`${uid}-category`} className="mb-1 block text-xs font-medium text-foreground">Category</label>
             <select
+              id={`${uid}-category`}
               value={uploadCategory}
               onChange={(e) => setUploadCategory(e.target.value as CompanyDocumentCategory)}
               className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring"
@@ -249,8 +251,9 @@ function CompanyDocumentsContent() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">Expiration (optional)</label>
+            <label htmlFor={`${uid}-expiration`} className="mb-1 block text-xs font-medium text-foreground">Expiration (optional)</label>
             <input
+              id={`${uid}-expiration`}
               type="date"
               value={uploadExpiration}
               onChange={(e) => setUploadExpiration(e.target.value)}
@@ -291,6 +294,7 @@ function CompanyDocumentsContent() {
         </div>
         <select
           value={categoryFilter}
+          aria-label="Filter by category"
           onChange={(e) => setCategoryFilter(e.target.value as CompanyDocumentCategory | "all")}
           className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring"
         >
@@ -448,8 +452,9 @@ function CompanyDocumentsContent() {
               Delete <span className="font-medium">{deletingDoc.name}</span>? This can be restored later if needed — nothing is permanently removed.
             </p>
             <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">Reason (required)</label>
+              <label htmlFor={`${uid}-reason`} className="mb-1 block text-xs font-medium text-foreground">Reason (required)</label>
               <input
+                id={`${uid}-reason`}
                 autoFocus
                 value={deleteReason}
                 onChange={(e) => setDeleteReason(e.target.value)}

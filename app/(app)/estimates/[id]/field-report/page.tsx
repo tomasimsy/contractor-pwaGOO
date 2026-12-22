@@ -153,27 +153,27 @@ export default function FieldReportPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[860px] text-neutral-900">
+    <div className="mx-auto max-w-[860px] text-foreground">
       <style>{`@media print { header, nav, aside, .no-print { display: none !important; } body { background: #fff; } }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-        <Link href={`/estimates/${id}`} className="tap-area text-sm font-medium text-neutral-600 hover:text-neutral-900">‹ Estimate</Link>
+        <Link href={`/estimates/${id}`} className="tap-area text-sm font-medium text-muted-foreground hover:text-foreground">‹ Estimate</Link>
         <span className="flex-1" />
         {type === "field_bid" && (
-          <button type="button" onClick={copyIntoEstimate} disabled={copying || !defects.length} className="h-9 rounded-md border border-neutral-300 px-3 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50">
+          <button type="button" onClick={copyIntoEstimate} disabled={copying || !defects.length} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted disabled:opacity-50">
             {copying ? "Copying…" : "Copy defects into estimate"}
           </button>
         )}
-        <button type="button" onClick={openMail} className="h-9 rounded-md border border-neutral-300 px-3 text-sm font-medium hover:bg-neutral-50">
+        <button type="button" onClick={openMail} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
           Email to customer
         </button>
-        <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-neutral-900 px-3 text-sm font-medium text-white hover:bg-neutral-800">
+        <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-foreground px-3 text-sm font-medium text-background hover:bg-foreground/90">
           Print / Save PDF
         </button>
       </div>
-      {copyNote && <p className="no-print mb-3 text-sm text-neutral-600">{copyNote}</p>}
-      {mailNote && <p className="no-print mb-3 text-sm text-neutral-600">{mailNote}</p>}
+      {copyNote && <p className="no-print mb-3 text-sm text-muted-foreground">{copyNote}</p>}
+      {mailNote && <p className="no-print mb-3 text-sm text-muted-foreground">{mailNote}</p>}
       {mail && (
-        <section className="no-print mb-4 border border-neutral-300 bg-white p-4">
+        <section className="theme-light no-print text-neutral-900 mb-4 border border-neutral-300 bg-white p-4">
           <div className="grid gap-2 text-sm sm:grid-cols-[5rem_1fr] sm:items-center">
             <label htmlFor="fr-to" className="text-neutral-500">To</label>
             <input id="fr-to" type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} className="h-10 rounded-md border border-neutral-300 px-2" />
@@ -192,7 +192,7 @@ export default function FieldReportPage() {
         </section>
       )}
 
-      <article className="border border-neutral-200 bg-white p-6 sm:p-8 print:border-0 print:p-0">
+      <article className="theme-light text-neutral-900 border border-neutral-200 bg-white p-6 sm:p-8 print:border-0 print:p-0">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-neutral-900 pb-3">
           <div>
             <div className="text-[15px] font-bold">{company?.name}</div>

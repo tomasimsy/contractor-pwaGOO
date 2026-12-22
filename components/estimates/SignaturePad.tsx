@@ -34,7 +34,7 @@ interface SignaturePadProps {
   resignNote?: string;
 }
 
-const BRAND_GREEN = "#009966";
+const BRAND_GREEN = "#16794f";
 
 export function SignaturePad({
   onSave,
