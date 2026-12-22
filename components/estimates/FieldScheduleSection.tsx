@@ -43,7 +43,9 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
   projects: Project[];
   /** Names of the people picked (field agents, then crew); feeds Quick quote's tech count. */
   onPeopleChange?: (names: string[]) => void;
-}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects, onPeopleChange }, ref) {
+  /** Called when the user changes anything here (not when data loads). */
+  onEdited?: () => void;
+}>(function FieldScheduleSection({ companyId, estimateId, projectId, projects, onPeopleChange, onEdited }, ref) {
   const { teamAssignmentService, employeeService, projectService } = useServices();
 
   const [agentOptions, setAgentOptions] = useState<Option[]>([]);
@@ -197,9 +199,12 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
         const end = startDate ? (endDate && endDate >= startDate ? endDate : startDate) : null;
         const text = details.trim() || null;
         const changes: { startDate?: string | null; endDate?: string | null; description?: string | null } = {};
-        if ((before?.startDate ?? null) !== start) changes.startDate = start;
-        if ((before?.endDate ?? null) !== end) changes.endDate = end;
-        if ((before?.description ?? null) !== text && (text || before)) changes.description = text;
+        // On Auto the job was found at save, so its dates were never on screen:
+        // a blank here means "not filled in", never "clear what the job has".
+        const canClear = !!projectId;
+        if ((before?.startDate ?? null) !== start && (start || canClear)) changes.startDate = start;
+        if ((before?.endDate ?? null) !== end && (end || canClear)) changes.endDate = end;
+        if ((before?.description ?? null) !== text && (text || (before && canClear))) changes.description = text;
         if (Object.keys(changes).length) {
           try {
             await projectService.update(savedProjectId, changes as Parameters<typeof projectService.update>[1]);
@@ -219,10 +224,10 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
       }
       return problems.length ? `Estimate saved. ${problems.join(" ")}` : null;
     },
-  }), [companyId, estimateId, ticketType, savedTicketType, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projects, teamAssignmentService, employeeService, projectService]);
+  }), [companyId, estimateId, ticketType, savedTicketType, currentAgents, currentCrew, agentIds, crewIds, startDate, endDate, details, projectId, projects, teamAssignmentService, employeeService, projectService]);
 
   return (
-    <div className="border-t border-[var(--doc-line)] pt-3">
+    <div className="border-t border-[var(--doc-line)] pt-3" onChange={onEdited}>
       <div className="mb-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
         <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--doc-label)]">Who goes and when</span>
         <span className="text-[11px] text-[var(--doc-hint)]">Optional. Fill in now or once the job is sold. The crew sees it on their phone on these days.</span>
@@ -239,7 +244,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
                 type="button"
                 role="radio"
                 aria-checked={on}
-                onClick={() => setTicketType(t.value as FieldTicketType | null)}
+                onClick={() => { setTicketType(t.value as FieldTicketType | null); onEdited?.(); }}
                 className={`h-9 rounded-md border px-3 text-[13px] lg:h-8 ${on ? "border-[var(--doc-ink)] bg-[var(--doc-ink)] text-[var(--doc-surface)]" : "border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] hover:border-[var(--doc-accent-strong)]"}`}
               >
                 {t.label}
@@ -254,7 +259,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
           label="Field agent"
           options={agentOptions}
           value={agentIds}
-          onChange={setAgentIds}
+          onChange={(ids) => { setAgentIds(ids); onEdited?.(); }}
           locked={locked}
           firstGroup={onThisJob}
           hint={(id) => {
@@ -262,7 +267,7 @@ export const FieldScheduleSection = forwardRef<FieldScheduleSectionRef, {
             return n ? { text: `${n} other job${n === 1 ? "" : "s"} these days`, warn: true } : startDate ? { text: "free" } : null;
           }}
         />
-        <PeoplePicker label="Crew" sublabel="employees" options={crewOptions} value={crewIds} onChange={setCrewIds} />
+        <PeoplePicker label="Crew" sublabel="employees" options={crewOptions} value={crewIds} onChange={(ids) => { setCrewIds(ids); onEdited?.(); }} />
         <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--doc-muted)]">
           Start
           <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={CONTROL} />

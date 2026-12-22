@@ -182,7 +182,7 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
 
       {/* Footer Controls & Subtotal Breakdown */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-border/60">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => addItem("material")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 shadow-2xs transition-all">
             <Plus className="size-3.5 text-white" /> Add Item
           </button>
@@ -243,7 +243,7 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               value={item.category}
               onChange={(e) => onUpdate(index, { category: e.target.value as DraftLineItem["category"] })}
               aria-label="Category"
-              className="col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 capitalize sm:col-span-1"
+              className="order-1 col-span-3 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 capitalize sm:order-none sm:col-span-1"
             >
               {categoryChoices(item.category).map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -254,13 +254,13 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               onChange={(e) => onUpdate(index, { name: e.target.value })}
               placeholder={DEFAULT_LINE_ITEM_NAME[item.category]}
               aria-label="Description"
-              className="col-span-3 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:col-span-1"
+              className="order-4 col-span-6 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
             <button
               type="button"
               onClick={() => onRemove(index)}
               aria-label="Remove line item"
-              className="col-span-1 flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger sm:order-last"
+              className="order-3 col-span-1 flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger sm:order-last"
             >
               <Trash2 className="size-4" />
             </button>
@@ -271,13 +271,13 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               value={item.quantity}
               onChange={(e) => onUpdate(index, { quantity: parseFloat(e.target.value) || 0 })}
               aria-label="Qty"
-              className="col-span-1 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
             <select
               value={item.unit ?? ""}
               onChange={(e) => onUpdate(index, { unit: (e.target.value || null) as DraftLineItem["unit"] })}
               aria-label="Unit"
-              className="col-span-1 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             >
               <option value="">—</option>
               {UNITS.map((u) => (
@@ -291,9 +291,9 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               value={item.unitPrice}
               onChange={(e) => onUpdate(index, { unitPrice: parseFloat(e.target.value) || 0 })}
               aria-label="Unit price"
-              className="col-span-1 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+              className="order-5 col-span-2 w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
-            <span className="col-span-1 py-1.5 text-right text-xs font-semibold text-foreground">{formatMoney(calculateLineItemTotal(item))}</span>
+            <span className="order-2 col-span-2 py-1.5 text-right text-xs font-semibold tabular-nums text-foreground sm:order-none sm:col-span-1">{formatMoney(calculateLineItemTotal(item))}</span>
           </div>
         ))}
       </div>

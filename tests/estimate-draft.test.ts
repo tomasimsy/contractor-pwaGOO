@@ -4,6 +4,7 @@ import {
   estimateDraftReducer,
   calculateEstimate,
   draftFromEstimate,
+  projectsForClient,
   validateEstimateDraft,
   type EstimateDraft,
 } from "@/lib/services/estimateDraft";
@@ -273,5 +274,22 @@ describe("restoreDraft action", () => {
     const before = draftWith({ title: "Old" });
     const next = draftWith({ title: "Restored", lineItems: [lineRow("a", "x", 1, 5)] });
     expect(estimateDraftReducer(before, { type: "restoreDraft", draft: next })).toEqual(next);
+  });
+});
+
+describe("projectsForClient", () => {
+  const projects = [
+    { id: "p1", clientId: "maria" },
+    { id: "p2", clientId: "steve" },
+    { id: "p3", clientId: null },
+  ];
+  it("offers only the client's projects and ones with no client", () => {
+    expect(projectsForClient(projects, "maria").map((p) => p.id)).toEqual(["p1", "p3"]);
+  });
+  it("offers every project before a client is chosen", () => {
+    expect(projectsForClient(projects, "")).toEqual(projects);
+  });
+  it("always keeps the picked project listed", () => {
+    expect(projectsForClient(projects, "maria", "p2").map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
   });
 });
