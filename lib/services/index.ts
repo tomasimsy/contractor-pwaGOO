@@ -84,7 +84,7 @@ export { createFinancialEngine, isRevenueInvoice } from "./financialEngine";
 // header for why both staff and the customer portal must call this same
 // function rather than each having their own signing logic.
 export type { EstimateWorkflow, EstimateWorkflowDeps, EstimateWorkflowResult } from "./estimateWorkflow";
-export { createEstimateWorkflow, signEstimate, unsignEstimate } from "./estimateWorkflow";
+export { createEstimateWorkflow, signEstimate, unsignEstimate, resignEstimate } from "./estimateWorkflow";
 // The single canonical "which project does a new estimate belong to"
 // rule — see estimateCreationWorkflow.ts's header.
 export type { CreateEstimateWorkflowInput, CreateEstimateWorkflowResult } from "./estimateCreationWorkflow";

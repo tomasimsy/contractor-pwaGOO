@@ -279,7 +279,7 @@ export async function unsignEstimate(
     return {
       ok: false,
       message:
-        "Cannot remove this signature: a payment has already been recorded against this estimate's invoice. Void or refund the payment(s) first, then try again.",
+        "Cannot remove or replace this signature: a payment has already been recorded against this estimate's invoice. Void or refund the payment(s) first, then try again.",
     };
   }
 
@@ -302,10 +302,38 @@ export async function unsignEstimate(
   return { ok: true, estimate: updated };
 }
 
+/**
+ * Replaces a signature: removes the old one, then signs with the new one, so
+ * both keep their own rules. A recorded payment refuses the whole thing and
+ * leaves the old signature in place; an unpaid invoice is archived and a new
+ * one is made from the estimate as it is now.
+ */
+export async function resignEstimate(
+  deps: EstimateWorkflowDeps,
+  estimateId: string,
+  signature: NonNullable<Estimate["signature"]>
+): Promise<EstimateWorkflowResult> {
+  const removed = await unsignEstimate(deps, estimateId);
+  if (!removed.ok) return removed;
+  try {
+    return await signEstimate(deps, estimateId, signature);
+  } catch (err) {
+    return {
+      ok: false,
+      estimate: removed.estimate,
+      message: `The old signature was removed, but the new one was not saved: ${
+        err instanceof Error ? err.message : "unknown error"
+      } Sign the estimate again.`,
+    };
+  }
+}
+
 export function createEstimateWorkflow(deps: EstimateWorkflowDeps) {
   return {
     signEstimate: (estimateId: string, signature: NonNullable<Estimate["signature"]>) =>
       signEstimate(deps, estimateId, signature),
+    resignEstimate: (estimateId: string, signature: NonNullable<Estimate["signature"]>) =>
+      resignEstimate(deps, estimateId, signature),
     unsignEstimate: (estimateId: string) => unsignEstimate(deps, estimateId),
   };
 }
