@@ -311,8 +311,8 @@ function CompanyDocumentsContent() {
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
+          <table className="w-full text-sm max-sm:block max-sm:[&>tbody]:block">
+            <thead className="bg-muted/50 max-sm:sr-only">
               <tr>
                 <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Name</th>
                 <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</th>
@@ -325,8 +325,8 @@ function CompanyDocumentsContent() {
               {filtered.map((doc) => {
                 const isExpired = doc.expirationDate && doc.expirationDate < businessDateString();
                 return (
-                  <tr key={doc.id} className="hover:bg-muted/40  ">
-                    <td className="px-3 py-2.5  ">
+                  <tr key={doc.id} className="hover:bg-muted/40 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center">
+                    <td className="px-3 py-2.5 max-sm:col-span-2 max-sm:pb-0">
                       {renamingId === doc.id ? (
                         <div className="flex items-center gap-1.5 uppercase ">
                           <input
@@ -351,14 +351,14 @@ function CompanyDocumentsContent() {
                           type="button"
                           onClick={() => setPreviewDoc(doc)}
                           title={`Preview ${doc.name}`}
-                          className="text-left font-medium text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          className="tap-area min-h-0 text-left font-medium text-foreground max-sm:break-words underline-offset-2 hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         >
                           {doc.name}
                         </button>
                       )}
                       <div className="text-xs text-muted-foreground">{formatBytes(doc.fileSize)}</div>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-3 py-2.5 max-sm:py-1">
                       <Badge tone="neutral">{COMPANY_DOCUMENT_CATEGORY_LABEL[doc.category]}</Badge>
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground sm:table-cell">
@@ -373,12 +373,12 @@ function CompanyDocumentsContent() {
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="px-3 py-2.5 max-sm:py-1 max-sm:pr-1">
+                      <div className="flex items-center justify-end gap-1 max-sm:gap-0">
                         <button type="button" onClick={() => setPreviewDoc(doc)} aria-label="Preview" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
                           <Eye className="size-3.5" />
                         </button>
-                        <a href={downloadUrl(doc.storagePath)} download={doc.name} aria-label="Download" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                        <a href={downloadUrl(doc.storagePath)} download={doc.name} aria-label="Download" className="inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
                           <Download className="size-3.5" />
                         </a>
                         {canUpload && (

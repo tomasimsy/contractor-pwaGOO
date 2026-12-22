@@ -16,6 +16,7 @@ export function JobChip({
   compact = false,
   showCrew = true,
   showFieldStatus = false,
+  wrap = false,
   draggable = false,
   onDragStart,
   onDragEnd,
@@ -26,6 +27,8 @@ export function JobChip({
   showCrew?: boolean;
   /** Show today's field status on the chip (only in today's cell). */
   showFieldStatus?: boolean;
+  /** Show the whole name on as many lines as it takes (phone day list). */
+  wrap?: boolean;
   draggable?: boolean;
   onDragStart?: (job: CalendarJob) => void;
   onDragEnd?: () => void;
@@ -57,7 +60,8 @@ export function JobChip({
         "hover:brightness-95",
         meta.strike && "line-through",
         draggable && "cursor-grab active:cursor-grabbing",
-        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs",
+        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-1 text-xs max-sm:min-h-11",
+        wrap && "text-sm",
       )}
     >
       <span
@@ -68,7 +72,7 @@ export function JobChip({
       {job.ticketLabel && !compact && (
         <span className="shrink-0 text-[10px] font-bold tracking-[0.04em] opacity-75">{job.ticketLabel}</span>
       )}
-      <span className="truncate">{job.name}</span>
+      <span className={wrap ? "min-w-0 break-words" : "truncate"}>{job.name}</span>
       {showFieldStatus && job.fieldStatusToday && (
         <span className="sr-only">{` ${job.fieldStatusToday} today`}</span>
       )}

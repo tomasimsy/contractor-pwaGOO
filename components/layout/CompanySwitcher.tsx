@@ -64,7 +64,7 @@ export function CompanySwitcher() {
   if (!companyName) return null;
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -72,11 +72,11 @@ export function CompanySwitcher() {
         aria-expanded={open}
         aria-label={`Current company: ${companyName}`}
         title={companyName}
-        className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+        className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
       >
-        <Building2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <Building2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="max-w-[6.5rem] truncate sm:max-w-[8rem]">{companyName}</span>
-        <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+        <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
 
       {open && (

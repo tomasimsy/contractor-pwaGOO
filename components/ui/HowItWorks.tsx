@@ -43,7 +43,7 @@ export function HowItWorks({
           setTab(0);
           setOpen(true);
         }}
-        className={`block w-fit whitespace-nowrap text-left ${STYLE[variant]} ${className}`}
+        className={`tap-area block min-h-0 w-fit whitespace-nowrap text-left ${STYLE[variant]} ${className}`}
       >
         {title}
       </button>

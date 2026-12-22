@@ -358,10 +358,10 @@ function TeamContent() {
         ) : (
           <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
             {rows.map((m) => (
-              <div key={m.id} className={`flex items-center justify-between gap-3 px-2.5 py-2.5 ${m.disabledAt ? "opacity-60" : ""}`}>
+              <div key={m.id} className={`flex justify-between gap-3 px-2.5 py-2.5 max-sm:flex-col max-sm:gap-2 sm:items-center ${m.disabledAt ? "opacity-60" : ""}`}>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-foreground">
+                  <div className="flex items-center gap-x-2 max-sm:flex-wrap">
+                    <span className="min-w-0 text-sm font-semibold text-foreground max-sm:break-all sm:truncate">
                       {m.fullName || m.email || "Unnamed user"}
                     </span>
                     {canManage && (
@@ -371,7 +371,7 @@ function TeamContent() {
                           setRenameError(null);
                           setRenaming({ id: m.id, ...splitName(m.fullName) });
                         }}
-                        className={`shrink-0 text-[11px] font-medium hover:text-foreground ${m.fullName ? "text-muted-foreground" : "text-primary"}`}
+                        className={`tap-area min-h-0 shrink-0 text-[11px] font-medium hover:text-foreground ${m.fullName ? "text-muted-foreground" : "text-primary"}`}
                       >
                         {m.fullName ? "Edit name" : "Add name"}
                       </button>
@@ -383,7 +383,7 @@ function TeamContent() {
                     )}
                     {m.disabledAt && <Badge tone="danger">Disabled</Badge>}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-2 capitalize text-xs text-muted-foreground">
+                  <div className="mt-0.5 flex items-center gap-2 max-sm:flex-wrap capitalize text-xs text-muted-foreground">
                     {canManage && m.id !== profile?.userId ? (
                       <select
                         value={m.role ?? ""}
@@ -399,13 +399,13 @@ function TeamContent() {
                       m.role && <Badge tone="neutral">{ROLE_LABEL(m.role)}</Badge>
                     )}
                     {m.fullName && m.email && (
-                      <span className="truncate text-xs normal-case text-muted-foreground">{m.email}</span>
+                      <span className="min-w-0 text-xs normal-case text-muted-foreground max-sm:break-all sm:truncate">{m.email}</span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-3">
-                  <div className="text-right capitalize">
+                <div className="flex shrink-0 items-center gap-3 max-sm:justify-between">
+                  <div className="capitalize max-sm:flex max-sm:items-baseline max-sm:gap-2 sm:text-right">
                     <div className={`text-sm font-semibold ${m.owed > 0 ? "text-warning" : "text-muted-foreground"}`}>
                       {money(m.owed)}
                     </div>
@@ -418,7 +418,7 @@ function TeamContent() {
                       type="button"
                       disabled={updatingId === m.id}
                       onClick={() => handleToggleDisabled(m.id, !m.disabledAt)}
-                      className="shrink-0 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      className="shrink-0 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 max-sm:-my-2 max-sm:px-2"
                     >
                       {m.disabledAt ? "Enable" : "Disable"}
                     </button>

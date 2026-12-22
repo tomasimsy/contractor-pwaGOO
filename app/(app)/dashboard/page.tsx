@@ -351,7 +351,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                     const isZero = row.count === 0 || (row.count === null && row.isPositive);
                     return (
                       <li key={row.label}>
-                        <Link href={row.href} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs transition-colors hover:bg-white/5">
+                        <Link href={row.href} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs max-sm:min-h-11 transition-colors hover:bg-white/5">
                           <span className="text-emerald-200/70">{row.label}</span>
                           <span className="flex items-center gap-1.5">
                             <span
@@ -418,7 +418,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-rose-300">
                 <FileWarning className="size-4" /> Unpaid Invoices
               </h3>
-              <Link href="/invoices" className="text-xs font-medium text-emerald-300 hover:underline">
+              <Link href="/invoices" className="tap-area text-xs font-medium text-emerald-300 hover:underline">
                 View all
               </Link>
             </div>
@@ -427,7 +427,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                 <li key={invoice.id}>
                   <Link
                     href={`/invoices/${invoice.id}`}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-white/5"
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 max-sm:min-h-11 transition-colors hover:bg-white/5"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-emerald-50">

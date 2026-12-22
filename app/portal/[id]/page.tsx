@@ -483,7 +483,7 @@ export default async function CustomerPortalPage({
                     // Areas open by default so the scope is readable at a
                     // glance; each can still be collapsed to a single row.
                     <details key={area.id} open className="group rounded-md bg-[#f7f8f9] px-3 py-2 open:pb-3">
-                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
+                      <summary className="tap-area flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
                         <span className="min-w-0 truncate font-bold text-[#1f2429]">{idx + 1}</span>
                         <span aria-hidden className="shrink-0 text-gray-400 transition-transform group-open:rotate-180">▾</span>
                       </summary>
@@ -647,7 +647,8 @@ export default async function CustomerPortalPage({
                 {!lineItemsAreAuthoritative && (
                   <tbody className="divide-y divide-[#E2E5E0]">
                     <tr>
-                      <td colSpan={4} className="px-2 py-1.5">Quoted work as specified</td>
+                      <td colSpan={2} className="px-2 py-1.5">Quoted work as specified</td>
+                      <td colSpan={2} className="hidden sm:table-cell" />
                       <td className="px-2 py-1.5 text-right font-medium">{money(storedSubtotal)}</td>
                     </tr>
                   </tbody>
@@ -655,7 +656,8 @@ export default async function CustomerPortalPage({
                 {lineItemsAreAuthoritative && hasProjectGroups && projectGroups.map((group) => (
                   <tbody key={group.name} className="divide-y divide-[#E2E5E0] border-t border-[#E2E5E0]">
                     <tr className="bg-[#F8F9F7]">
-                      <td colSpan={4} className="px-2 py-1.5 text-[11px] font-bold">{group.name}</td>
+                      <td colSpan={2} className="px-2 py-1.5 text-[11px] font-bold">{group.name}</td>
+                      <td colSpan={2} className="hidden sm:table-cell" />
                       <td className="px-2 py-1.5 text-right text-[11px] font-semibold">{money(group.subtotal)}</td>
                     </tr>
                     {group.items.map(lineRow)}
@@ -908,7 +910,7 @@ export default async function CustomerPortalPage({
             const terms = getEstimateTermsTemplate(termsPayload?.key ?? null, termsPayload?.override ?? null);
             return (
               <details className="group mb-6">
-                <summary className={`${sectionTitle} cursor-pointer list-none flex items-center justify-between`}>
+                <summary className={`tap-area ${sectionTitle} cursor-pointer list-none flex items-center justify-between`}>
                   <span>Terms &amp; Conditions</span>
                   <span aria-hidden className="text-gray-400 transition-transform group-open:rotate-180">▾</span>
                 </summary>

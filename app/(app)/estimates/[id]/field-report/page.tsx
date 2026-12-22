@@ -156,7 +156,7 @@ export default function FieldReportPage() {
     <div className="mx-auto max-w-[860px] text-neutral-900">
       <style>{`@media print { header, nav, aside, .no-print { display: none !important; } body { background: #fff; } }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-        <Link href={`/estimates/${id}`} className="text-sm font-medium text-neutral-600 hover:text-neutral-900">‹ Estimate</Link>
+        <Link href={`/estimates/${id}`} className="tap-area text-sm font-medium text-neutral-600 hover:text-neutral-900">‹ Estimate</Link>
         <span className="flex-1" />
         {type === "field_bid" && (
           <button type="button" onClick={copyIntoEstimate} disabled={copying || !defects.length} className="h-9 rounded-md border border-neutral-300 px-3 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50">

@@ -97,7 +97,7 @@ export function RecordPaymentButton({
         title={error ?? undefined}
         className={
           variant === "link"
-            ? `whitespace-nowrap text-[13px] font-semibold text-primary hover:underline disabled:opacity-50 ${className}`
+            ? `tap-area min-h-0 whitespace-nowrap text-[13px] font-semibold text-primary hover:underline disabled:opacity-50 ${className}`
             : `inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 ${className}`
         }
       >

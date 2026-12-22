@@ -23,12 +23,16 @@ import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { calculateLineItemTotal, calculateSubtotal, calculateInvoiceTotal } from "@/lib/services/financialCalculations";
+import { NumberField } from "@/components/ui/NumberField";
 import { formatMoney } from "./invoiceStatus";
 import type { Invoice, InvoiceLineItem } from "@/lib/services/invoiceService";
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 
 type DraftItem = Omit<InvoiceLineItem, "id" | "total">;
+
+const PHONE_FIELD = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 outline-none focus-visible:border-ring";
+const PHONE_ICON = "inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30";
 
 export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoice?: Invoice; lineItems?: InvoiceLineItem[] }) {
   const router = useRouter();
@@ -192,7 +196,38 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
       ) : (
         <div className="space-y-2">
           <label className="text-xs font-medium text-foreground">Line items</label>
-          <div className="overflow-x-auto rounded-xl border border-border">
+          {/* Phones: one block per line item. The table's fixed-width inputs
+              need sideways scrolling there. Same state and handlers. */}
+          <div className="divide-y divide-border rounded-xl border border-border sm:hidden">
+            {items.map((item, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2 p-3">
+                <input value={item.name} onChange={(e) => updateItem(i, { name: e.target.value })} aria-label="Item name" placeholder="Item name" className={`col-span-2 ${PHONE_FIELD}`} />
+                <input value={item.description ?? ""} onChange={(e) => updateItem(i, { description: e.target.value || null })} aria-label="Description" placeholder="Description (optional)" className={`col-span-2 ${PHONE_FIELD}`} />
+                <label className="min-w-0 text-xs text-muted-foreground">
+                  Qty
+                  <NumberField min="0" value={item.quantity} onValueChange={(n) => updateItem(i, { quantity: n })} className={`mt-0.5 text-foreground ${PHONE_FIELD}`} />
+                </label>
+                <label className="min-w-0 text-xs text-muted-foreground">
+                  Unit price
+                  <NumberField value={item.unitPrice} onValueChange={(n) => updateItem(i, { unitPrice: n })} className={`mt-0.5 text-foreground ${PHONE_FIELD}`} />
+                </label>
+                <select value={item.category ?? ""} onChange={(e) => updateItem(i, { category: (e.target.value || null) as DraftItem["category"] })} aria-label="Category" className={`capitalize ${PHONE_FIELD}`}>
+                  <option value="">No category</option>
+                  <option value="material">Material</option>
+                  <option value="labor">Labor</option>
+                  <option value="other">Other</option>
+                </select>
+                <div className="flex items-center justify-end text-sm font-semibold tabular-nums text-foreground">{formatMoney(calculateLineItemTotal(item))}</div>
+                <div className="col-span-2 -mb-1 flex justify-end">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={PHONE_ICON}><ArrowUp className="size-4" /></button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down" className={PHONE_ICON}><ArrowDown className="size-4" /></button>
+                  <button type="button" onClick={() => setItems(items.filter((_, x) => x !== i))} aria-label="Remove line item" className={PHONE_ICON}><Trash2 className="size-4" /></button>
+                </div>
+              </div>
+            ))}
+            {items.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">No line items yet.</p>}
+          </div>
+          <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/50">
                 <tr>

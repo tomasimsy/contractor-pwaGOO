@@ -96,15 +96,15 @@ function RoofTemplatesContent() {
         <div className="space-y-3">
           {/* Built-in preset — always available, never deletable. */}
           <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex justify-between gap-3 max-sm:flex-col sm:items-start">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="truncate font-semibold text-foreground">{EMERGENCY_ROOF_AREA_TEMPLATE.label}</h3>
+                  <h3 className="font-semibold sm:truncate text-foreground">{EMERGENCY_ROOF_AREA_TEMPLATE.label}</h3>
                   <Badge tone="neutral">Built-in</Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{EMERGENCY_ROOF_AREA_TEMPLATE.areaName}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex shrink-0 items-center gap-3 max-sm:[&>span]:mr-auto">
                 <span className="text-sm font-semibold text-foreground">
                   {formatMoney(EMERGENCY_ROOF_AREA_TEMPLATE.laborCost + EMERGENCY_ROOF_AREA_TEMPLATE.materialCost)}
                 </span>
@@ -127,12 +127,12 @@ function RoofTemplatesContent() {
           ) : (
             templates.map((t) => (
               <div key={t.id} className="rounded-xl border border-border bg-card p-4">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex justify-between gap-3 max-sm:flex-col sm:items-start">
                   <div className="min-w-0">
-                    <h3 className="truncate font-semibold text-foreground">{t.name}</h3>
+                    <h3 className="font-semibold sm:truncate text-foreground">{t.name}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">{t.areaName}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-3 max-sm:[&>span]:mr-auto">
                     <span className="text-sm font-semibold text-foreground">
                       {formatMoney(t.laborCost + t.materialCost)}
                     </span>

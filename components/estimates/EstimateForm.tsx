@@ -1286,7 +1286,7 @@ const SlideTrack = forwardRef<SlideTrackHandle, { enabled: boolean; labels: stri
                 aria-label={hasError ? `Show ${label} (needs attention)` : `Show ${label}`}
                 aria-current={active === i ? "true" : undefined}
                 onClick={() => goTo(i)}
-                className="flex h-6 items-center px-2"
+                className="flex h-6 min-h-6 items-center px-2"
               >
                 <span className={`block h-1.5 rounded-full transition-all ${
                   active === i
@@ -2161,7 +2161,7 @@ export function EstimateForm({
               e.preventDefault();
               void leaveForm(() => router.push(basePath));
             }}
-            className="shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
+            className="tap-area shrink-0 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)]">
             ← Estimates
           </Link>
           <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--doc-line)]" />

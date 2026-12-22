@@ -167,3 +167,66 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/*
+ * Touch sizes for phones (and touch tablets below the desktop breakpoint).
+ *
+ * Buttons and fields are at least 44px tall, whatever height class they
+ * carry: min-height wins over height. This sits in the base layer, so any
+ * `min-h-*` / `min-w-*` utility on an element still opts it out.
+ */
+@layer base {
+  @media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
+    button:not([role="switch"]),
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]),
+    a[class*="inline-flex"][class*="rounded"],
+    a[class*="inline-flex"][class*="border"] {
+      min-height: 44px;
+    }
+    /* Icon-only and round buttons need the width as well. */
+    button[class*="rounded-full"][class*="size-"],
+    button[aria-label]:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
+      min-width: 44px;
+    }
+    button[aria-label]:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    select {
+      max-width: 100%;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      width: 20px;
+      height: 20px;
+    }
+    /* A small standalone text link ("Payment history"): the tap area grows
+       to 44px while the text and the layout stay as they are. */
+    .tap-area {
+      position: relative;
+    }
+    .tap-area::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* iPhones zoom the page when a field's text is under 16px. Outside any
+   layer on purpose, so it wins over the text-xs / text-[13px] utilities. */
+@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

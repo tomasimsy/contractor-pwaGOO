@@ -350,7 +350,7 @@ function SubcontractorDetail() {
             <button type="button" onClick={toggleActive} className="text-muted-foreground hover:text-foreground">
               {sub.isActive ? "Deactivate" : "Reactivate"}
             </button>
-            <Link href={`/payroll?person=sub:${sub.id}`} className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90">
+            <Link href={`/payroll?person=sub:${sub.id}`} className="inline-flex items-center rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90">
               {row && row.owed > 0 ? `Pay ${money(row.owed)} in Payroll →` : "Open in Payroll →"}
             </Link>
           </div>
@@ -476,8 +476,8 @@ function SubcontractorDetail() {
                     No documents yet. Start with the W-9, insurance certificates and the signed agreement.
                   </p>
                 ) : (
-                  <table className="w-full text-left text-[13px]">
-                    <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold">
+                  <table className="w-full text-left text-[13px] max-sm:block max-sm:[&>tbody]:block">
+                    <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary max-sm:sr-only [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold">
                       <tr>
                         <th>Document</th>
                         <th className="hidden sm:table-cell">Details</th>
@@ -492,8 +492,8 @@ function SubcontractorDetail() {
                         const insurance = INSURANCE_DOCUMENT_TYPES.has(d.docType);
                         if (editDocId === d.id) {
                           return (
-                            <tr key={d.id} className="bg-muted/30">
-                              <td colSpan={4} className="px-3 py-2">
+                            <tr key={d.id} className="bg-muted/30 max-sm:block">
+                              <td colSpan={4} className="px-3 py-2 max-sm:block">
                                 <div className="mb-1 text-[12px] font-semibold text-foreground">{SUB_DOCUMENT_TYPE_LABEL[d.docType]}</div>
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                                   <label className="block">
@@ -530,8 +530,8 @@ function SubcontractorDetail() {
                           );
                         }
                         return (
-                          <tr key={d.id} className={`align-top ${old ? "text-muted-foreground" : ""}`}>
-                            <td className="px-3 py-2">
+                          <tr key={d.id} className={`align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] ${old ? "text-muted-foreground" : ""}`}>
+                            <td className="min-w-0 px-3 py-2 max-sm:col-span-2 max-sm:pb-0">
                               <a
                                 href={`/api/company-documents/download?path=${encodeURIComponent(d.storagePath)}`}
                                 target="_blank"
@@ -541,7 +541,7 @@ function SubcontractorDetail() {
                                 {SUB_DOCUMENT_TYPE_LABEL[d.docType]}
                               </a>
                               {old && <span className="ml-1.5 text-[11px]">older copy</span>}
-                              <div className="max-w-[16rem] truncate text-[11px] text-muted-foreground">
+                              <div className="text-[11px] text-muted-foreground max-sm:break-words sm:max-w-[16rem] sm:truncate">
                                 {d.name} · added {shortDate(d.createdAt)}
                               </div>
                             </td>
@@ -554,10 +554,11 @@ function SubcontractorDetail() {
                                   ? `${d.docType === "agreement" ? "Signed" : "Dated"} ${shortDate(d.issuedDate)}`
                                   : "—"}
                             </td>
-                            <td className={`whitespace-nowrap px-3 py-2 tabular-nums ${expired && !old ? "font-semibold text-danger" : ""}`}>
-                              {d.expirationDate ? shortDate(d.expirationDate) : "—"}
+                            <td className={`whitespace-nowrap px-3 py-2 tabular-nums max-sm:self-center ${expired && !old ? "font-semibold text-danger" : ""}`}>
+                              <span className="mr-1 text-[11px] font-normal text-muted-foreground sm:hidden">{d.expirationDate ? "Expires" : "No expiry date"}</span>
+                              {d.expirationDate ? shortDate(d.expirationDate) : <span className="max-sm:hidden">—</span>}
                             </td>
-                            <td className="whitespace-nowrap px-3 py-2 text-right text-[12px]">
+                            <td className="whitespace-nowrap px-3 py-2 text-right text-[12px] max-sm:py-0 max-sm:pr-1">
                               {removeDocId === d.id ? (
                                 <>
                                   <button type="button" onClick={() => removeDoc(d)} className="rounded-md bg-danger px-2 py-0.5 font-medium text-danger-foreground">Remove</button>
@@ -577,11 +578,11 @@ function SubcontractorDetail() {
                                         coverageAmount: d.coverageAmount != null ? String(d.coverageAmount) : "",
                                       });
                                     }}
-                                    className="text-primary hover:underline"
+                                    className="text-primary hover:underline max-sm:px-3"
                                   >
                                     Edit
                                   </button>
-                                  <button type="button" onClick={() => setRemoveDocId(d.id)} className="ml-2 text-muted-foreground hover:text-danger">
+                                  <button type="button" onClick={() => setRemoveDocId(d.id)} className="text-muted-foreground hover:text-danger max-sm:px-3 sm:ml-2">
                                     Remove
                                   </button>
                                 </>

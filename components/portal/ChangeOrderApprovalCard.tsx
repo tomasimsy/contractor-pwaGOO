@@ -126,7 +126,7 @@ export function ChangeOrderApprovalCard({ token, changeOrder }: { token: string;
             <button
               type="button"
               onClick={() => setReviewing(true)}
-              className="inline-flex h-6 items-center rounded border border-[#1f2429] px-2 text-[10.5px] font-medium text-[#1f2429] hover:bg-gray-50"
+              className="inline-flex h-6 items-center rounded border border-[#1f2429] px-2 max-sm:px-3 max-sm:text-[13px] text-[10.5px] font-medium text-[#1f2429] hover:bg-gray-50"
             >
               Review &amp; Approve
             </button>

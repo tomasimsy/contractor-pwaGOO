@@ -231,7 +231,7 @@ function SubcontractorsContent() {
               </button>
             ))}
           </div>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, trade or company" className={`${FIELD} max-w-64`} />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, trade or company" className={`${FIELD} sm:max-w-64`} />
         </div>
 
         {loading ? (
