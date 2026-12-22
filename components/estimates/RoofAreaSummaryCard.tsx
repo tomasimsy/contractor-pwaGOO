@@ -61,7 +61,10 @@ export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: {
   const hasImages = (area.beforePhotos?.length ?? 0) > 0 || (area.afterPhotos?.length ?? 0) > 0;
   const hasDetail = area.defect || area.location || area.correctiveAction || area.materialsIncluded;
   const hasQuantity = !!area.quantity;
-  const repairCost = area.estimatedRepairCost || areaSubtotal || area.areaTotal;
+  // Repair cost + this area's line items: the same area figure the
+  // customer sees on the portal and PDF (areaSubtotal = its line items).
+  // areaTotal is the legacy V1 figure, for areas with neither.
+  const repairCost = (area.estimatedRepairCost || 0) + areaSubtotal || area.areaTotal;
   const filledItems = items.filter(isFilledAreaLineItem);
   const costSplit = [
     { label: "Material", value: area.materialCost ?? 0 },

@@ -33,7 +33,8 @@ import { useToast } from "@/components/ui/useToast";
 import { useServices } from "@/components/providers/ServicesProvider";
 import type { DraftAreaLineItem } from "./RoofingAreaLineItemEditor";
 import { RoofingAreaLineItemEditor, type RoofingAreaLineItemEditorHandle } from "./RoofingAreaLineItemEditor";
-import { calculateAreaRepairCost } from "@/lib/services/financialCalculations";
+import { calculateAreaRepairCost, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { roofAreaSubtotal } from "@/lib/services/areaSubtotals";
 import { PhotoUploadError, uploadEstimatePhoto } from "@/lib/uploads/photoUpload";
 import { ROOFING_AREA_QUANTITY_UNITS, type RoofingAreaQuantityUnit } from "@/lib/services/roofingAreaService";
 import type { RoofingArea, RoofingPhoto } from "@/lib/services";
@@ -202,10 +203,14 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
     });
   }, [areas, areaLineItems]);
   const summaryFor = (area: (typeof areas)[number]) => {
-    const cost = calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0);
-    const itemCount = areaLineItems?.[area.id]?.length ?? 0;
+    const repairCost = calculateAreaRepairCost(area.materialCost ?? 0, area.laborCost ?? 0);
+    const items = areaLineItems?.[area.id] ?? [];
+    const itemCount = items.length;
+    // The area's full amount (repair cost + its line items), the same figure
+    // the estimate page, portal and PDF show for this area.
+    const cost = roofAreaSubtotal(repairCost, items.map((li) => ({ total: calculateLineItemTotal(li) })));
     const photoCount = (areaPhotos[area.id]?.before.length ?? 0) + (areaPhotos[area.id]?.after.length ?? 0);
-    return { cost, itemCount, photoCount, needsDetails: areaNeedsDetails(cost, itemCount) };
+    return { cost, itemCount, photoCount, needsDetails: areaNeedsDetails(repairCost, itemCount) };
   };
   useEffect(() => {
     const loadPhotos = async () => {
