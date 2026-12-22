@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ReceiptText, Search, Trash2, Image as ImageIcon } from "lucide-react";
+import { ReceiptText, Search, Trash2 } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -28,6 +28,7 @@ import { EXPENSE_TYPES, EXPENSE_TYPE_LABEL, PAID_BY_LABEL, type Expense, type Ex
 import type { Estimate } from "@/lib/services/estimateService";
 import type { UUID } from "@/lib/services/types";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -137,26 +138,70 @@ function ExpensesContent() {
     load();
   }, [load]);
 
+  /** Type (when the description is the title), vendor and method. */
+  const detailLine = (e: Expense) =>
+    [e.description ? EXPENSE_TYPE_LABEL[e.expenseType] : null, e.vendor, e.paymentMethod ? formatPaymentMethod(e.paymentMethod) : null]
+      .filter(Boolean)
+      .join(" · ");
+
+  const jobLink = (e: Expense) => {
+    const estimate = e.estimateId ? estimatesById[e.estimateId] : undefined;
+    const label = estimate ? [estimate.estimateNumber, estimate.title].filter(Boolean).join(" · ") || "Estimate" : null;
+    if (!e.projectId) return <span className="text-xs text-muted-foreground">{label ?? "—"}</span>;
+    return (
+      <Link href={`/projects/${e.projectId}`} className="tap-area text-xs font-medium text-primary hover:underline">
+        {label ?? "Project"}
+      </Link>
+    );
+  };
+
+  const receiptLink = (e: Expense) => {
+    const receipt = receiptsByExpense[e.id]?.[0];
+    if (!receipt) return <span className="text-xs text-muted-foreground">No receipt</span>;
+    return (
+      <a href={receipt.receiptFileUrl} target="_blank" rel="noreferrer" className="tap-area text-xs font-medium text-primary hover:underline">
+        View receipt
+      </a>
+    );
+  };
+
+  const statusLine = (e: Expense) => (
+    <>
+      {e.reimbursable && e.reimbursementStatus === "pending" && (
+        <div className="text-xs text-warning">Owed to {PAID_BY_LABEL[e.paidByType].toLowerCase()}</div>
+      )}
+      {!e.isPaid && <div className="text-xs text-danger">Unpaid</div>}
+    </>
+  );
+
+  const deleteButton = (e: Expense) => (
+    <button
+      type="button"
+      disabled={deletingId === e.id}
+      onClick={() => handleDelete(e)}
+      aria-label={`Delete ${money(e.amount)} expense`}
+      className="tap-area rounded-md p-1 text-muted-foreground hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+    >
+      <Trash2 className="size-3.5" />
+    </button>
+  );
+
   return (
     <PageContainer>
-      <PageHeader title="Expenses" description="Every project cost across the company." />
+      <PageHeader title="All expenses" description="Every project cost across the company." />
 
       {error && <div className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-      {/* One tight row at every width — four 2-line stat tiles used to
-          be a 2x2 grid on mobile (two full rows) with sm:p-3/text-lg
-          sizing meant for desktop, eating a large chunk of a phone
-          screen before any actual data appeared. */}
-      <dl className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-3">
+      <dl className="mb-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
         {[
           { label: "Total", value: totals?.total ?? 0 },
           { label: "Company paid", value: totals?.companyPaid ?? 0 },
           { label: "Owed back", value: totals?.outstandingReimbursements ?? 0 },
           { label: "Unpaid bills", value: totals?.unpaid ?? 0 },
         ].map((tile) => (
-          <div key={tile.label} className="rounded-lg border border-border bg-card p-1.5 sm:rounded-xl sm:p-3">
-            <dt className="truncate text-[9px] text-muted-foreground sm:text-xs">{tile.label}</dt>
-            <dd className="mt-0.5 truncate text-xs font-semibold text-foreground sm:text-lg">{money(tile.value)}</dd>
+          <div key={tile.label} className="bg-card px-3 py-2">
+            <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+            <dd className="text-base font-semibold tabular-nums text-foreground sm:text-lg">{money(tile.value)}</dd>
           </div>
         ))}
       </dl>
@@ -210,70 +255,64 @@ function ExpensesContent() {
           }
         />
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {expenses.map((e) => (
-            <li key={e.id} className="flex items-start justify-between gap-3 p-3 text-sm">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-foreground">{money(e.amount)}</span>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                    {EXPENSE_TYPE_LABEL[e.expenseType]}
-                  </span>
-                  {e.reimbursable && e.reimbursementStatus === "pending" && (
-                    <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning-foreground">
-                      Owed to {PAID_BY_LABEL[e.paidByType].toLowerCase()}
-                    </span>
-                  )}
-                  {!e.isPaid && <span className="rounded-full bg-danger/10 px-2 py-0.5 text-xs text-danger">Unpaid</span>}
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  {e.expenseDate}
-                  {e.vendor ? ` · ${e.vendor}` : ""}
-                  {e.paymentMethod ? ` · ${formatPaymentMethod(e.paymentMethod)}` : ""}
-                </div>
-                {e.description && <div className="mt-0.5 text-xs text-muted-foreground">{e.description}</div>}
-                {e.estimateId && estimatesById[e.estimateId] && (
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    Estimate: {estimatesById[e.estimateId].estimateNumber ?? "—"}
-                    {estimatesById[e.estimateId].title ? ` · ${estimatesById[e.estimateId].title}` : ""}
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          {/* Desktop table */}
+          <table className="hidden w-full text-left text-sm md:table">
+            <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:px-4 [&_th]:py-2 [&_th]:font-semibold">
+              <tr>
+                <th>Date</th>
+                <th>Expense</th>
+                <th>Job</th>
+                <th>Receipt</th>
+                <th className="text-right">Amount</th>
+                {canDelete && <th><span className="sr-only">Delete</span></th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {expenses.map((e) => (
+                <tr key={e.id} className="align-top hover:bg-muted/30">
+                  <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">{displayDate(e.expenseDate)}</td>
+                  <td className="px-4 py-2.5">
+                    <div className="font-medium text-foreground">{e.description || EXPENSE_TYPE_LABEL[e.expenseType]}</div>
+                    <div className="text-xs text-muted-foreground">{detailLine(e)}</div>
+                  </td>
+                  <td className="px-4 py-2.5">{jobLink(e)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5">{receiptLink(e)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                    <div className="font-semibold tabular-nums text-foreground">{money(e.amount)}</div>
+                    {statusLine(e)}
+                  </td>
+                  {canDelete && <td className="w-10 py-2 pr-3 text-right">{deleteButton(e)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Phone rows */}
+          <ul className="divide-y divide-border md:hidden">
+            {expenses.map((e) => (
+              <li key={e.id} className="px-3 py-2.5 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium text-foreground">{e.description || EXPENSE_TYPE_LABEL[e.expenseType]}</div>
+                    <div className="text-xs text-muted-foreground">{[displayDate(e.expenseDate), detailLine(e)].filter(Boolean).join(" · ")}</div>
                   </div>
-                )}
-                {(receiptsByExpense[e.id]?.length ?? 0) > 0 ? (
-                  <a
-                    href={receiptsByExpense[e.id][0].receiptFileUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    <ImageIcon className="size-3.5" /> View receipt
-                  </a>
-                ) : (
-                  <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground/60">
-                    <ImageIcon className="size-3.5" /> No receipt
+                  <div className="shrink-0 text-right">
+                    <div className="font-semibold tabular-nums text-foreground">{money(e.amount)}</div>
+                    {statusLine(e)}
                   </div>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-3">
-                {e.projectId && (
-                  <Link href={`/projects/${e.projectId}`} className="tap-area text-xs font-medium text-primary hover:underline">
-                    Project →
-                  </Link>
-                )}
-                {canDelete && (
-                  <button
-                    type="button"
-                    disabled={deletingId === e.id}
-                    onClick={() => handleDelete(e)}
-                    aria-label="Delete expense"
-                    className="rounded-md p-1 text-muted-foreground hover:bg-danger/10 hover:text-danger disabled:opacity-50"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <div className="min-w-0 truncate">{jobLink(e)}</div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {receiptLink(e)}
+                    {canDelete && deleteButton(e)}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {!loading && total > 0 && <ListPager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} />}

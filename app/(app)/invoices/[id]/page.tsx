@@ -26,6 +26,7 @@ import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import type { AuditLogEntry, PaymentStatus } from "@/lib/services";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate, displayDateTime } from "@/lib/formatDate";
 
 /** Invoices get their own blue so they never read as an estimate (which uses the slate ink). */
 const BAND = "bg-[#b4530e] text-white";
@@ -67,17 +68,15 @@ function daysPastDue(dueDate: string | null): number | null {
   return days > 0 ? days : null;
 }
 
-function MoneyCell({ label, value, sub, subTone = "muted", emphasis = false, first = false }: {
+function MoneyCell({ label, value, sub, subTone = "muted", emphasis = false }: {
   label: string;
   value: string;
   sub?: string | null;
   subTone?: "muted" | "danger";
   emphasis?: boolean;
-  /** The first cell sits flush with the strip's left edge; the rest are divided by a rule. */
-  first?: boolean;
 }) {
   return (
-    <div className={`min-w-0 py-2.5 sm:px-5 ${first ? "sm:pl-0" : ""}`}>
+    <div className={`min-w-0 py-2.5 sm:px-5`}>
       <div className="text-[12px] text-[var(--inv-muted)]">{label}</div>
       <div className={`text-lg font-bold tabular-nums sm:text-xl ${emphasis ? "text-[var(--inv-accent)]" : "text-[var(--inv-ink)]"}`}>{value}</div>
       {sub && <div className={`text-[12px] ${subTone === "danger" ? "text-danger" : "text-[var(--inv-muted)]"}`}>{sub}</div>}
@@ -370,8 +369,8 @@ function InvoiceDetailContent() {
             <p className="mt-0.5 text-[13px] text-[#fff4ea]">
               {[
                 project ? project.name : "No project",
-                invoice.issueDate ? `Issued ${invoice.issueDate}` : null,
-                invoice.dueDate ? `Due ${invoice.dueDate}` : null,
+                invoice.issueDate ? `Issued ${displayDate(invoice.issueDate)}` : null,
+                invoice.dueDate ? `Due ${displayDate(invoice.dueDate)}` : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -434,7 +433,7 @@ function InvoiceDetailContent() {
       {actionError && <div className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{actionError}</div>}
       {isClosedOut && (
         <div className="mt-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-          Closed out {new Date(invoice.closedOutAt!).toLocaleDateString()}
+          Closed out {displayDate(invoice.closedOutAt)}
           {invoice.closedOutReason === "paid" ? ", paid in full" : ""}. Hidden from the lists (see More › Closed out). Still counts in every report.
         </div>
       )}
@@ -455,7 +454,7 @@ function InvoiceDetailContent() {
 
       {/* Money strip, on a light blue tint */}
       <div className="mt-4 grid grid-cols-2 gap-x-6 rounded-xl bg-[var(--inv-tint)] px-4 sm:grid-cols-4 sm:gap-0 sm:px-0">
-        <MoneyCell label="Invoice total" value={formatMoney(invoice.total)} first />
+        <MoneyCell label="Invoice total" value={formatMoney(invoice.total)} />
         <div className="sm:border-l sm:border-[var(--inv-line)]">
           <MoneyCell label="Paid" value={formatMoney(summary?.totalPaid ?? 0)} sub={`${payments.length} ${payments.length === 1 ? "payment" : "payments"}`} />
         </div>
@@ -653,11 +652,11 @@ function InvoiceDetailContent() {
             <dl className="mt-2 space-y-1.5 text-sm tabular-nums">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Issued</dt>
-                <dd className="text-foreground">{invoice.issueDate ?? "—"}</dd>
+                <dd className="text-foreground">{displayDate(invoice.issueDate)}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Due</dt>
-                <dd className={pastDue ? "font-semibold text-danger" : "text-foreground"}>{invoice.dueDate ?? "—"}</dd>
+                <dd className={pastDue ? "font-semibold text-danger" : "text-foreground"}>{displayDate(invoice.dueDate)}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Project</dt>
@@ -765,7 +764,7 @@ function InvoiceDetailContent() {
                   <li key={entry.id} className="relative">
                     <span className="absolute -left-[21px] top-1 size-2.5 rounded-full bg-[var(--inv-accent)]" />
                     <div className="text-sm font-medium capitalize text-foreground">{entry.action.replace(/_/g, " ")}</div>
-                    <div className="text-xs text-muted-foreground">{new Date(entry.occurredAt).toLocaleString()}</div>
+                    <div className="text-xs text-muted-foreground">{displayDateTime(entry.occurredAt)}</div>
                   </li>
                 ))}
               </ol>

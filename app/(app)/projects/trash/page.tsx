@@ -22,6 +22,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
+import { displayDate } from "@/lib/formatDate";
 
 function TrashedProjectsContent() {
   const { projectService, clientService } = useServices();
@@ -94,7 +95,7 @@ function TrashedProjectsContent() {
                 <div className="font-medium text-foreground">{project.name}</div>
                 <div className="text-xs text-muted-foreground">
                   {project.clientId ? clientsById[project.clientId]?.name ?? "Unknown client" : "No client"}
-                  {" · "}Deleted {project.deletedAt ? new Date(project.deletedAt).toLocaleDateString() : "—"}
+                  {" · "}Deleted {displayDate(project.deletedAt)}
                 </div>
                 {project.deleteReason && <div className="mt-0.5 text-xs italic text-muted-foreground">&quot;{project.deleteReason}&quot;</div>}
               </div>

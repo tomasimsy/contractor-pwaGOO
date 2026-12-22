@@ -12,6 +12,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useDialog } from "@/components/ui/useDialog";
 import type { Estimate } from "@/lib/services/estimateService";
+import { displayDate } from "@/lib/formatDate";
 
 type Signature = NonNullable<Estimate["signature"]>;
 
@@ -269,7 +270,7 @@ export function SignaturePad({
           ) : (
             <div className="text-xl font-semibold text-foreground">{existingSignature.value}</div>
           )}
-          <div className="mt-2 text-[11px] text-muted-foreground">Signed on {new Date(existingSignature.date).toLocaleDateString()}</div>
+          <div className="mt-2 text-[11px] text-muted-foreground">Signed on {displayDate(existingSignature.date)}</div>
           <button
             type="button"
             onClick={() => {

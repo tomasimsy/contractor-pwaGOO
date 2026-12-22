@@ -20,6 +20,7 @@ import { recordInvoicePayment } from "./recordInvoicePayment";
 import { formatPaymentMethod } from "./paymentMethods";
 import { useServices } from "@/components/providers/ServicesProvider";
 import type { CustomerPayment } from "@/lib/services/paymentService";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -187,7 +188,7 @@ export const InvoicePaymentsPanel = forwardRef<InvoicePaymentsPanelRef, {
           {payments.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
-                <div className="text-sm tabular-nums text-[var(--doc-ink)]">{p.paymentDate}</div>
+                <div className="text-sm tabular-nums text-[var(--doc-ink)]">{displayDate(p.paymentDate)}</div>
                 <div className="truncate text-xs text-[var(--doc-muted)]">
                   {formatPaymentMethod(p.method)}
                   {p.referenceNumber ? ` · ${p.referenceNumber}` : ""}

@@ -9,6 +9,7 @@ import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
+import { displayDate } from "@/lib/formatDate";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
 import { TotalApprovalCard } from "@/components/portal/TotalApprovalCard";
 import {
@@ -863,7 +864,7 @@ export default async function CustomerPortalPage({
                           <span className="font-mono font-bold text-[#1f2429]">
                             #{inv.invoice_number ?? inv.id.slice(0, 8)}
                           </span>
-                          <span className="text-gray-500 truncate">Due: {inv.due_date ?? "—"}</span>
+                          <span className="text-gray-500 truncate">Due: {displayDate(inv.due_date)}</span>
                         </div>
                         <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                           isPaidInFull ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"

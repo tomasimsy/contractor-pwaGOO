@@ -19,6 +19,7 @@ import type { ChangeOrder, ChangeOrderLineItem } from "@/lib/services/changeOrde
 import type { Project } from "@/lib/services/projectService";
 import type { Estimate } from "@/lib/services/estimateService";
 import type { AuditLogEntry, ChangeOrderStatus } from "@/lib/services";
+import { displayDate, displayDateTime } from "@/lib/formatDate";
 
 const STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -150,7 +151,7 @@ function ChangeOrderDetailContent() {
         description={changeOrder.title}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={STATUS_TONE[changeOrder.status]}>{changeOrder.status}</Badge>
+            <Badge tone={STATUS_TONE[changeOrder.status]} className="capitalize">{changeOrder.status}</Badge>
             {canApprove && changeOrder.status === "pending" && (
               <>
                 <button type="button" onClick={handleApprove} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
@@ -192,11 +193,11 @@ function ChangeOrderDetailContent() {
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</dt>
-                <dd className="mt-0.5 text-foreground">{changeOrder.status}</dd>
+                <dd className="mt-0.5 capitalize text-foreground">{changeOrder.status}</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Approved</dt>
-                <dd className="mt-0.5 text-foreground">{changeOrder.approvedAt ? new Date(changeOrder.approvedAt).toLocaleDateString() : "—"}</dd>
+                <dd className="mt-0.5 text-foreground">{displayDate(changeOrder.approvedAt)}</dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</dt>
@@ -208,7 +209,7 @@ function ChangeOrderDetailContent() {
           <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
             <h2 className="mb-3 text-sm font-semibold text-foreground">Line Items</h2>
             {changeOrder.lineItems.length === 0 ? (
-              <EmptyState title="No itemized breakdown" description="This change order uses a flat amount." />
+              <p className="text-sm text-muted-foreground">Flat amount, no line items.</p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-sm">
@@ -277,7 +278,7 @@ function ChangeOrderDetailContent() {
                   <li key={entry.id} className="relative">
                     <span className="absolute -left-[21px] top-0.5 size-3 rounded-full bg-primary" />
                     <div className="text-sm font-medium capitalize text-foreground">{entry.action.replace(/_/g, " ")}</div>
-                    <div className="text-xs text-muted-foreground">{new Date(entry.occurredAt).toLocaleString()}</div>
+                    <div className="text-xs text-muted-foreground">{displayDateTime(entry.occurredAt)}</div>
                   </li>
                 ))}
               </ol>

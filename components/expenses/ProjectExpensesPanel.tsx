@@ -43,6 +43,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { PAID_BY_LABEL, type Expense, type CostEntry, type CostEntrySource } from "@/lib/services";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -298,7 +299,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                     )}
                   </div>
                   <div className="mt-1 text-xs text-[var(--doc-muted)] tabular-nums">
-                    {entry.date}
+                    {displayDate(entry.date)}
                     {entry.label ? ` · ${entry.label}` : ""}
                     {expense?.paymentMethod ? ` · ${formatPaymentMethod(expense.paymentMethod)}` : ""}
                     {expense && expense.paidByType !== "company" ? ` · paid by ${PAID_BY_LABEL[expense.paidByType].toLowerCase()}` : ""}

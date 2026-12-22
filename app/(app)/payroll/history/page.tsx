@@ -17,6 +17,7 @@ import type { CompanySettings } from "@/lib/company";
 import type { Employee } from "@/lib/services/employeeService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate } from "@/lib/formatDate";
 
 const INPUT =
   "h-8 rounded-lg border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -451,7 +452,7 @@ function HistoryContent() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-lg font-medium text-foreground">Payment history</div>
+            <h1 className="text-lg font-medium text-foreground">Payment history</h1>
             <div className="text-xs text-muted-foreground">Everything paid to employees, team members, subcontractors and agents</div>
             <HowItWorks guide={HOW_IT_WORKS.payrollHistory} className="mt-1.5" />
           </div>
@@ -591,7 +592,7 @@ function HistoryContent() {
                             <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
                           </button>
                         </td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{r.paidOn}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{displayDate(r.paidOn)}</td>
                         <td className="py-2 pr-3 max-[359px]:[overflow-wrap:anywhere]">
                           {r.personKey ? (
                           <Link href={`/payroll?person=${encodeURIComponent(r.personKey)}`} className="text-foreground hover:text-primary hover:underline">
@@ -799,7 +800,7 @@ function HistoryContent() {
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 text-[11px]">
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-neutral-500">Pay date</div>
-                      <div>{printRow.paidOn}</div>
+                      <div>{displayDate(printRow.paidOn)}</div>
                     </div>
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-neutral-500">Method</div>
@@ -998,7 +999,7 @@ function HistoryContent() {
                   <tbody>
                     {yearRows.map((r) => (
                       <tr key={r.id} className="border-b border-neutral-200 align-top">
-                        <td className="py-1.5 whitespace-nowrap">{r.paidOn}</td>
+                        <td className="py-1.5 whitespace-nowrap">{displayDate(r.paidOn)}</td>
                         <td className="py-1.5 whitespace-nowrap">{periodLabel(r.periodStart, r.periodEnd)}</td>
                         <td className="py-1.5">{r.parts ? r.parts.map((p) => `${p.label} ${money(p.amount)}`).join("; ") : r.jobLabel}</td>
                         <td className="py-1.5">{r.method}</td>

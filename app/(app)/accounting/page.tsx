@@ -67,6 +67,7 @@ import type { Project } from "@/lib/services/projectService";
 import type { PayeeRow } from "@/lib/services/payeeOwed";
 import { createSupabasePayeePaymentService } from "@/lib/services/supabase/payeePaymentService";
 import { supabase } from "@/lib/supabase/client";
+import { displayDate } from "@/lib/formatDate";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -389,7 +390,7 @@ function AccountingContent() {
       {/* ---------- 1. FINANCIAL SUMMARY ---------- */}
       <div className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-5">
         {summary.map((s) => (
-          <div key={s.label} className="bg-card px-3 py-2">
+          <div key={s.label} className="bg-card px-3 py-2 last:col-span-2 sm:last:col-span-1">
             <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               <s.icon className="size-3 shrink-0" /> {s.label}
             </div>
@@ -457,7 +458,7 @@ function AccountingContent() {
               {pageTx.map((t) => {
                 const body = (
                   <>
-                    <span className="text-[11px] tabular-nums text-muted-foreground">{t.date}</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{displayDate(t.date)}</span>
                     <span className="min-w-0 truncate text-xs font-medium text-foreground">{t.description}</span>
                     <span className="truncate text-[11px] text-muted-foreground">
                       {t.type}
@@ -539,7 +540,7 @@ function AccountingContent() {
                   <span className="min-w-0 truncate text-xs font-medium text-foreground">{r.customer}</span>
                   <span className="min-w-0 truncate text-[11px] text-muted-foreground">{r.project}</span>
                   <span className="truncate text-[11px] text-muted-foreground">{r.invoiceNumber}</span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">{r.dueDate}</span>
+                  <span className="text-[11px] tabular-nums text-muted-foreground">{displayDate(r.dueDate)}</span>
                   <span className="text-right text-xs tabular-nums text-muted-foreground">{money(r.total)}</span>
                   <span className={`text-right text-xs font-semibold tabular-nums ${r.daysPastDue > 0 ? "text-danger" : "text-foreground"}`}>
                     {money(r.balance)}

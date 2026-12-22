@@ -31,6 +31,7 @@ import {
   type CompanyDocument,
   type CompanyDocumentCategory,
 } from "@/lib/services/companyDocumentService";
+import { displayDate } from "@/lib/formatDate";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -366,12 +367,12 @@ function CompanyDocumentsContent() {
                       <Badge tone="neutral">{COMPANY_DOCUMENT_CATEGORY_LABEL[doc.category]}</Badge>
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs text-muted-foreground sm:table-cell">
-                      {doc.createdAt.slice(0, 10)}{doc.uploadedBy === profile?.userId ? " · You" : ""}
+                      {displayDate(doc.createdAt)}{doc.uploadedBy === profile?.userId ? " · You" : ""}
                     </td>
                     <td className="hidden px-3 py-2.5 text-xs md:table-cell">
                       {doc.expirationDate ? (
                         <span className={isExpired ? "font-medium text-danger" : "text-muted-foreground"}>
-                          {doc.expirationDate}{isExpired ? " (expired)" : ""}
+                          {displayDate(doc.expirationDate)}{isExpired ? " (expired)" : ""}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>

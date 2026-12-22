@@ -21,6 +21,8 @@ import { periodContaining, shortDate } from "@/lib/payPeriods";
 import { supabase } from "@/lib/supabase/client";
 import { createSupabasePayeePaymentService } from "@/lib/services/supabase/payeePaymentService";
 import type { PaymentRecord } from "@/lib/services/payeeOwed";
+import { displayDate } from "@/lib/formatDate";
+import { plainError } from "@/lib/plainError";
 
 const INPUT =
   "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
@@ -272,7 +274,7 @@ function TimesheetsContent() {
           setEmployeeId((prev) => prev || active[0]?.id || "");
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load timesheets.");
+        if (!cancelled) setError(plainError(err, "Couldn't load timesheets. Check your connection and refresh the page."));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -300,7 +302,7 @@ function TimesheetsContent() {
       );
       setSelected([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load entries.");
+      setError(plainError(err, "Couldn't load this week's hours. Refresh the page to try again."));
     }
   }, [timeEntryService, profile, employeeId, isSelf, week, employees]);
 
@@ -371,7 +373,7 @@ function TimesheetsContent() {
     const todayStr = localDate();
     const issues: ReviewIssue[] = [];
     for (const e of visibleEntries) {
-      const who = `${nameById.get(e.employeeId) ?? "Employee"} · ${e.workDate.slice(5)}`;
+      const who = `${nameById.get(e.employeeId) ?? "Employee"} · ${shortDate(e.workDate)}`;
       if (isOpenShift(e) && e.workDate < todayStr) {
         issues.push({ employeeId: e.employeeId, text: `${who}: still clocked in from an earlier day` });
       } else if (e.endedAt && (e.hours ?? 0) <= 0) {
@@ -392,7 +394,7 @@ function TimesheetsContent() {
         const bStart = new Date(b.startedAt as string).getTime();
         const bEnd = new Date(b.endedAt as string).getTime();
         if (aStart < bEnd && bStart < aEnd) {
-          issues.push({ employeeId: a.employeeId, text: `${nameById.get(a.employeeId) ?? "Employee"} · ${a.workDate.slice(5)}: two entries overlap` });
+          issues.push({ employeeId: a.employeeId, text: `${nameById.get(a.employeeId) ?? "Employee"} · ${shortDate(a.workDate)}: two entries overlap` });
         }
       }
     }
@@ -536,7 +538,7 @@ function TimesheetsContent() {
       await action();
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(plainError(err, "That didn't save. Check your connection and try again."));
     } finally {
       setBusy(false);
     }
@@ -810,7 +812,8 @@ function TimesheetsContent() {
               howItWorks={HOW_IT_WORKS.timesheets}
               actions={
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={openAdd} disabled={!filterEmployee} className={BUTTON}>
+                  {!filterEmployee && <span id="add-hours-hint" className="text-xs text-muted-foreground">Pick a person first</span>}
+                  <button type="button" onClick={openAdd} disabled={!filterEmployee} aria-describedby={filterEmployee ? undefined : "add-hours-hint"} className={BUTTON}>
                     <Plus className="mr-1 inline size-4" aria-hidden="true" />
                     Add hours
                   </button>
@@ -824,7 +827,7 @@ function TimesheetsContent() {
                   ←
                 </button>
                 <span className="min-w-[9rem] text-center font-medium text-foreground">
-                  {week[0].slice(5)} – {week[6].slice(5)}
+                  {shortDate(week[0])} – {shortDate(week[6])}
                 </span>
                 <button type="button" aria-label="Next week" onClick={() => setWeekStart((w) => shiftWeek(w, 1))} className={GHOST}>
                   →
@@ -953,7 +956,7 @@ function TimesheetsContent() {
             <div className="mt-6">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm">
-                  <span className="font-semibold text-foreground">{DAY_NAME(selectedDay)} {selectedDay}</span>
+                  <span className="font-semibold text-foreground">{DAY_NAME(selectedDay)} {shortDate(selectedDay)}</span>
                   <span className="text-muted-foreground">
                     {" "}· {dayHours.toFixed(2)} h · {filterEmployee ? (nameById.get(filterEmployee) ?? "Employee") : "all employees"}
                   </span>
@@ -1024,10 +1027,14 @@ function TimesheetsContent() {
           {isOffice ? (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-foreground">People</span>
-                <button type="button" onClick={openAdd} disabled={!filterEmployee} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:opacity-50">
-                  <Plus className="size-4" aria-hidden="true" /> Add hours
-                </button>
+                <h1 className="text-sm font-medium text-foreground">Timesheets</h1>
+                {filterEmployee ? (
+                  <button type="button" onClick={openAdd} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                    <Plus className="size-4" aria-hidden="true" /> Add hours
+                  </button>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Tap a person to add hours</span>
+                )}
               </div>
               <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
                 {officeRows.map((r) => (
@@ -1070,6 +1077,8 @@ function TimesheetsContent() {
                   <HowItWorks guide={HOW_IT_WORKS.timesheets} className="mt-1" />
                 </>
               ) : (
+                <>
+                <h1 className="sr-only">Timesheets</h1>
                 <select
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
@@ -1080,6 +1089,7 @@ function TimesheetsContent() {
                     <option key={e.id} value={e.id}>{e.name}</option>
                   ))}
                 </select>
+                </>
               )}
               <div className="text-xs text-muted-foreground">{payBasis}</div>
             </div>
@@ -1304,7 +1314,7 @@ function TimesheetsContent() {
                 <button type="button" aria-label="Previous week" onClick={() => setWeekStart((w) => shiftWeek(w, -1))} className="rounded-md border border-input px-2 py-0.5 text-sm">
                   ←
                 </button>
-                <span className="text-xs text-muted-foreground">{week[0].slice(5)} – {week[6].slice(5)}</span>
+                <span className="text-xs text-muted-foreground">{shortDate(week[0])} – {shortDate(week[6])}</span>
                 <button type="button" aria-label="Next week" onClick={() => setWeekStart((w) => shiftWeek(w, 1))} className="rounded-md border border-input px-2 py-0.5 text-sm">
                   →
                 </button>
@@ -1397,7 +1407,7 @@ function TimesheetsContent() {
           {/* The selected day's entries. */}
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-              <span>{DAY_NAME(selectedDay)} {selectedDay.slice(5)}</span>
+              <span>{DAY_NAME(selectedDay)} {shortDate(selectedDay)}</span>
               <span>{dayHours.toFixed(2)} h</span>
             </div>
             {isOffice && (
@@ -1570,7 +1580,7 @@ function TimesheetsContent() {
               </div>
             )}
             <div className="space-y-1 text-sm">
-              <div className="text-foreground">{detail.workDate}</div>
+              <div className="text-foreground">{displayDate(detail.workDate)}</div>
               {!isSelf && <div className="text-muted-foreground">{nameById.get(detail.employeeId) ?? "Employee"}</div>}
               <div className="text-muted-foreground">
                 {detail.startedAt && detail.endedAt ? `${clockTime(detail.startedAt)} – ${clockTime(detail.endedAt)}` : "Entered by hand"}

@@ -2167,9 +2167,9 @@ export function EstimateForm({
             ← Estimates
           </Link>
           <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--doc-line)]" />
-          <span className={`font-[family-name:var(--font-doc-display)] text-base font-semibold lg:text-lg ${title.trim() ? "text-[var(--doc-ink)]" : "text-[var(--doc-hint)]"}`}>
+          <h1 className={`font-[family-name:var(--font-doc-display)] text-base font-semibold lg:text-lg ${title.trim() ? "text-[var(--doc-ink)]" : "text-[var(--doc-hint)]"}`}>
             {title.trim() || "Untitled estimate"}
-          </span>
+          </h1>
           <div className="basis-full">
             <HowItWorks guide={HOW_IT_WORKS.estimateForm} className="-mt-1.5" />
           </div>

@@ -14,6 +14,7 @@ import { periodContaining, shiftPeriodDays, shortDate, type PeriodLength } from 
 import { Banknote } from "lucide-react";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate } from "@/lib/formatDate";
 
 function money(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -84,7 +85,7 @@ function MyPayContent() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-lg font-medium text-foreground">My pay</div>
+            <h1 className="text-lg font-medium text-foreground">My pay</h1>
             <HowItWorks guide={HOW_IT_WORKS.myPay} className="mt-0.5" />
           </div>
           <div className="flex items-center gap-1.5 text-sm">
@@ -125,7 +126,7 @@ function MyPayContent() {
           {me.payments.map((p) =>
             p.paymentKind === "adjustment" ? (
               <div key={p.id} className="flex items-center justify-between gap-2 border-b border-border py-2 text-sm text-muted-foreground">
-                <span className="min-w-0 truncate">{p.paidOn} · Correction</span>
+                <span className="min-w-0 truncate">{displayDate(p.paidOn)} · Correction</span>
                 <span className="shrink-0">{money(p.amount)}</span>
               </div>
             ) : (

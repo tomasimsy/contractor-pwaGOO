@@ -145,6 +145,7 @@ function PayStubContent() {
       <style>{`@media print { body * { visibility: hidden; } #pay-stub, #pay-stub * { visibility: visible; } #pay-stub { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; box-shadow: none; border: 0; } }`}</style>
       <div className="mx-auto mb-3 flex max-w-[800px] items-center justify-between gap-3 print:hidden">
         <div>
+          <h1 className="sr-only">Pay stub</h1>
           <Link href={isEmployee ? "/my-pay" : "/payroll/history"} className="tap-area text-[13px] text-primary hover:underline">
             ← {isEmployee ? "My pay" : "Payment history"}
           </Link>

@@ -16,6 +16,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SignaturePad } from "@/components/estimates/SignaturePad";
+import { displayDate } from "@/lib/formatDate";
 
 const SIGN_TIMEOUT_MS = 30_000;
 
@@ -46,7 +47,7 @@ export function SignEstimateForm({ token, signedValue, signedDate }: { token: st
           // eslint-disable-next-line @next/next/no-img-element
           <img src={signedValue} alt="Your signature" className="mx-auto mt-1 max-h-20" />
         )}
-        {signedDate && <p className="mt-2 text-xs text-muted-foreground">Signed {new Date(signedDate).toLocaleDateString()}</p>}
+        {signedDate && <p className="mt-2 text-xs text-muted-foreground">Signed {displayDate(signedDate)}</p>}
         <p className="mt-3 text-xs text-muted-foreground">
           {/* Thank you. This estimate is approved — no further action is needed. Contact us if anything looks wrong. */}
         </p>

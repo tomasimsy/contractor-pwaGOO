@@ -81,6 +81,7 @@ import type { AuditLogEntry, EstimateStatus, ChangeOrderStatus, EstimateFinancia
 import type { ScopeLine } from "@/lib/services/estimateService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { displayDate, displayDateTime } from "@/lib/formatDate";
 
 const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -735,7 +736,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 Signed total{" "}
                 <span className="text-[var(--doc-hint)]">
                   · {lastApproval && Math.abs(lastApproval.total - estimate.total) < 0.005
-                    ? `new total approved ${new Date(lastApproval.at).toLocaleDateString()}`
+                    ? `new total approved ${displayDate(lastApproval.at)}`
                     : "edited since"}
                 </span>
               </span>
@@ -979,7 +980,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       {notice && <div className="mb-4 rounded-xl bg-[var(--doc-notice)] px-4 py-3 text-sm font-medium text-[var(--doc-notice-text)]">{notice}</div>}
       {estimate.closedOutAt && (
         <div className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-          Closed out {new Date(estimate.closedOutAt).toLocaleDateString()}
+          Closed out {displayDate(estimate.closedOutAt)}
           {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. Hidden from Active
           (see Estimates › Closed out). Reopens on its own if the customer signs.
         </div>
@@ -1016,7 +1017,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <DocPill tone="neutral" className="capitalize">{estimate.estimateType || "Standard"}</DocPill>
     </div>
     <div className="text-[11px] text-[var(--doc-muted)] sm:text-xs">
-      {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {new Date(estimate.createdAt).toLocaleDateString()}
+      {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {displayDate(estimate.createdAt)}
     </div>
   </div>
 
@@ -1738,7 +1739,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                           {entry.action.replace(/_/g, " ")}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {new Date(entry.occurredAt).toLocaleString()}
+                          {displayDateTime(entry.occurredAt)}
                         </div>
                       </li>
                     ))}

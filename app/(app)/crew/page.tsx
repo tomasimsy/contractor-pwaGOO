@@ -12,6 +12,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { entryLaborCosts, type TimeEntry } from "@/lib/services/timeEntryService";
 import type { AssignedJob, Employee } from "@/lib/services/employeeService";
 import type { UUID } from "@/lib/services/types";
+import { shortDate } from "@/lib/payPeriods";
 
 const BUTTON_GHOST = "rounded-lg border border-input px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted";
 
@@ -194,7 +195,7 @@ function CrewContent() {
                 ←
               </button>
               <span className="text-sm font-semibold text-foreground">
-                {week[0]} – {week[6]}
+                {shortDate(week[0])} – {shortDate(week[6])}
               </span>
               <button type="button" aria-label="Next week" onClick={() => setWeekStart((w) => shiftWeek(w, 1))} className={BUTTON_GHOST}>
                 →

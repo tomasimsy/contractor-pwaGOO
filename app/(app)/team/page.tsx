@@ -65,6 +65,7 @@ import { supabase } from "@/lib/supabase/client";
 import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
 import { ROLES, hasPermission } from "@/lib/services/permissions";
 import type { Expense } from "@/lib/services/expenseService";
+import { useDialog } from "@/components/ui/useDialog";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const ROLE_LABEL = roleLabel;
@@ -186,6 +187,8 @@ function TeamContent() {
   const [invitePassword, setInvitePassword] = useState(generatePassword());
   const [inviteRole, setInviteRole] = useState<string>("field_lead");
   const [inviting, setInviting] = useState(false);
+  const closeInvite = () => !inviting && setShowInvite(false);
+  const inviteRef = useDialog(showInvite, closeInvite);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -219,6 +222,8 @@ function TeamContent() {
   const [renaming, setRenaming] = useState<{ id: string; first: string; last: string } | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameSaving, setRenameSaving] = useState(false);
+  const closeRename = () => !renameSaving && setRenaming(null);
+  const renameRef = useDialog(!!renaming, closeRename);
 
   const handleRename = useCallback(async () => {
     if (!renaming) return;
@@ -442,11 +447,11 @@ function TeamContent() {
       </section>
 
       {showInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !inviting && setShowInvite(false)}>
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeInvite}>
+          <div ref={inviteRef} role="dialog" aria-modal="true" aria-labelledby="invite-title" tabIndex={-1} className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg outline-none" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-foreground">Invite a team member</h3>
-              <button type="button" onClick={() => setShowInvite(false)} className="text-muted-foreground hover:text-foreground">
+              <h2 id="invite-title" className="text-sm font-bold text-foreground">Invite a team member</h2>
+              <button type="button" onClick={closeInvite} aria-label="Close" className="text-muted-foreground hover:text-foreground">
                 <X className="size-4" />
               </button>
             </div>
@@ -527,7 +532,8 @@ function TeamContent() {
         </div>
       )}
       {renaming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !renameSaving && setRenaming(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={closeRename}>
+          <div ref={renameRef} role="dialog" aria-modal="true" aria-labelledby="rename-title" tabIndex={-1} className="w-full max-w-sm outline-none">
           <form
             className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg"
             onClick={(e) => e.stopPropagation()}
@@ -537,8 +543,8 @@ function TeamContent() {
             }}
           >
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-foreground">Name</h3>
-              <button type="button" onClick={() => setRenaming(null)} className="text-muted-foreground hover:text-foreground" aria-label="Close">
+              <h2 id="rename-title" className="text-sm font-bold text-foreground">Name</h2>
+              <button type="button" onClick={closeRename} className="text-muted-foreground hover:text-foreground" aria-label="Close">
                 <X className="size-4" />
               </button>
             </div>
@@ -562,6 +568,7 @@ function TeamContent() {
               {renameSaving ? "Saving…" : "Save name"}
             </button>
           </form>
+          </div>
         </div>
       )}
       {dialog}

@@ -428,23 +428,23 @@ function ProjectDetailContent() {
                 return (
                   <Fragment key={job.key}>
                     <div
-                      role="button"
-                      tabIndex={0}
-                      aria-expanded={isOpen}
+                      // The chevron is the control for keyboards and screen readers;
+                      // a click anywhere on the row does the same.
                       onClick={() => setOpenJob(isOpen ? null : job.key)}
-                      onKeyDown={(ev) => {
-                        if (ev.key === "Enter" || ev.key === " ") {
-                          ev.preventDefault();
-                          setOpenJob(isOpen ? null : job.key);
-                        }
-                      }}
                       className={`flex cursor-pointer gap-2 border-t border-border px-3 py-2.5 first:border-t-0 hover:bg-muted/40 sm:first:border-t ${GRID} ${!e ? "bg-muted/30" : ""}`}
                     >
-                      <ChevronDown className={`mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform sm:mt-0 ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-label={`Details for ${e?.estimateNumber ?? "project-level costs"}`}
+                        className="tap-area mt-0.5 h-5 min-h-0 w-4 min-w-0 shrink-0 text-muted-foreground sm:mt-0"
+                      >
+                        <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                      </button>
                       <div className="min-w-0 flex-1">
                         {e ? (
                           <div className="flex flex-wrap items-center gap-x-1.5">
-                            <Link href={estimateHref(e)} onClick={(ev) => ev.stopPropagation()} className="font-medium text-primary hover:underline">
+                            <Link href={estimateHref(e)} onClick={(ev) => ev.stopPropagation()} className="tap-area font-medium text-primary hover:underline">
                               {e.estimateNumber ?? "Estimate"}
                             </Link>
                             <span className="truncate text-foreground">{e.title || "Untitled"}</span>
