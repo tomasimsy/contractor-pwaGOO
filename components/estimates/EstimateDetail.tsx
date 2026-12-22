@@ -34,6 +34,7 @@ import {
 } from "@/lib/email/emailTracking";
 import { EmailStatusChip } from "@/components/estimates/EmailStatusIndicator";
 import { supabase } from "@/lib/supabase/client";
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { resolvePortalOrigin, DEFAULT_ORIGIN } from "@/lib/portalDomain";
 import { getCompanyProfileById } from "@/lib/company";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
@@ -120,6 +121,10 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   const { profile, user } = useAuth();
   const canEditExpenses = usePermission("expense", "create");
   const canEditPayments = usePermission("payment", "create");
+
+  // The page, its panels and the profit figures read many of the same tables.
+  // First effect on the page, so it is on before any of them starts reading.
+  useEffect(() => shareReads(), [estimateId]);
 
   const [isLineItemsOpen, setIsLineItemsOpen] = useState(true);
 const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
