@@ -7,11 +7,12 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { buttonClass } from "@/components/ui/Button";
+import { NumberField } from "@/components/ui/NumberField";
 import { catalogItem, searchCatalog } from "@/lib/fieldCatalog";
 import { DEFAULT_LABOR_RATE, buildQuoteLines, quoteTotals, type QuoteLine, type QuoteMaterial } from "@/lib/quickQuote";
 
 const INPUT =
-  "h-8 w-full rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-[13px] text-[var(--doc-ink)] tabular-nums focus:border-[var(--doc-accent-strong)] focus:outline-none";
+  "h-11 lg:h-8 w-full rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 text-[13px] text-[var(--doc-ink)] tabular-nums focus:border-[var(--doc-accent-strong)] focus:outline-none";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 export function QuickQuotePanel({ techNames, onAdd, disabled }: {
@@ -59,7 +60,7 @@ export function QuickQuotePanel({ techNames, onAdd, disabled }: {
 
   return (
     <div className="border-t border-[var(--doc-line)] pt-3">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-baseline justify-between text-left">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full items-center lg:min-h-0 lg:items-baseline justify-between text-left">
         <span className="text-[13px] font-semibold text-[var(--doc-ink)]">Quick quote</span>
         <span className="text-xs text-[var(--doc-muted)]">{open ? "Hide" : "Catalog items, labor and travel"}</span>
       </button>
@@ -71,7 +72,7 @@ export function QuickQuotePanel({ techNames, onAdd, disabled }: {
               <ul className="absolute z-40 mt-1 max-h-64 w-full overflow-auto rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] shadow-sm">
                 {results.map((i) => (
                   <li key={i.id}>
-                    <button type="button" onClick={() => addMaterial(i.id)} className="grid w-full grid-cols-[3.5rem_1fr_auto] gap-2 px-2 py-1.5 text-left text-[13px] hover:bg-[var(--doc-accent-tint)]">
+                    <button type="button" onClick={() => addMaterial(i.id)} className="grid min-h-11 w-full grid-cols-[3.5rem_1fr_auto] items-center gap-2 px-2 py-1.5 lg:min-h-0 text-left text-[13px] hover:bg-[var(--doc-accent-tint)]">
                       <span className="tabular-nums text-[var(--doc-muted)]">{i.id}</span>
                       <span className="truncate">{i.name}{i.unit && <span className="text-[var(--doc-muted)]"> / {i.unit}</span>}</span>
                       <span className="tabular-nums">{money(i.price)}</span>
@@ -98,7 +99,7 @@ export function QuickQuotePanel({ techNames, onAdd, disabled }: {
                       <td className="py-1"><input type="number" min={0} step="any" value={m.quantity} onChange={(e) => setQty(m.sku, num(e.target.value))} aria-label={`Quantity of ${item.name}`} className={INPUT} /></td>
                       <td className="hidden py-1 text-right tabular-nums text-[var(--doc-muted)] sm:table-cell">{item.cost == null ? "—" : money(item.cost * m.quantity)}</td>
                       <td className="py-1 text-right tabular-nums">{money(item.price * m.quantity)}</td>
-                      <td className="py-1 text-right"><button type="button" onClick={() => setMaterials((p) => p.filter((x) => x.sku !== m.sku))} aria-label={`Remove ${item.name}`} className="px-1 text-[var(--doc-muted)] hover:text-[var(--doc-danger)]">×</button></td>
+                      <td className="py-1 text-right"><button type="button" onClick={() => setMaterials((p) => p.filter((x) => x.sku !== m.sku))} aria-label={`Remove ${item.name}`} className="min-h-11 px-2 text-[var(--doc-muted)] hover:text-[var(--doc-danger)] lg:min-h-0 lg:px-1">×</button></td>
                     </tr>
                   );
                 })}
@@ -111,13 +112,13 @@ export function QuickQuotePanel({ techNames, onAdd, disabled }: {
               <input type="number" min={1} value={techs} onChange={(e) => { setTechsTouched(true); setTechs(Math.max(1, Math.round(num(e.target.value)))); }} className={INPUT} />
             </label>
             <label className="text-xs text-[var(--doc-muted)]">Labor hrs each
-              <input type="number" min={0} step="0.25" value={laborHours} onChange={(e) => setLaborHours(num(e.target.value))} className={INPUT} />
+              <NumberField min={0} step="0.25" value={laborHours} onValueChange={(n) => setLaborHours(Math.max(0, n))} className={INPUT} />
             </label>
             <label className="text-xs text-[var(--doc-muted)]">Travel hrs each
-              <input type="number" min={0} step="0.25" value={travelHours} onChange={(e) => setTravelHours(num(e.target.value))} className={INPUT} />
+              <NumberField min={0} step="0.25" value={travelHours} onValueChange={(n) => setTravelHours(Math.max(0, n))} className={INPUT} />
             </label>
             <label className="text-xs text-[var(--doc-muted)]">Rate $/hr
-              <input type="number" min={0} step="1" value={rate} onChange={(e) => setRate(num(e.target.value))} className={INPUT} />
+              <NumberField min={0} step="1" value={rate} onValueChange={(n) => setRate(Math.max(0, n))} className={INPUT} />
             </label>
           </div>
           <p className="text-xs text-[var(--doc-muted)]">
@@ -129,7 +130,7 @@ export function QuickQuotePanel({ techNames, onAdd, disabled }: {
               <span className="font-semibold tabular-nums">{money(totals.sell)}</span>
               <span className="text-[var(--doc-muted)]"> sell · materials cost {money(totals.cost)}</span>
             </div>
-            <button type="button" disabled={disabled || !lines.length} onClick={add} className={buttonClass("primary", "h-8")}>
+            <button type="button" disabled={disabled || !lines.length} onClick={add} className={buttonClass("primary", "h-11 lg:h-8")}>
               Add to estimate
             </button>
           </div>
