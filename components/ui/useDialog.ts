@@ -23,12 +23,17 @@ const FOCUSABLE =
 
 /** Keyboard behaviour for a pop-up: focus moves in when it opens, Tab stays
  * inside, Escape closes it, and focus returns to the opener afterwards. Put the
- * ref on the panel together with role="dialog", aria-modal and tabIndex={-1}. */
-export function useDialog(open: boolean, onClose: () => void) {
+ * ref on the panel together with role="dialog", aria-modal and tabIndex={-1}.
+ *
+ * `modal: false` is for a panel beside a page that stays usable: Tab may leave
+ * it. Escape and returning focus work the same. */
+export function useDialog(open: boolean, onClose: () => void, { modal = true }: { modal?: boolean } = {}) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
+  const trap = useRef(modal);
   useEffect(() => {
     close.current = onClose;
+    trap.current = modal;
   });
 
   useEffect(() => {
@@ -46,7 +51,7 @@ export function useDialog(open: boolean, onClose: () => void) {
         close.current();
         return;
       }
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || !trap.current) return;
       const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
       if (items.length === 0) {
         e.preventDefault();

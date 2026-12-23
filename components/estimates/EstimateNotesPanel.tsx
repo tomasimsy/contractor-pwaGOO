@@ -21,27 +21,40 @@ function formatWhen(iso: string): string {
   return displayDateTime(iso);
 }
 
+/** What someone was typing when they left the panel, by estimate. Flipping to
+ * the next estimate or pressing Back must not throw a half-written note away. */
+const unsaved = new Map<string, { draft: string; editingId: string | null; editDraft: string }>();
+
 export function EstimateNotesPanel({
   companyId,
   estimateId,
   currentUserId,
   currentUserLabel,
+  embedded = false,
 }: {
   companyId: string;
   estimateId: string;
   currentUserId: string | null;
   currentUserLabel: string | null;
+  /** Always open, with no frame or heading: for a tab that is only this. */
+  embedded?: boolean;
 }) {
+  const kept = unsaved.get(estimateId);
   const [notes, setNotes] = useState<EstimateNote[] | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(kept?.draft ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(kept?.editingId ?? null);
+  const [editDraft, setEditDraft] = useState(kept?.editDraft ?? "");
   const [editSaving, setEditSaving] = useState(false);
   // Collapsed by default, same as the Activity Timeline below it.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded || !!kept);
+
+  useEffect(() => {
+    if (draft.trim() || editingId) unsaved.set(estimateId, { draft, editingId, editDraft });
+    else unsaved.delete(estimateId);
+  }, [estimateId, draft, editingId, editDraft]);
 
   const load = useCallback(async () => {
     const knownUsers = currentUserId && currentUserLabel ? { [currentUserId]: currentUserLabel } : {};
@@ -103,8 +116,9 @@ export function EstimateNotesPanel({
   }
 
   return (
-    <section className="rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)]">
+    <section className={embedded ? undefined : "rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)]"}>
       {/* Header — the whole row toggles the notes open and closed */}
+      {!embedded && (
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -119,10 +133,11 @@ export function EstimateNotesPanel({
           <ChevronDown aria-hidden="true" className={`size-4 text-[var(--doc-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
+      )}
 
       {/* Content */}
       {open && (
-      <div className="p-3.5">
+      <div className={embedded ? undefined : "p-3.5"}>
         {/* Add Note */}
         <div className="mb-3 space-y-1.5">
           <div className="relative">
@@ -130,8 +145,9 @@ export function EstimateNotesPanel({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Write a note…"
-              rows={2}
-              className="w-full resize-none rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 pr-20 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:bg-[var(--doc-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--doc-accent)]/20 transition-all"
+              aria-label="New note"
+              rows={embedded ? 3 : 2}
+              className="block w-full resize-none rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 pr-20 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] focus:border-[var(--doc-accent)] focus:bg-[var(--doc-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--doc-accent)]/20 transition-all"
             />
             <button
               type="button"
@@ -158,7 +174,7 @@ export function EstimateNotesPanel({
             <p className="text-xs text-[var(--doc-hint)]">Add your first note above</p>
           </div>
         ) : (
-          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          <div className={embedded ? "space-y-2" : "space-y-2 max-h-64 overflow-y-auto pr-1"}>
             {notes.map((note) => {
               const isEditing = editingId === note.id;
               return (

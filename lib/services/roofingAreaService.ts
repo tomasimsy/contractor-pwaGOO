@@ -132,6 +132,10 @@ export interface RoofingAreaService {
    */
   listForEstimate(estimateId: UUID, withPhotos?: boolean): Promise<RoofingArea[]>;
 
+  /** Area names of many estimates in one read, in area order. For list rows.
+   * Estimates with no areas are left out; empty input makes no request. */
+  listNamesForEstimates(estimateIds: UUID[]): Promise<Map<UUID, string[]>>;
+
   /**
    * Fetch a single roof area by ID.
    */
