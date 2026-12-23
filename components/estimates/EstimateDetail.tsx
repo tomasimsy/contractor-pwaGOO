@@ -369,6 +369,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           estimatePhotoService.getForEstimate(e.id).catch(() => ({ before: [], after: [] })),
         ]);
         setEstimatePhotos(estimatePhotoResult);
+        setActivity(history);
         setScopeLines(scope);
         setHasExpenses(estimateExpenses.length > 0);
         // Roof areas and each area's line items feed the per-area cards.
@@ -971,7 +972,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <span className="text-[var(--doc-muted)]">No client</span>
     )}
     {client?.phone && (
-      <a href={`tel:${client.phone}`} className="text-[var(--doc-muted)] hover:underline">
+      <a href={`tel:${client.phone}`} className="inline-flex min-h-6 items-center text-[var(--doc-muted)] hover:underline max-lg:min-h-11">
         {client.phone}
       </a>
     )}
@@ -1528,7 +1529,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               ) : activity.length === 0 ? (
                 <p className="text-xs text-muted-foreground italic">No recent activity.</p>
               ) : (
-                <div className="max-h-80 overflow-y-auto pr-1">
+                <div role="region" aria-label="Activity Timeline" tabIndex={0} className="max-h-80 overflow-y-auto pl-2 pr-1">
                   <ol className="space-y-3 border-l-2 border-border/80 pl-3.5">
                     {activity.map((entry) => (
                       <li key={entry.id} className="relative">
