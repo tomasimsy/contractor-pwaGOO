@@ -12,12 +12,16 @@
  * lib/services/estimateService.ts for exactly what each lifecycle
  * means and why "completed"/"archived" read the estimate's PROJECT
  * status rather than a duplicated flag on the estimate itself).
+ *
+ * The URL holds the whole view (lib/estimateListUrl.ts). A click on a row
+ * opens the quick-review drawer over the list; the full page is one click
+ * further, or a Ctrl/Cmd-click on the row's title.
  */
 import { buttonClass } from "@/components/ui/Button";
 import { formatMoney } from "@/lib/format";
-import { Suspense, useEffect, useRef, useState, useCallback } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, useCallback, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -25,20 +29,30 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { EstimateStatus } from "@/lib/services";
 import { supabase } from "@/lib/supabase/client";
-import { isStaleDraft } from "@/components/estimates/estimateStatus";
+import { NEXT_STEP, STATUS_LABEL, STATUS_TEXT, closedOutText, isStaleDraft, typeAndAreas } from "@/components/estimates/estimateStatus";
+import { EstimateDrawer } from "@/components/estimates/EstimateDrawer";
+import { DRAWER_SPACE } from "@/components/ui/Drawer";
+import {
+  estimateHref,
+  listHref,
+  readListView,
+  rememberLeftList,
+  takeScrollFor,
+  writeListView,
+  type EstimateListView,
+  type EstimateSort,
+  type EstimateTab,
+  type EstimateTypeFilter,
+} from "@/lib/estimateListUrl";
 import { getEmailStatusesForEstimates, type EstimateEmailStatus } from "@/lib/email/emailTracking";
 import { FieldReportsList } from "@/components/estimates/FieldReportsList";
 import { EmailStatusChip, EmailStatusLegend } from "@/components/estimates/EmailStatusIndicator";
 import { displayDate } from "@/lib/formatDate";
 
-type SortKey = "createdAt" | "updatedAt" | "total" | "estimateNumber";
-type Lifecycle = "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all" | "field";
-
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
-const LIFECYCLE_TABS: { key: Lifecycle; label: string }[] = [
+const LIFECYCLE_TABS: { key: EstimateTab; label: string }[] = [
   { key: "all", label: "All" },
   { key: "draft", label: "Drafts" },
   { key: "sent", label: "Sent" },
@@ -49,46 +63,13 @@ const LIFECYCLE_TABS: { key: Lifecycle; label: string }[] = [
 ];
 
 /** Less common views, behind the More button. */
-const MORE_TABS: { key: Lifecycle; label: string }[] = [
+const MORE_TABS: { key: EstimateTab; label: string }[] = [
   { key: "rejected", label: "Declined" },
   { key: "archived", label: "Archived" },
   // Unanswered estimates closed by the nightly job, or closed by hand.
   // Every other tab leaves them out.
   { key: "closed_out", label: "Closed out" },
 ];
-
-const CLOSE_OUT_REASON_LABEL: Record<string, string> = {
-  no_response: "no reply",
-  manual: "closed by hand",
-  paid: "paid",
-};
-
-/** What the estimate needs from you next, shown under its status. */
-const NEXT_STEP: Partial<Record<EstimateStatus, string>> = {
-  draft: "Send to customer",
-  sent: "Waiting on customer",
-  viewed: "Waiting on customer",
-  approved: "Convert to invoice",
-};
-
-/** The row's status word: colour carries meaning, no pill (same as the invoice list). */
-const STATUS_TEXT: Record<EstimateStatus, string> = {
-  draft: "text-muted-foreground",
-  sent: "text-warning",
-  viewed: "text-warning",
-  approved: "text-success",
-  rejected: "text-danger",
-  converted_to_invoice: "text-success",
-};
-
-const STATUS_LABEL: Record<EstimateStatus, string> = {
-  draft: "Draft",
-  sent: "Sent",
-  viewed: "Viewed",
-  approved: "Approved",
-  rejected: "Rejected",
-  converted_to_invoice: "Invoiced",
-};
 
 type EstimateProfit = { netProfit: number; margin: number } | null;
 
@@ -118,22 +99,36 @@ function usePageSize(): number {
   return size;
 }
 
-/** Roofing estimates open in the roofing editor, standard ones in the standard editor. */
-function detailHref(estimate: Row) {
-  return estimate.estimateType === "roofing" ? `/estimates-roof/${estimate.id}` : `/estimates/${estimate.id}`;
+/** Status word, then what it waits on. Shared by the table and the phone rows. */
+function StatusWord({ estimate, emailStatus }: { estimate: Row; emailStatus: EstimateEmailStatus | undefined }) {
+  const stale = isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt;
+  return (
+    <span className="whitespace-nowrap">
+      <span className={`font-semibold ${STATUS_TEXT[estimate.status]}`}>{STATUS_LABEL[estimate.status]}</span>
+      {stale && <span className="font-semibold text-danger"> · Stale</span>}
+      {emailStatus && <EmailStatusChip status={emailStatus} tone="plain" className="ml-2 text-[11px]" />}
+    </span>
+  );
 }
 
 function EstimatesListContent() {
-  const router = useRouter();
-  const { estimateService, financialEngine } = useServices();
+  const { estimateService, financialEngine, roofingAreaService } = useServices();
   const { profile } = useAuth();
 
-  const [lifecycle, setLifecycle] = useState<Lifecycle>("all");
   const searchParams = useSearchParams();
-  const [typeFilter, setTypeFilter] = useState<"all" | "standard" | "roofing">(() => {
-    const t = searchParams.get("type");
-    return t === "roofing" || t === "standard" ? t : "all";
-  });
+  const view = useMemo(() => readListView(new URLSearchParams(searchParams.toString())), [searchParams]);
+  const { tab: lifecycle, type: typeFilter, sort: sortKey, q: search, page, open: openId } = view;
+
+  /** Native history: router.push would refetch the page from the server for a UI-only change. */
+  const go = useCallback((changes: Partial<EstimateListView>, how: "push" | "replace" = "replace") => {
+    const next = { ...readListView(new URLSearchParams(window.location.search)), ...changes };
+    const url = listHref(writeListView(next));
+    if (how === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }, []);
+  /** A new filter starts at page 1 and closes the drawer: its estimate may not be in the new list. */
+  const setFilter = useCallback((changes: Partial<EstimateListView>) => go({ page: 1, open: null, ...changes }), [go]);
+
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -144,10 +139,18 @@ function EstimatesListContent() {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [moreOpen]);
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState(""); // debounced
-  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState(search);
+  // The box is typed into faster than the URL follows. When the URL's search
+  // changes to something the box did not send (Back, a menu link), show it.
+  const [sentSearch, setSentSearch] = useState(search);
+  const [prevSearch, setPrevSearch] = useState(search);
+  if (prevSearch !== search) {
+    setPrevSearch(search);
+    if (search !== sentSearch) {
+      setSentSearch(search);
+      setSearchInput(search);
+    }
+  }
   const pageSize = usePageSize();
 
   const [rows, setRows] = useState<Row[]>([]);
@@ -184,25 +187,38 @@ function EstimatesListContent() {
   // fires its own query immediately (they're discrete clicks), but
   // typing shouldn't issue a query per keystroke.
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), 300);
+    const q = searchInput.trim();
+    if (q === search) return;
+    const t = setTimeout(() => {
+      setSentSearch(q);
+      setFilter({ q });
+    }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search, setFilter]);
 
-  // Any filter/sort/search/page-size change invalidates the current
-  // page number — jumping back to 1 avoids landing on a now-nonexistent
-  // page (e.g. "page 4" after switching to a tab with only 1 page).
-  const filtersKey = `${lifecycle}|${typeFilter}|${sortKey}|${search}|${pageSize}`;
-  // State, not a ref, so the comparison can run during render (React
-  // Compiler forbids reading refs during render). Setting state while
-  // rendering is React's supported pattern for resetting derived state.
-  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
-  if (prevFiltersKey !== filtersKey) {
-    setPrevFiltersKey(filtersKey);
-    if (page !== 1) setPage(1);
-  }
+  // Names of the roof areas on this page's roofing estimates, one read.
+  const [areasById, setAreasById] = useState<Map<string, string[]>>(new Map());
+  useEffect(() => {
+    const roofing = rows.filter((r) => r.estimateType === "roofing").map((r) => r.id);
+    if (roofing.length === 0) return;
+    let cancelled = false;
+    roofingAreaService
+      .listNamesForEstimates(roofing)
+      .then((names) => !cancelled && setAreasById(names))
+      .catch(() => {}); // the row then says only "Roofing"
+    return () => {
+      cancelled = true;
+    };
+  }, [rows, roofingAreaService]);
+
+  /** Set when stepping past the end of a page: which row to open once the next page is in. */
+  const stepInto = useRef<"first" | "last" | null>(null);
+  /** The newest request. A slower, older answer must not replace it. */
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
     if (!profile?.companyId || lifecycle === "field") return;
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
@@ -216,23 +232,95 @@ function EstimatesListContent() {
         page,
         pageSize,
       });
+      if (request !== latest.current) return;
       setRows(result.rows);
       setTotal(result.total);
+      const edge = stepInto.current;
+      stepInto.current = null;
+      const target = edge === "last" ? result.rows.at(-1) : result.rows[0];
+      if (edge && target) go({ open: target.id });
       // Scoped to just this page's estimate ids — not the company's
       // whole email history (see getEmailStatusesForEstimates's doc
       // comment).
       getEmailStatusesForEstimates(supabase, result.rows.map((r) => r.id)).then(setEmailStatusById);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load estimates.");
+      if (request !== latest.current) return;
+      stepInto.current = null;
+      const message = err instanceof Error ? err.message : "Failed to load estimates.";
+      // A saved link can point past the last page of a list that has shrunk.
+      if (page > 1 && /range not satisfiable/i.test(message)) go({ page: 1 });
+      else setError(message);
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
-  }, [estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
+  }, [go, estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  // Leaving for an estimate's full page: note where the list was, for the way back.
+  const listQuery = writeListView({ ...view, open: null });
+  function onLinkClick(e: ReactMouseEvent) {
+    const path = (e.target as Element).closest("a")?.pathname ?? "";
+    const id = /^\/estimates(?:-roof)?\/([0-9a-f-]{36})/i.exec(path)?.[1];
+    if (id) rememberLeftList({ estimateId: id, query: listQuery, scrollY: window.scrollY });
+  }
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || rows.length === 0) return;
+    restored.current = true;
+    const y = takeScrollFor(listQuery);
+    if (y) window.scrollTo(0, y);
+  }, [rows, listQuery]);
+
+  // The drawer.
+  const openIndex = openId ? rows.findIndex((r) => r.id === openId) : -1;
+  const pushedOver = useRef<string | null>(null);
+  function openDrawer(id: string) {
+    if (openId) return go({ open: id });
+    pushedOver.current = listQuery;
+    go({ open: id }, "push");
+  }
+  /** Opens the drawer on a plain click; Ctrl/Cmd/Shift-click keeps the link's own behaviour. */
+  function onTitleClick(e: ReactMouseEvent, id: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openDrawer(id);
+  }
+  /** The rest of the row. Links inside it do their own thing. */
+  function onRowClick(e: ReactMouseEvent, id: string) {
+    if (!(e.target as Element).closest("a, button")) openDrawer(id);
+  }
+  function closeDrawer() {
+    stepInto.current = null;
+    // Undo the entry that opening added, unless the list has moved on since.
+    if (pushedOver.current === listQuery) window.history.back();
+    else go({ open: null });
+    pushedOver.current = null;
+  }
+  function step(by: 1 | -1) {
+    const next = rows[openIndex + by];
+    if (next) return go({ open: next.id });
+    stepInto.current = by === 1 ? "first" : "last";
+    go({ page: page + by });
+  }
+  const canPrev = !loading && openIndex >= 0 && (openIndex > 0 || page > 1);
+  const canNext = !loading && openIndex >= 0 && (page - 1) * pageSize + openIndex + 1 < total;
+
+  // Keep the open row in view while stepping, and put focus on it after closing.
+  const lastOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (openId) {
+      lastOpen.current = openId;
+      document.querySelector(`[data-estimate="${CSS.escape(openId)}"]`)?.scrollIntoView({ block: "nearest" });
+    } else if (lastOpen.current) {
+      const links = document.querySelectorAll<HTMLElement>(`[data-estimate="${CSS.escape(lastOpen.current)}"] a`);
+      [...links].find((a) => a.getClientRects().length > 0)?.focus({ preventScroll: true });
+      lastOpen.current = null;
+    }
+  }, [openId, rows]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -249,13 +337,14 @@ function EstimatesListContent() {
   })();
 
   return (
+<div className={openId ? DRAWER_SPACE : undefined} onClickCapture={onLinkClick}>
 <PageContainer>
   <PageHeader
     title="Estimates"
     description="Every proposal, across every project."
     actions={
       <div className="flex items-center gap-1.5 sm:gap-2">
-        <Link href="/estimates/trash" className={buttonClass("secondary")}>
+        <Link href="/estimates/trash" aria-label="Deleted estimates" className={buttonClass("secondary")}>
           <Trash2 className="size-3.5" /> <span className="hidden xs:inline">Deleted</span>
         </Link>
         <Link href={typeFilter === "roofing" ? "/estimates-roof/new" : "/estimates/new"} className={buttonClass("primary")}>
@@ -276,7 +365,7 @@ function EstimatesListContent() {
       <button
         key={tab.key}
         type="button"
-        onClick={() => setLifecycle(tab.key)}
+        onClick={() => setFilter({ tab: tab.key })}
         className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
           lifecycle === tab.key
             ? "bg-primary text-primary-foreground"
@@ -311,7 +400,7 @@ function EstimatesListContent() {
               type="button"
               role="menuitem"
               onClick={() => {
-                setLifecycle(tab.key);
+                setFilter({ tab: tab.key });
                 setMoreOpen(false);
               }}
               className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-semibold ${
@@ -345,7 +434,7 @@ function EstimatesListContent() {
     <select
       value={typeFilter}
       aria-label="Estimate type"
-      onChange={(e) => setTypeFilter(e.target.value as "all" | "standard" | "roofing")}
+      onChange={(e) => setFilter({ type: e.target.value as EstimateTypeFilter })}
       className="h-[34px] flex-1 min-w-0 rounded-lg border border-border bg-card px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
     >
       <option value="all">All Types</option>
@@ -357,7 +446,7 @@ function EstimatesListContent() {
     <select
       value={sortKey}
       aria-label="Sort estimates"
-      onChange={(e) => setSortKey(e.target.value as SortKey)}
+      onChange={(e) => setFilter({ sort: e.target.value as EstimateSort })}
       className="h-[34px] flex-1 min-w-0 rounded-lg border border-border bg-card px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
     >
       <option value="createdAt">Newest</option>
@@ -382,47 +471,65 @@ function EstimatesListContent() {
     <>
       {/* Key to the email status colors, only when something on this page has one. */}
       {Object.keys(emailStatusById).length > 0 && <EmailStatusLegend className="mb-2" />}
-      {/* Desktop table: the invoice list's look, so the two lists read the same. */}
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
-        <table className="w-full text-left text-[13px]">
-          <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:px-4 [&_th]:py-2 [&_th]:font-semibold">
+      {/* Table: the invoice list's look, so the two lists read the same. Its
+          columns follow the space it has, not the screen: beside the open
+          drawer the client moves under the title and the rest give way. */}
+      <div className="@container hidden sm:block">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <table className="w-full table-fixed text-left text-[13px]">
+          <thead className="bg-primary/10 text-[11px] uppercase tracking-wide text-primary [&_th]:px-3 [&_th]:py-1.5 [&_th]:font-semibold">
             <tr>
               <th>Estimate</th>
-              <th>Client · project</th>
-              <th>Status</th>
-              <th className="hidden md:table-cell">Created</th>
-              <th className="hidden md:table-cell">Updated</th>
-              {showProfit && <th className="text-right">Profit (margin)</th>}
-              <th className="text-right">Total</th>
+              <th className="hidden @4xl:table-cell">Client · job</th>
+              <th className="w-[150px]">Status</th>
+              <th className="hidden w-[24%] @2xl:table-cell">Type · areas</th>
+              <th className="hidden w-[108px] @4xl:table-cell">Updated</th>
+              {showProfit && <th className="hidden w-[150px] text-right @2xl:table-cell">Profit (margin)</th>}
+              <th className="w-[112px] text-right">Total</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-border [&_td]:px-3 [&_td]:py-1.5">
             {rows.map((estimate) => {
-              const emailStatus = emailStatusById[estimate.id];
-              const nextStep = estimate.closedOutAt ? null : NEXT_STEP[estimate.status];
-              const stale = isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt;
+              const waiting = estimate.closedOutAt
+                ? closedOutText(estimate.closedOutAt, estimate.closedOutReason)
+                : NEXT_STEP[estimate.status];
+              const areas = typeAndAreas(estimate.estimateType, areasById.get(estimate.id));
+              const updated = displayDate(estimate.updatedAt);
+              const isOpen = estimate.id === openId;
               return (
-                <tr key={estimate.id} className="align-top hover:bg-muted/30">
-                  <td className="px-4 py-2.5">
-                    <Link href={detailHref(estimate)} className="font-semibold capitalize text-foreground hover:text-primary hover:underline">
+                <tr
+                  key={estimate.id}
+                  data-estimate={estimate.id}
+                  aria-current={isOpen || undefined}
+                  onClick={(e) => onRowClick(e, estimate.id)}
+                  className={`cursor-pointer scroll-mt-16 align-top ${isOpen ? "bg-primary/[0.07]" : "hover:bg-muted/50"}`}
+                >
+                  <td>
+                    <Link
+                      href={estimateHref(estimate)}
+                      prefetch={false}
+                      onClick={(e) => onTitleClick(e, estimate.id)}
+                      title={estimate.title ?? undefined}
+                      className="block truncate font-semibold capitalize text-foreground hover:text-primary hover:underline"
+                    >
                       {estimate.title?.trim() || "No Title"}
                     </Link>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                      <span>
-                        {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {estimate.estimateType === "roofing" ? "Roofing" : "Standard"}
+                    <div className="truncate text-[12px] text-muted-foreground">
+                      <span className="hidden @4xl:inline">{estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
+                      <span className="capitalize @4xl:hidden">
+                        {[estimate.clientName ?? "No client", estimate.projectName].filter(Boolean).join(" · ")}
                       </span>
-                      {emailStatus && <EmailStatusChip status={emailStatus} />}
                     </div>
                   </td>
-                  <td className="px-4 py-2.5 capitalize">
+                  <td className="hidden capitalize @4xl:table-cell">
                     {estimate.clientName && estimate.clientId ? (
-                      <Link href={`/clients/${estimate.clientId}`} className="text-foreground hover:text-primary hover:underline">
+                      <Link href={`/clients/${estimate.clientId}`} className="block truncate text-foreground hover:text-primary hover:underline">
                         {estimate.clientName}
                       </Link>
                     ) : (
                       <span className="normal-case text-muted-foreground">No client</span>
                     )}
-                    <div className="text-[12px] text-muted-foreground">
+                    <div className="truncate text-[12px] text-muted-foreground">
                       {estimate.projectName ? (
                         <Link href={`/projects/${estimate.projectId}`} className="hover:text-foreground hover:underline">
                           {estimate.projectName}
@@ -432,113 +539,74 @@ function EstimatesListContent() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-2.5">
-                    <div className={`font-semibold ${STATUS_TEXT[estimate.status]}`}>
-                      {STATUS_LABEL[estimate.status]}
-                      {stale && <span className="text-danger"> · Stale</span>}
+                  <td>
+                    <StatusWord estimate={estimate} emailStatus={emailStatusById[estimate.id]} />
+                    <div className="text-[12px] text-muted-foreground">
+                      {waiting}
+                      {!estimate.closedOutAt && !!estimate.jobCompletedAt && (
+                        <span className="font-medium text-success">{waiting && " · "}Job complete</span>
+                      )}
                     </div>
-                    {estimate.closedOutAt ? (
-                      <div className="text-[12px] text-muted-foreground">
-                        Closed {displayDate(estimate.closedOutAt)}
-                        {estimate.closedOutReason ? ` · ${CLOSE_OUT_REASON_LABEL[estimate.closedOutReason] ?? ""}` : ""}
-                      </div>
-                    ) : (
-                      nextStep && <div className="text-[12px] text-muted-foreground">{nextStep}</div>
-                    )}
-                    {!estimate.closedOutAt && !!estimate.jobCompletedAt && <div className="text-[12px] font-medium text-success">Job complete</div>}
                   </td>
-                  <td className="hidden px-4 py-2.5 tabular-nums text-muted-foreground md:table-cell">{displayDate(estimate.createdAt)}</td>
-                  <td className="hidden px-4 py-2.5 tabular-nums text-muted-foreground md:table-cell">
-                    {estimate.closedOutAt
-                      ? `Closed ${displayDate(estimate.closedOutAt)}`
-                      : displayDate(estimate.updatedAt)}
-                  </td>
+                  <td className="hidden text-muted-foreground @2xl:table-cell"><div className="truncate" title={areas}>{areas}</div></td>
+                  <td className="hidden whitespace-nowrap tabular-nums text-muted-foreground @4xl:table-cell">{updated}</td>
                   {showProfit && (
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="hidden whitespace-nowrap text-right @2xl:table-cell">
                       <ProfitCell p={profitById[estimate.id]} />
                     </td>
                   )}
-                  <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-foreground">{formatMoney(estimate.total)}</td>
+                  <td className="text-right font-semibold tabular-nums text-foreground">
+                    {formatMoney(estimate.total)}
+                    <div className="whitespace-nowrap text-[12px] font-normal text-muted-foreground @4xl:hidden">{updated}</div>
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      </div>
 
       {/* Phone rows. */}
       <div className="overflow-hidden rounded-xl border border-border bg-card sm:hidden">
-        {rows.map((estimate) => {
-          const emailStatus = emailStatusById[estimate.id];
-          const nextStep = estimate.closedOutAt ? null : NEXT_STEP[estimate.status];
-          const stale = isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt;
-
-          return (
-            // Not a <Link>: project and client are links of their own, and an
-            // <a> cannot nest another. A tap anywhere else opens the estimate.
-            <div
-              key={estimate.id}
-              role="link"
-              tabIndex={0}
-              onClick={() => router.push(detailHref(estimate))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && e.target === e.currentTarget) router.push(detailHref(estimate));
-              }}
-              className="cursor-pointer border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/30"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="min-w-0 font-semibold capitalize text-foreground">{estimate.title?.trim() || "Untitled"}</h3>
-                <div className="shrink-0 font-semibold tabular-nums text-foreground">{formatMoney(estimate.total)}</div>
-              </div>
-
-              <div className="mt-0.5 text-[12px] capitalize text-muted-foreground">
-                {estimate.clientName && estimate.clientId && (
-                  <>
-                    <Link href={`/clients/${estimate.clientId}`} onClick={(e) => e.stopPropagation()} className="hover:text-foreground hover:underline">
-                      {estimate.clientName}
-                    </Link>
-                    {" · "}
-                  </>
-                )}
-                {estimate.projectName ? (
-                  <Link href={`/projects/${estimate.projectId}`} onClick={(e) => e.stopPropagation()} className="hover:text-foreground hover:underline">
-                    {estimate.projectName}
-                  </Link>
-                ) : (
-                  <span className="normal-case">No project</span>
-                )}
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
-                <div className="min-w-0">
-                  <span className={`font-semibold ${STATUS_TEXT[estimate.status]}`}>{STATUS_LABEL[estimate.status]}</span>
-                  {stale && <span className="font-semibold text-danger"> · Stale</span>}
-                  {nextStep && <span className="ml-1.5">{nextStep}</span>}
-                  {!estimate.closedOutAt && !!estimate.jobCompletedAt && <span className="ml-1.5 font-medium text-success">Job complete</span>}
-                  {estimate.closedOutAt && <span className="ml-1.5">Closed {displayDate(estimate.closedOutAt)}</span>}
-                </div>
-                {emailStatus && <EmailStatusChip status={emailStatus} />}
-              </div>
-
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 text-[12px] text-muted-foreground">
-                <span>
-                  {estimate.estimateNumber ?? estimate.id.slice(0, 6)} · {estimate.estimateType === "roofing" ? "Roofing" : "Standard"}
-                </span>
-                <span className="tabular-nums">
-                  Created {displayDate(estimate.createdAt)}
-                  {displayDate(estimate.updatedAt) !== displayDate(estimate.createdAt) &&
-                    ` · updated ${displayDate(estimate.updatedAt)}`}
-                </span>
-              </div>
-
-              {showProfit && (
-                <div className="mt-1 text-[12px] text-muted-foreground">
-                  Profit <ProfitCell p={profitById[estimate.id]} />
-                </div>
-              )}
+        {rows.map((estimate) => (
+          <div
+            key={estimate.id}
+            data-estimate={estimate.id}
+            onClick={(e) => onRowClick(e, estimate.id)}
+            className="cursor-pointer border-b border-border px-3 py-2.5 last:border-b-0 active:bg-muted/50"
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <Link
+                href={estimateHref(estimate)}
+                prefetch={false}
+                onClick={(e) => onTitleClick(e, estimate.id)}
+                className="min-w-0 truncate font-semibold capitalize text-foreground"
+              >
+                {estimate.title?.trim() || "No Title"}
+              </Link>
+              <span className="shrink-0 font-semibold tabular-nums text-foreground">{formatMoney(estimate.total)}</span>
             </div>
-          );
-        })}
+            <div className="truncate text-[12px] capitalize text-muted-foreground">
+              {[estimate.clientName ?? "No client", estimate.projectName].filter(Boolean).join(" · ")}
+            </div>
+            <div className="flex items-baseline gap-2 text-[12px] text-muted-foreground">
+              <StatusWord estimate={estimate} emailStatus={emailStatusById[estimate.id]} />
+              <span className="min-w-0 flex-1 truncate">
+                {!estimate.closedOutAt && !!estimate.jobCompletedAt && <span className="font-medium text-success">Job complete · </span>}
+                {typeAndAreas(estimate.estimateType, areasById.get(estimate.id))}
+              </span>
+              <span className="shrink-0 tabular-nums">
+                {estimate.closedOutAt ? `Closed ${displayDate(estimate.closedOutAt)}` : displayDate(estimate.updatedAt)}
+              </span>
+            </div>
+            {showProfit && (
+              <div className="text-[12px] text-muted-foreground">
+                Profit <ProfitCell p={profitById[estimate.id]} />
+              </div>
+            )}
+          </div>
+        ))}
       </div>
 
       {/* Previous / page numbers / Next — real pagination against the
@@ -550,7 +618,7 @@ function EstimatesListContent() {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => go({ page: Math.max(1, page - 1), open: null })}
             disabled={page <= 1}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
           >
@@ -560,7 +628,7 @@ function EstimatesListContent() {
             <button
               key={n}
               type="button"
-              onClick={() => setPage(n)}
+              onClick={() => go({ page: n, open: null })}
               className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-semibold ${
                 n === page ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-muted"
               }`}
@@ -570,7 +638,7 @@ function EstimatesListContent() {
           ))}
           <button
             type="button"
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            onClick={() => go({ page: Math.min(totalPages, page + 1), open: null })}
             disabled={page >= totalPages}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
           >
@@ -581,6 +649,17 @@ function EstimatesListContent() {
     </>
   )}
 </PageContainer>
+{openId && (
+  <EstimateDrawer
+    estimateId={openId}
+    row={rows[openIndex] ?? null}
+    position={openIndex >= 0 ? `${from + openIndex} of ${total}` : null}
+    onPrev={canPrev ? () => step(-1) : null}
+    onNext={canNext ? () => step(1) : null}
+    onClose={closeDrawer}
+  />
+)}
+</div>
   );
 }
 

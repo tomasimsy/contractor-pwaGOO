@@ -22,6 +22,9 @@ export const ROOF_AREA_ROW_GRID =
   "grid grid-cols-[28px_minmax(0,1fr)_auto_16px] items-center gap-2 sm:grid-cols-[40px_minmax(0,1fr)_96px_110px_16px] sm:gap-3";
 
 
+/** What a row needs from a line item: the area's own rows, or the same rows as scope lines. */
+type AreaItem = Pick<EstimateAreaLineItem, "id" | "category" | "name" | "description" | "quantity" | "unitPrice" | "total"> & { unit?: string | null };
+
 const TRUNCATE_AT = 90;
 
 function TruncatedText({ text, className = "" }: { text: string; className?: string }) {
@@ -55,7 +58,7 @@ function Field({ label, value, emphasize = false }: { label: string; value: stri
   );
 }
 
-export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: { area: RoofingArea; index: number; areaSubtotal: number; items?: EstimateAreaLineItem[] }) {
+export function RoofAreaSummaryCard({ area, index, areaSubtotal, items = [] }: { area: RoofingArea; index: number; areaSubtotal: number; items?: AreaItem[] }) {
   // Open by default so the area detail reads without a tap; each row still collapses.
   const [open, setOpen] = useState(true);
   const hasImages = (area.beforePhotos?.length ?? 0) > 0 || (area.afterPhotos?.length ?? 0) > 0;

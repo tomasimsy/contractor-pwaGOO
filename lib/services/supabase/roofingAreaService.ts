@@ -159,6 +159,22 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
       });
     },
 
+    async listNamesForEstimates(estimateIds) {
+      const names = new Map<UUID, string[]>();
+      if (estimateIds.length === 0) return names;
+      const { data, error } = await supabase
+        .from("estimate_areas")
+        .select("estimate_id, area_name")
+        .in("estimate_id", estimateIds)
+        .is("deleted_at", null)
+        .order("sequence_number", { ascending: true });
+      if (error) throw error;
+      for (const row of (data ?? []) as { estimate_id: UUID; area_name: string }[]) {
+        names.set(row.estimate_id, [...(names.get(row.estimate_id) ?? []), row.area_name]);
+      }
+      return names;
+    },
+
     async getById(areaId) {
       const { data: area, error } = await supabase
         .from("estimate_areas")

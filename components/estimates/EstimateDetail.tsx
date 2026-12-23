@@ -11,9 +11,9 @@
  *
  * Nothing here recomputes a total independently — estimate.total/
  * subtotal come straight from EstimateService, revised total from the
- * shared calculateRevisedEstimateTotal(), same as before extraction.
+ * shared calculateRevisedEstimateTotal() (in EstimateTotals).
  */
-import { useEffect, useState, useCallback, useRef, Fragment, type ReactNode } from "react";
+import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,7 +23,6 @@ import { ChevronDown,
   Archive, ArchiveRestore,
 } from "lucide-react";
 import { CLOSABLE_ESTIMATE_STATUSES, lineItemsToScopeLines } from "@/lib/services/estimateService";
-import { agreedTotal, approvedTotalsOf, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
@@ -37,6 +36,9 @@ import { supabase } from "@/lib/supabase/client";
 import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { resolvePortalOrigin, DEFAULT_ORIGIN } from "@/lib/portalDomain";
 import { getCompanyProfileById } from "@/lib/company";
+import { EstimateScopeLines } from "@/components/estimates/EstimateScopeLines";
+import { EstimateTotals } from "@/components/estimates/EstimateTotals";
+import { leftListFor, listHref } from "@/lib/estimateListUrl";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -64,7 +66,7 @@ import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
 import { completeJob, reopenJob } from "@/lib/services/jobCompletion";
 import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
-import { isJobComplete, sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateDocumentTotal, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { isJobComplete, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
@@ -649,9 +651,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   if (!estimate) return <PageContainer><EmptyState title="Estimate not found" description="It may have been deleted or the link is incorrect." /></PageContainer>;
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const hasApprovedChangeOrders = changeOrders.some((c) => c.status === "approved");
-  const approvedChangeOrderRevenue = sumApprovedChangeOrderRevenue(changeOrders);
-  const revisedTotal = calculateRevisedEstimateTotal(estimate.total, changeOrders);
   // Mirrors EstimateService.softDelete's own assertNoFinancialActivity
   // check — disables the Delete button (with a tooltip explaining why)
   // instead of letting the user click it and only then see a refusal.
@@ -670,99 +669,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     ? "Payments go on an invoice, and this estimate has none yet. Signing the estimate creates it."
     : null;
 
-  // Project grouping (the estimate form's "+ Add Project") — same
-  // derivation the customer portal and PDF use: named groups first (in
-  // first-appearance order), then any ungrouped lines flat exactly as
-  // this page always rendered them. Every pre-existing scope line has
-  // no groupName and falls straight into ungroupedScopeLines.
-  const scopeGroupOrder: string[] = [];
-  for (const line of scopeLines) {
-    if (line.groupName && !scopeGroupOrder.includes(line.groupName)) scopeGroupOrder.push(line.groupName);
-  }
-  const scopeGroups = scopeGroupOrder.map((name) => {
-    const lines = scopeLines.filter((l) => l.groupName === name);
-    return { name, lines, subtotal: calculateSubtotal(lines.map((l) => ({ total: l.total }))) };
-  });
-  const ungroupedScopeLines = scopeGroupOrder.length > 0 ? scopeLines.filter((l) => !l.groupName) : scopeLines;
-
   // Totals for the Line Items block. Shown on their own for roofing estimates
   // while the line item list is turned off (see lib/featureFlags.ts).
-  const totalPending = isTotalPendingApproval(estimate);
-  const agreed = agreedTotal(estimate);
-  const approvals = approvedTotalsOf(estimate.signature);
-  const lastApproval = approvals.length > 0 ? approvals[approvals.length - 1] : null;
-  const totalsBlock = (
-        <div className="mt-3 ml-auto w-full max-w-[300px] space-y-1.5 text-[13px] tabular-nums">
-          {(estimate.markup !== 0 || estimate.discount !== 0 || estimate.taxRate !== 0) && (
-            <div className="flex justify-between text-[var(--doc-ink)]">
-              <span>Subtotal</span>
-              <span>{formatMoney(estimate.subtotal)}</span>
-            </div>
-          )}
-          {estimate.markup !== 0 && (
-            <div className="flex justify-between text-[var(--doc-ink)]">
-              <span>Profit</span>
-              <span className="text-[var(--doc-ink)]">{formatMoney(estimate.markup)}</span>
-            </div>
-          )}
-          {estimate.discount !== 0 && (
-            <div className="flex justify-between text-[var(--doc-ink)]">
-              <span>Discount</span>
-              <span className="text-[var(--doc-ink)]">-{formatMoney(estimate.discount)}</span>
-            </div>
-          )}
-          {estimate.taxRate !== 0 && (
-            <div className="flex justify-between text-[var(--doc-ink)]">
-              <span>Tax ({estimate.taxRate}%)</span>
-              <span>{formatMoney(calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate).tax)}</span>
-            </div>
-          )}
-          <div className="flex justify-between bg-[var(--doc-ink)] px-2.5 py-2 font-semibold text-sm text-[var(--doc-surface)]">
-            <span>Total</span>
-            <span>{formatMoney(estimate.total)}</span>
-          </div>
-          {/* Signed estimates stay editable and keep their signature. A
-              changed total waits for the customer's one-tap approval
-              (totalApproval.ts); the invoice follows once they approve. */}
-          {estimate.signature && totalPending && (
-            <div className="flex justify-between border-l-2 border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-2 py-1 text-[var(--doc-notice-text)]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
-              <span>Awaiting customer approval</span>
-              {agreed !== null && <span>was {formatMoney(agreed)}</span>}
-            </div>
-          )}
-          {estimate.signature && !totalPending && estimate.signedSnapshot && Math.abs(estimate.signedSnapshot.total - estimate.total) >= 0.005 && (
-            <div className="flex justify-between text-[var(--doc-muted)]" title="The customer signed this total. The estimate was edited after signing; the signature stays.">
-              <span>
-                Signed total{" "}
-                <span className="text-[var(--doc-hint)]">
-                  · {lastApproval && Math.abs(lastApproval.total - estimate.total) < 0.005
-                    ? `new total approved ${displayDate(lastApproval.at)}`
-                    : "edited since"}
-                </span>
-              </span>
-              <span>{formatMoney(estimate.signedSnapshot.total)}</span>
-            </div>
-          )}
-          {estimate.depositAmount > 0 && (
-            <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
-              <span>Requested deposit</span>
-              <span className="text-[var(--doc-ink)]">{formatMoney(estimate.depositAmount)}</span>
-            </div>
-          )}
-          {hasApprovedChangeOrders && (
-            <>
-              <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
-                <span>Approved change orders</span>
-                <span className="text-[var(--doc-ink)]">{formatMoney(approvedChangeOrderRevenue)}</span>
-              </div>
-              <div className="flex justify-between border-t border-[var(--doc-line)]  pt-2 font-bold text-[var(--doc-muted)]  text-sm">
-                <span>Revised total</span>
-                <span className="text-[var(--doc-ink)]">{formatMoney(revisedTotal)}</span>
-              </div>
-            </>
-          )}
-        </div>
-  );
+  const totalsBlock = <EstimateTotals estimate={estimate} changeOrders={changeOrders} />;
 
   // Icon-only buttons in the phone toolbar.
   const ICON_BUTTON = "max-sm:h-11 max-sm:w-10 max-sm:shrink-0 max-sm:px-0";
@@ -777,7 +686,17 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           width. */}
 <div className="sticky top-14 z-30 -mx-4 mb-3 flex flex-nowrap items-center justify-between gap-1 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 py-1 sm:static sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <Link href={editBasePath} aria-label="Back to estimates" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)] max-sm:-ml-3 max-sm:size-11 max-sm:justify-center max-sm:text-lg">
+          <Link
+            href={editBasePath}
+            aria-label="Back to estimates"
+            onClick={(e) => {
+              // Opened from the list: go back to it as it was, filters and all.
+              const left = leftListFor(estimateId);
+              if (!left || e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              router.push(listHref(left.query));
+            }}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)] max-sm:-ml-3 max-sm:size-11 max-sm:justify-center max-sm:text-lg">
             ← <span className="hidden sm:inline">Estimates</span>
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--doc-line)] sm:block" />
@@ -1133,132 +1052,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     ) : scopeLines.length === 0 ? (
       <EmptyState title="No line items" description="Edit this estimate to add items." />
     ) : (
-      <>
-        {/* ---------- MOBILE: one row per line item ----------
-            Five columns squeezed into a phone left the Item column so
-            narrow that names broke mid-word ("Area 1Corner area -
-            Estimated Repair Cost" stacked one word per line), and the
-            description was capped at an arbitrary `max-w-[180px]`.
-            Below `sm` each line gets the full width instead: name and
-            description on their own lines, then qty/unit/price on one
-            line with the total right-aligned. Read-only either way —
-            same values, same formatting, same palette. */}
-        <div className="divide-y divide-[var(--doc-line)] rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)]    sm:hidden">
-          {scopeGroups.map((group) => (
-            <div key={group.name}>
-              <div className="flex items-center justify-between bg-[var(--doc-tint)]  px-2.5 py-1.5">
-                <span className="text-xs font-bold text-[var(--doc-ink)]">{group.name}</span>
-                <span className="text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</span>
-              </div>
-              {group.lines.map((item) => (
-                <div key={item.id} className="px-2.5 py-2 pl-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                      {item.description && (
-                        <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
-                          {item.description}
-                        </div>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
-                      {formatMoney(item.total)}
-                    </div>
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--doc-ink)]">
-                    {item.quantity}
-                    {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ))}
-          {ungroupedScopeLines.map((item) => (
-            <div key={item.id} className="px-2.5 py-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                  {item.description && (
-                    <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
-                      {item.description}
-                    </div>
-                  )}
-                </div>
-                <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
-                  {formatMoney(item.total)}
-                </div>
-              </div>
-              <div className="mt-1 text-xs text-[var(--doc-ink)]">
-                {item.quantity}
-                {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="hidden overflow-x-auto rounded-lg border border-[var(--doc-line)]  bg-[var(--doc-surface)]  sm:block">
-          <table className="w-full text-xs text-[var(--doc-ink)]">
-            <thead className="bg-[var(--doc-tint)]  text-[var(--doc-ink)]  border-b border-[var(--doc-line)]">
-              <tr>
-                <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wider">Item</th>
-                <th className="px-2 py-1.5 text-center font-semibold uppercase tracking-wider">Qty</th>
-                <th className="px-2 py-1.5 text-center font-semibold uppercase tracking-wider">Unit</th>
-                <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wider">Price</th>
-                <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wider">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--doc-line)]">
-              {scopeGroups.map((group) => (
-                <Fragment key={group.name}>
-                  <tr className="bg-[var(--doc-tint)]">
-                    <td colSpan={4} className="px-2 py-1.5 text-xs font-bold text-[var(--doc-ink)]">{group.name}</td>
-                    <td className="px-2 py-1.5 text-right text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</td>
-                  </tr>
-                  {group.lines.map((item) => (
-                    <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
-                      <td className="px-2 py-1.5 pl-4">
-                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                        {item.description && (
-                          <div
-                            className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
-                            title={item.description}
-                          >
-                            {item.description}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
-                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
-                      <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-              {ungroupedScopeLines.map((item) => (
-                <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                    {item.description && (
-                      <div
-                        className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
-                        title={item.description}
-                      >
-                        {item.description}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
-                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
-                  <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
-                  <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-      </>
+      <EstimateScopeLines lines={scopeLines} />
     )}
   </div>
   )}
