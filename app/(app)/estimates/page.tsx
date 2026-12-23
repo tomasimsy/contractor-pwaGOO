@@ -260,6 +260,12 @@ function EstimatesListContent() {
     load();
   }, [load]);
 
+  /** Re-reads one row after the drawer changed it, without reloading the list. */
+  async function refreshRow(id: string) {
+    const [e] = await estimateService.listByIds([id]).catch(() => []);
+    if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total } : r)));
+  }
+
   // Leaving for an estimate's full page: note where the list was, for the way back.
   const listQuery = writeListView({ ...view, open: null });
   function onLinkClick(e: ReactMouseEvent) {
@@ -656,6 +662,7 @@ function EstimatesListContent() {
     position={openIndex >= 0 ? `${from + openIndex} of ${total}` : null}
     onPrev={canPrev ? () => step(-1) : null}
     onNext={canNext ? () => step(1) : null}
+    onInvoiced={refreshRow}
     onClose={closeDrawer}
   />
 )}

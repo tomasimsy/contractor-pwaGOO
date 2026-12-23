@@ -56,9 +56,10 @@ import {
   ProjectExpensesPanel,
   type ProjectExpensesPanelRef,
 } from "@/components/expenses/ProjectExpensesPanel";
+import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
 import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSummaryCard";
-import { CARD, EMPTY, NEUTRAL_BTN_SM, PRIMARY_BTN, SM_BTN_BASE, SM_PRIMARY, TAB_ACTIVE, TAB_BASE, TAB_IDLE, TAG_PILL } from "@/components/estimates/cardTheme";
+import { CARD, NEUTRAL_BTN_SM, PRIMARY_BTN, SM_BTN_BASE, SM_PRIMARY, TAB_ACTIVE, TAB_BASE, TAB_IDLE, TAG_PILL } from "@/components/estimates/cardTheme";
 import { RoofAreaSummaryCard, ROOF_AREA_ROW_GRID } from "@/components/estimates/RoofAreaSummaryCard";
 import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estimates/SubAgentTabsPanel";
 import { FieldStatusLine } from "@/components/estimates/FieldStatusLine";
@@ -488,6 +489,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     }
   }
 
+  function handleInvoiceCreated(inv: Invoice, existed: boolean) {
+    // Made by someone else since this page loaded: it may have payments too.
+    if (existed) return void load();
+    setInvoices((prev) => [inv, ...prev]);
+    setEstimate((prev) => (prev?.status === "approved" ? { ...prev, status: "converted_to_invoice" } : prev));
+    void loadFinancials();
+  }
+
   /** Close out hides an estimate nobody is working any more from the
    * Active list; Reopen brings it back. Status and history are untouched. */
   async function handleCloseOut() {
@@ -666,7 +675,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const paymentBlockedReason = !canEditPayments
     ? "Your account can't record payments."
     : invoices.length === 0
-    ? "Payments go on an invoice, and this estimate has none yet. Signing the estimate creates it."
+    ? "Payments go on an invoice, and this estimate has none yet. Signing the estimate creates it, or use Create invoice once it is signed."
     : null;
 
   // Totals for the Line Items block. Shown on their own for roofing estimates
@@ -1415,15 +1424,10 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 )}
                 {panelsLoading && invoices.length === 0 ? (
                   <SkeletonLines rows={2} className="py-1" />
-                ) : invoices.length === 0 ? (
-                  <p className={EMPTY}>
-                    {estimate.status === "approved" || estimate.status === "converted_to_invoice"
-                      ? estimate.total > 0
-                        ? "Signed, but no invoice exists yet. Create one from this estimate."
-                        : "Signed. This estimate totals $0, so there is nothing to invoice yet."
-                      : "Signing this estimate will automatically generate an invoice."}
-                  </p>
                 ) : (
+                  <EstimateInvoicePrompt estimate={estimate} invoices={invoices} onCreated={handleInvoiceCreated} />
+                )}
+                {invoices.length > 0 && (
                   <div className="space-y-3">
                     <ul className="divide-y divide-[var(--doc-line)] overflow-hidden rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)]">
                       {invoices.map((inv) => (

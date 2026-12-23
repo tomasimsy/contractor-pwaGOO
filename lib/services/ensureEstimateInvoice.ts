@@ -18,7 +18,9 @@
 import { businessDateString } from "@/lib/businessDate";
 import type { UUID } from "./types";
 import type { EstimateService } from "./estimateService";
+import type { Estimate } from "./estimateService";
 import type { Invoice, InvoiceService } from "./invoiceService";
+import { isTotalPendingApproval } from "./totalApproval";
 
 export const AUTO_INVOICE_DUE_DAYS = 30;
 
@@ -38,6 +40,20 @@ export function liveInvoicesForEstimate(invoices: Invoice[], estimateId: UUID): 
   return invoices
     .filter((inv) => inv.estimateId === estimateId && !inv.deletedAt && inv.lifecycleStatus !== "void" && inv.lifecycleStatus !== "cancelled")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export type InvoiceGap = "unsigned" | "zero-total" | "pending-total" | "ready";
+
+/**
+ * Why an estimate has no live invoice, or null when it has one. "ready" means
+ * one can be created now. A new total the customer has not approved is not
+ * billed: approving it creates the invoice (totalApprovalWorkflow.ts).
+ */
+export function invoiceGap(estimate: Pick<Estimate, "id" | "status" | "total" | "signature">, invoices: Invoice[]): InvoiceGap | null {
+  if (liveInvoicesForEstimate(invoices, estimate.id).length > 0) return null;
+  if (estimate.status !== "approved" && estimate.status !== "converted_to_invoice") return "unsigned";
+  if (!(estimate.total > 0)) return "zero-total";
+  return isTotalPendingApproval(estimate) ? "pending-total" : "ready";
 }
 
 export async function ensureInvoiceForEstimate(deps: EnsureInvoiceDeps, estimateId: UUID): Promise<EnsureInvoiceResult> {

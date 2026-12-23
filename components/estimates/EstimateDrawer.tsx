@@ -2,12 +2,12 @@
 
 /**
  * Quick review of one estimate, over the Estimates list. For triage: read it,
- * leave a note, step to the next one. Pricing, sending, signing, payments and
- * deleting stay on the full page.
+ * leave a note, create a missing invoice, step to the next one. Pricing,
+ * sending, signing, payments and deleting stay on the full page.
  *
- * READ-ONLY BY DESIGN: it never calls EstimateService.getById, which rewrites
- * a stale total when an estimate is opened. Stepping through a list must not
- * change the estimates in it.
+ * READING CHANGES NOTHING: opening an estimate here never calls
+ * EstimateService.getById, which rewrites a stale total. Stepping through a
+ * list must not change the estimates in it.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -18,6 +18,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
+import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
 import { EstimateScopeLines } from "@/components/estimates/EstimateScopeLines";
 import { EstimateTotals } from "@/components/estimates/EstimateTotals";
@@ -60,8 +61,9 @@ interface Loaded {
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; data: T };
 
 /** Runs `read` once when the component mounts. The caller keys the component by
- * estimate, so a new estimate starts clean instead of showing the last one's data. */
-function useLoad<T>(read: () => Promise<T>): Load<T> {
+ * estimate, so a new estimate starts clean instead of showing the last one's data.
+ * Raising `version` reads again, keeping what is showing until the answer arrives. */
+function useLoad<T>(read: () => Promise<T>, version = 0): Load<T> {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
   const first = useRef(read);
   useEffect(() => {
@@ -73,7 +75,7 @@ function useLoad<T>(read: () => Promise<T>): Load<T> {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
   return load;
 }
 
@@ -234,8 +236,9 @@ interface Billing {
   summaries: Record<string, { totalPaid: number; remainingBalance: number }>;
 }
 
-function PaymentsAndDocs({ estimate }: { estimate: Estimate }) {
+function PaymentsAndDocs({ estimate, onInvoiced }: { estimate: Estimate; onInvoiced: () => void }) {
   const { invoiceService, paymentService } = useServices();
+  const [version, setVersion] = useState(0);
   const billing = useLoad<Billing>(async () => {
     const invoices = (await invoiceService.listForProject(estimate.projectId)).filter((inv) => inv.estimateId === estimate.id);
     const [payments, summaries] = await Promise.all([
@@ -243,7 +246,7 @@ function PaymentsAndDocs({ estimate }: { estimate: Estimate }) {
       paymentService.getSummariesForInvoices(invoices.map((inv) => ({ id: inv.id, total: inv.total }))),
     ]);
     return { invoices, payments, summaries };
-  });
+  }, version);
   return (
     <>
       <Section title="Invoices and payments">
@@ -251,13 +254,17 @@ function PaymentsAndDocs({ estimate }: { estimate: Estimate }) {
           <SkeletonLines rows={3} />
         ) : billing.state === "error" ? (
           <ErrorLine message={billing.message} />
-        ) : billing.data.invoices.length === 0 ? (
-          <p className={`text-[13px] ${MUTED}`}>{estimate.status !== "approved" && estimate.status !== "converted_to_invoice"
-              ? "No invoice yet. Signing the estimate creates it."
-              : estimate.total > 0
-                ? "Signed, but no invoice exists yet. Create one from this estimate."
-                : "Signed. This estimate totals $0, so there is nothing to invoice yet."}</p>
         ) : (
+          <EstimateInvoicePrompt
+            estimate={estimate}
+            invoices={billing.data.invoices}
+            onCreated={() => {
+              setVersion((v) => v + 1);
+              onInvoiced();
+            }}
+          />
+        )}
+        {billing.state === "ready" && billing.data.invoices.length > 0 && (
           <div className="space-y-4">
             {billing.data.invoices.map((inv) => {
               const summary = billing.data.summaries[inv.id];
@@ -302,8 +309,10 @@ function PaymentsAndDocs({ estimate }: { estimate: Estimate }) {
 }
 
 /** Everything under the tabs for one estimate. Keyed by estimate id. */
-function DrawerBody({ estimateId, tab }: { estimateId: string; tab: TabKey }) {
+function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: TabKey; onInvoiced: () => void }) {
   const { estimateService, clientService, projectService, propertyService, changeOrderService, roofingAreaService } = useServices();
+  // Creating an invoice re-prices a stale estimate, so its total can change too.
+  const [version, setVersion] = useState(0);
   const load = useLoad<Loaded>(async () => {
     const [estimate] = await estimateService.listByIds([estimateId]);
     if (!estimate) throw new Error("Estimate not found. It may have been deleted.");
@@ -321,7 +330,7 @@ function DrawerBody({ estimateId, tab }: { estimateId: string; tab: TabKey }) {
     const propertyId = estimate.propertyId ?? project?.propertyId ?? null;
     const property = propertyId ? await propertyService.getById(propertyId, true).catch(() => null) : null;
     return { estimate, client, project, property, changeOrders, lines, areas };
-  });
+  }, version);
 
   // A tab stays mounted once opened, so going back to it is instant.
   const [opened, setOpened] = useState<TabKey[]>([tab]);
@@ -334,7 +343,15 @@ function DrawerBody({ estimateId, tab }: { estimateId: string; tab: TabKey }) {
     overview: <Overview {...load.data} />,
     scope: <Scope {...load.data} />,
     notes: <NotesAndActivity estimate={load.data.estimate} />,
-    payments: <PaymentsAndDocs estimate={load.data.estimate} />,
+    payments: (
+      <PaymentsAndDocs
+        estimate={load.data.estimate}
+        onInvoiced={() => {
+          setVersion((v) => v + 1);
+          onInvoiced();
+        }}
+      />
+    ),
   };
   return opened.map((key) => (
     <div key={key} role="tabpanel" id={`estimate-panel-${key}`} aria-labelledby={`estimate-tab-${key}`} hidden={key !== tab}>
@@ -352,6 +369,7 @@ export function EstimateDrawer({
   position,
   onPrev,
   onNext,
+  onInvoiced,
   onClose,
 }: {
   estimateId: string;
@@ -361,6 +379,8 @@ export function EstimateDrawer({
   position: string | null;
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
+  /** An invoice was created, which moves the estimate to Invoiced. */
+  onInvoiced: (estimateId: string) => void;
   onClose: () => void;
 }) {
   const { estimateService, clientService } = useServices();
@@ -461,7 +481,15 @@ export function EstimateDrawer({
         )
       }
     >
-      <DrawerBody key={estimateId} estimateId={estimateId} tab={tab} />
+      <DrawerBody
+        key={estimateId}
+        estimateId={estimateId}
+        tab={tab}
+        onInvoiced={() => {
+          setFetched((prev) => prev && { ...prev, status: "converted_to_invoice" });
+          onInvoiced(estimateId);
+        }}
+      />
     </Drawer>
   );
 }
