@@ -37,7 +37,8 @@ import { createReportingService } from "../reportingService";
 import { createInMemoryPayrollService, type Payee, type PayRun } from "../payrollService";
 import { createInMemoryLocationService, type Location } from "../locationService";
 import type { ProjectService, Project, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
-import { CLOSABLE_ESTIMATE_STATUSES, type EstimateService, type Estimate, type EstimateLineItem, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import { liveInvoicesForEstimate } from "../ensureEstimateInvoice";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, isQuietEstimate, type EstimateService, type Estimate, type EstimateLineItem, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem, ChangeOrderListQuery, ChangeOrderListPage } from "../changeOrderService";
 import type {
   InvoiceService,
@@ -830,7 +831,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   async function reopen(estimateId: UUID): Promise<Estimate> {
     const estimate = store.estimates.get(estimateId);
     if (!estimate) throw new Error("Estimate not found.");
-    const updated = { ...estimate, closedOutAt: null, closedOutReason: null };
+    const updated = { ...estimate, closedOutAt: null, closedOutReason: null, updatedAt: now() };
     store.estimates.set(estimateId, updated);
     return updated;
   }
@@ -918,14 +919,21 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     // archived projects drop out of the status lifecycles.
     const activeExcluded = (e: Estimate) => projectFor(e)?.status !== "archived";
 
-    rows = rows.filter((e) => (lifecycle === "closed_out" ? !!e.closedOutAt : !e.closedOutAt));
+    const isInvoiced = (e: Estimate) => liveInvoicesForEstimate(Array.from(store.invoices.values()), e.id).length > 0;
+    const isQuiet = (e: Estimate) => isQuietEstimate({ ...e, invoiced: isInvoiced(e) });
+    // Emails are not kept in memory, so an emailed "draft" stays a draft here.
+    if (lifecycle === "inactive") rows = rows.filter((e) => !!e.closedOutAt || isQuiet(e));
+    else if (lifecycle !== "all" || !search?.trim()) {
+      rows = rows.filter((e) => !e.closedOutAt);
+      if (["all", "active", "draft", "sent"].includes(lifecycle)) rows = rows.filter((e) => !isQuiet(e));
+    }
 
     switch (lifecycle) {
       case "active": rows = rows.filter((e) => ["draft", "sent", "viewed", "approved"].includes(e.status) && activeExcluded(e)); break;
-      case "draft": rows = rows.filter((e) => e.status === "draft" && activeExcluded(e)); break;
-      case "sent": rows = rows.filter((e) => (e.status === "sent" || e.status === "viewed") && activeExcluded(e)); break;
+      case "draft": rows = rows.filter((e) => e.status === "draft" && !isInvoiced(e) && activeExcluded(e)); break;
+      case "sent": rows = rows.filter((e) => (e.status === "sent" || e.status === "viewed") && !isInvoiced(e) && activeExcluded(e)); break;
       case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
-      case "invoiced": rows = rows.filter((e) => e.status === "converted_to_invoice" && activeExcluded(e)); break;
+      case "invoiced": rows = rows.filter((e) => (e.status === "converted_to_invoice" || (UNANSWERED_ESTIMATE_STATUSES.includes(e.status) && isInvoiced(e))) && activeExcluded(e)); break;
       case "rejected": rows = rows.filter((e) => e.status === "rejected" && activeExcluded(e)); break;
       case "completed": rows = rows.filter((e) => !!e.jobCompletedAt); break;
       case "archived": rows = rows.filter((e) => projectFor(e)?.status === "archived"); break;
@@ -950,7 +958,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     const pageRows = rows.slice(from, from + pageSize).map((e) => {
       const project = projectFor(e);
       const client = e.clientId ? store.clients.get(e.clientId) ?? null : null;
-      return { ...e, projectName: project?.name ?? null, projectStatus: project?.status ?? null, clientName: client?.name ?? null };
+      return { ...e, projectName: project?.name ?? null, projectStatus: project?.status ?? null, clientName: client?.name ?? null, emailed: false, invoiced: isInvoiced(e) };
     });
 
     return { rows: pageRows, total };
@@ -965,6 +973,11 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return byEstimate;
   }
 
+  async function factsFor(estimateIds: UUID[]) {
+    const invoices = Array.from(store.invoices.values());
+    return new Map(estimateIds.map((id) => [id, { emailed: false, invoiced: liveInvoicesForEstimate(invoices, id).length > 0 }]));
+  }
+
   async function propertyIdsFor(estimateIds: UUID[]): Promise<Map<UUID, UUID>> {
     const out = new Map<UUID, UUID>();
     for (const estimateId of estimateIds) {
@@ -973,7 +986,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     }
     return out;
   }
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, factsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion

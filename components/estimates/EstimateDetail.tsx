@@ -22,7 +22,7 @@ import { ChevronDown,
   FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw, Copy, Check, ExternalLink,
   Archive, ArchiveRestore,
 } from "lucide-react";
-import { CLOSABLE_ESTIMATE_STATUSES, lineItemsToScopeLines } from "@/lib/services/estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, isQuietEstimate, lineItemsToScopeLines } from "@/lib/services/estimateService";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
@@ -31,6 +31,8 @@ import {
   EMAIL_STATUS_DOT_LABEL,
   type EstimateEmailStatus,
 } from "@/lib/email/emailTracking";
+import { markEstimateSent } from "@/lib/services/estimateWorkflow";
+import { STATUS_LABEL, isUnsignedInvoiced, shownStatus } from "@/components/estimates/estimateStatus";
 import { EmailStatusChip } from "@/components/estimates/EmailStatusIndicator";
 import { supabase } from "@/lib/supabase/client";
 import { shareReads } from "@/lib/supabase/dedupeFetch";
@@ -56,6 +58,7 @@ import {
   ProjectExpensesPanel,
   type ProjectExpensesPanelRef,
 } from "@/components/expenses/ProjectExpensesPanel";
+import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
 import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
 import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSummaryCard";
@@ -497,17 +500,32 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     void loadFinancials();
   }
 
-  /** Close out hides an estimate nobody is working any more from the
-   * Active list; Reopen brings it back. Status and history are untouched. */
+  /** For an estimate texted or handed over: the app can't see that happen. */
+  async function handleMarkSent() {
+    if (!estimate) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await markEstimateSent(estimateService, estimate.id);
+      setEstimate((prev) => (prev ? { ...prev, status: updated.status, updatedAt: updated.updatedAt, closedOutAt: null, closedOutReason: null } : prev));
+      setNotice("Marked as sent. It is now under Waiting for signature.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update the estimate.");
+    }
+  }
+
+  /** Close out moves an estimate nobody is working any more to Inactive;
+   * Reopen brings it back, and one that only went quiet too. Status and
+   * history are untouched. */
   async function handleCloseOut() {
     if (!estimate) return;
     setError(null);
     setNotice(null);
     try {
-      const updated = estimate.closedOutAt
+      const updated = inactive
         ? await estimateService.reopen(estimate.id)
         : await estimateService.closeOut(estimate.id, "manual");
-      setEstimate((prev) => (prev ? { ...prev, closedOutAt: updated.closedOutAt, closedOutReason: updated.closedOutReason } : prev));
+      setEstimate((prev) => (prev ? { ...prev, closedOutAt: updated.closedOutAt, closedOutReason: updated.closedOutReason, updatedAt: updated.updatedAt } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update the estimate.");
     }
@@ -597,6 +615,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
    * Stored on THIS estimate only; the project follows once every job in
    * it is complete (lib/services/jobCompletion.ts). */
   const jobDone = isJobComplete(estimate);
+  const shown = estimate && { ...estimate, emailed: emailStatus !== null, invoiced: liveInvoicesForEstimate(invoices, estimate.id).length > 0 };
+  const inactive = !!shown && (!!shown.closedOutAt || (!panelsLoading && isQuietEstimate(shown)));
+  const status = shown ? shownStatus(shown) : "draft";
   const canMarkComplete = !!estimate && !jobDone && (estimate.status === "approved" || estimate.status === "converted_to_invoice");
   const fieldSaysDone = fieldTap?.status === "done";
 
@@ -710,7 +731,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--doc-line)] sm:block" />
           <div className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[var(--doc-ink)] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</div>
-          <Badge tone={STATUS_TONE[estimate.status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : estimate.status.replace(/_/g, " ")}</span></Badge>
+          <Badge tone={STATUS_TONE[status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{shown && isUnsignedInvoiced(shown) ? "Invoiced, not signed" : estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : STATUS_LABEL[status] === "Waiting" ? "Waiting for signature" : STATUS_LABEL[status]}</span></Badge>
           <span className="shrink-0 text-sm font-semibold text-[var(--doc-ink)] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
@@ -870,20 +891,20 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </button>
           )}
 
-          {(estimate.closedOutAt || CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)) && (
+          {(inactive || CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)) && (
             <button
               type="button"
               onClick={handleCloseOut}
               className={`${DOC_BUTTON} ${ICON_BUTTON}`}
-              aria-label={estimate.closedOutAt ? "Reopen" : "Close out"}
+              aria-label={inactive ? "Reopen" : "Close out"}
               title={
-                estimate.closedOutAt
-                  ? "Reopen — put this estimate back in the Active list"
-                  : "Close out — hide this estimate from the Active list. Nothing is deleted."
+                inactive
+                  ? "Reopen: put this estimate back in the main list"
+                  : "Close out: move this estimate to Inactive. Nothing is deleted."
               }
             >
-              {estimate.closedOutAt ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
-              <span className="hidden sm:inline">{estimate.closedOutAt ? "Reopen" : "Close out"}</span>
+              {inactive ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+              <span className="hidden sm:inline">{inactive ? "Reopen" : "Close out"}</span>
             </button>
           )}
 
@@ -1249,6 +1270,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </p>
           )}
 
+          {/* A text or a paper copy: the app can't see it arrive. */}
+          {status === "draft" && !panelsLoading && (
+            <div className="flex items-center justify-between gap-2 text-xs text-[var(--doc-muted)]">
+              <span>Texted it or handed it over?</span>
+              <button type="button" onClick={handleMarkSent} className={NEUTRAL_BTN_SM}>Mark as sent</button>
+            </div>
+          )}
+
           {/* Editable PDF copy: a separate link from the portal. Whoever
               opens it can change any text and save their own PDF; it can't
               sign or approve, and edits never reach this estimate. */}
@@ -1582,7 +1611,11 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       <EmailCustomerModal
         open={emailModalOpen}
         onClose={() => setEmailModalOpen(false)}
-        onSent={() => setEmailHistoryRefreshKey((k) => k + 1)}
+        onSent={() => {
+          setEmailHistoryRefreshKey((k) => k + 1);
+          // The send already did this on the server (send-email route).
+          setEstimate((prev) => (prev ? { ...prev, status: prev.status === "draft" ? "sent" : prev.status, updatedAt: new Date().toISOString(), closedOutAt: null, closedOutReason: null } : prev));
+        }}
         estimateId={estimate.id}
         estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
         clientName={client?.name ?? ""}

@@ -32,7 +32,8 @@ import { RecentActivityFeed } from "@/components/dashboard/RecentActivityFeed";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { getActionablePayables, type ActionablePayables } from "@/lib/services/payablesWorklist";
 import { isOutstandingInvoiceStatus, formatMoney } from "@/components/invoices/invoiceStatus";
-import { isStaleDraft } from "@/components/estimates/estimateStatus";
+import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
+import { isQuietEstimate } from "@/lib/services/estimateService";
 import { isNeverInvoiced, isUnstaffedSoon } from "@/components/projects/projectStatus";
 import { calculateExpenseTotals } from "@/lib/services/financialCalculations";
 import type { Expense } from "@/lib/services/expenseService";
@@ -156,12 +157,12 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
       () => changeOrders.filter((co) => co.status === "pending").length,
       [changeOrders]
     );
-    // Same shape as isUnstaffedSoon/isNeverInvoiced/isStaleDraft — reused
+    // Same shape as isUnstaffedSoon/isNeverInvoiced/isQuietEstimate — reused
     // verbatim from the list pages so a count here can never disagree
     // with what those pages badge.
-    const staleEstimatesCount = useMemo(
-      () => estimates.filter((e) => isStaleDraft(e.status, e.createdAt)).length,
-      [estimates]
+    const quietEstimatesCount = useMemo(
+      () => estimates.filter((e) => !e.closedOutAt && isQuietEstimate({ ...e, invoiced: liveInvoicesForEstimate(invoices, e.id).length > 0 })).length,
+      [estimates, invoices]
     );
     const unstaffedSoonCount = useMemo(
       () => projects.filter((p) => isUnstaffedSoon(p.startDate, p.assignedUserId)).length,
@@ -321,7 +322,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
           {/* Chart + "Needs Your Attention" side by side on desktop,
               stacked on mobile — every red-badge reminder this app has
               (unpaid invoices, owed-to-people, pending change orders,
-              stale drafts, unstaffed jobs, never-invoiced jobs) in one
+              quiet estimates, unstaffed jobs, never-invoiced jobs) in one
               place, each row reading straight from the SAME source of
               truth its own list-page badge uses, so this panel can
               never disagree with what you'd see by clicking through. */}
@@ -351,7 +352,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                     { href: "/payroll", label: "Owed to people", count: null, extra: (payables?.peopleOwed ?? 0) > 0.005 ? money(payables?.peopleOwed ?? 0) : null, isPositive: (payables?.peopleOwed ?? 0) <= 0.005 },
                     { href: "/bills", label: "Unpaid vendor bills", count: null, extra: (payables?.byKind.bills ?? 0) > 0.005 ? money(payables?.byKind.bills ?? 0) : null, isPositive: (payables?.byKind.bills ?? 0) <= 0.005 },
                     { href: "/change-orders", label: "Change orders pending", count: pendingChangeOrdersCount },
-                    { href: "/estimates", label: "Stale draft estimates", count: staleEstimatesCount },
+                    { href: "/estimates?tab=inactive", label: "Estimates gone quiet", count: quietEstimatesCount },
                     { href: "/projects", label: "Unstaffed jobs", count: unstaffedSoonCount },
                     { href: "/projects", label: "Jobs never invoiced", count: neverInvoicedCount },
                   ].map((row) => {

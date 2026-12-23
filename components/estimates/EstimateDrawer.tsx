@@ -23,14 +23,14 @@ import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
 import { EstimateScopeLines } from "@/components/estimates/EstimateScopeLines";
 import { EstimateTotals } from "@/components/estimates/EstimateTotals";
 import { RoofAreaSummaryCard } from "@/components/estimates/RoofAreaSummaryCard";
-import { NEXT_STEP, STATUS_LABEL, STATUS_TEXT, closedOutText } from "@/components/estimates/estimateStatus";
+import { STATUS_LABEL, STATUS_TEXT, shownStatus, statusNote } from "@/components/estimates/estimateStatus";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { formatMoney } from "@/lib/format";
 import { displayDate, displayDateTime } from "@/lib/formatDate";
 import { estimateHref } from "@/lib/estimateListUrl";
 import { calculateRevisedEstimateTotal } from "@/lib/services/financialCalculations";
 import { agreedTotal, isTotalPendingApproval } from "@/lib/services/totalApproval";
-import { lineItemsToScopeLines, type Estimate, type ScopeLine } from "@/lib/services/estimateService";
+import { lineItemsToScopeLines, type Estimate, type EstimateFacts, type ScopeLine } from "@/lib/services/estimateService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
 import type { AuditLogEntry } from "@/lib/services";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
@@ -50,6 +50,7 @@ type TabKey = (typeof TABS)[number]["key"];
 
 interface Loaded {
   estimate: Estimate;
+  facts: EstimateFacts;
   client: Client | null;
   project: Project | null;
   property: Property | null;
@@ -57,6 +58,8 @@ interface Loaded {
   lines: ScopeLine[];
   areas: RoofingArea[];
 }
+
+const NO_FACTS: EstimateFacts = { emailed: false, invoiced: false };
 
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; data: T };
 
@@ -96,10 +99,10 @@ const MUTED = "text-[var(--doc-muted)]";
 /* Finger-sized below desktop. */
 const LINK = "flex min-h-6 w-fit items-center font-medium text-[var(--doc-ink)] hover:underline max-lg:min-h-11";
 
-function Overview({ estimate, client, project, property, changeOrders, lines, areas }: Loaded) {
+function Overview({ estimate, facts, client, project, property, changeOrders, lines, areas }: Loaded) {
   const revised = calculateRevisedEstimateTotal(estimate.total, changeOrders);
   const agreed = agreedTotal(estimate);
-  const next = estimate.closedOutAt ? closedOutText(estimate.closedOutAt, estimate.closedOutReason) : NEXT_STEP[estimate.status];
+  const next = statusNote({ ...estimate, ...facts });
   const address = property ? formatPropertyAddress(property) : client?.address?.replace(/\s*\n\s*/g, ", ");
   return (
     <>
@@ -318,7 +321,7 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
     if (!estimate) throw new Error("Estimate not found. It may have been deleted.");
     const roofing = estimate.estimateType === "roofing";
     // Deleted clients and projects still show, as on the full page.
-    const [client, project, changeOrders, lines, areas] = await Promise.all([
+    const [client, project, changeOrders, lines, areas, facts] = await Promise.all([
       estimate.clientId ? clientService.getById(estimate.clientId, true) : null,
       estimate.projectId ? projectService.getById(estimate.projectId, true) : null,
       changeOrderService.listForEstimate(estimateId),
@@ -326,10 +329,11 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
         ? estimateService.getScopeLines(estimateId, "roofing")
         : estimateService.listLineItemsForEstimates([estimateId]).then((m) => lineItemsToScopeLines(m.get(estimateId) ?? [])),
       roofing ? roofingAreaService.listForEstimate(estimateId, true) : [],
+      estimateService.factsFor([estimateId]),
     ]);
     const propertyId = estimate.propertyId ?? project?.propertyId ?? null;
     const property = propertyId ? await propertyService.getById(propertyId, true).catch(() => null) : null;
-    return { estimate, client, project, property, changeOrders, lines, areas };
+    return { estimate, facts: facts.get(estimateId) ?? NO_FACTS, client, project, property, changeOrders, lines, areas };
   }, version);
 
   // A tab stays mounted once opened, so going back to it is instant.
@@ -361,7 +365,7 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
 }
 
 /** What the header shows. The list row has it, so it is there before anything loads. */
-export type DrawerRow = Pick<Estimate, "id" | "estimateNumber" | "title" | "status" | "estimateType"> & { clientName: string | null };
+export type DrawerRow = Pick<Estimate, "id" | "estimateNumber" | "title" | "status" | "estimateType"> & EstimateFacts & { clientName: string | null };
 
 export function EstimateDrawer({
   estimateId,
@@ -395,8 +399,11 @@ export function EstimateDrawer({
     estimateService
       .listByIds([estimateId])
       .then(async ([e]) => {
-        const client = e?.clientId ? await clientService.getById(e.clientId, true) : null;
-        if (e && !cancelled) setFetched({ ...e, clientName: client?.name ?? null });
+        const [client, facts] = await Promise.all([
+          e?.clientId ? clientService.getById(e.clientId, true) : null,
+          estimateService.factsFor([estimateId]),
+        ]);
+        if (e && !cancelled) setFetched({ ...e, clientName: client?.name ?? null, ...(facts.get(estimateId) ?? NO_FACTS) });
       })
       .catch(() => {}); // the body below reports it
     return () => {
@@ -406,6 +413,7 @@ export function EstimateDrawer({
 
   const head = row ?? (fetched?.id === estimateId ? fetched : null);
   const href = head ? estimateHref(head) : null;
+  const status = head && shownStatus(head);
   const number = head ? head.estimateNumber ?? head.id.slice(0, 8) : "";
 
   function onTabKey(e: KeyboardEvent) {
@@ -427,7 +435,7 @@ export function EstimateDrawer({
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] font-semibold">
               <span className="truncate">{number}</span>
-              {head && <span className={`shrink-0 text-[13px] ${STATUS_TEXT[head.status]}`}>{STATUS_LABEL[head.status]}</span>}
+              {status && <span className={`shrink-0 text-[13px] ${STATUS_TEXT[status]}`}>{STATUS_LABEL[status]}</span>}
             </div>
             {href && <Link href={href} className={buttonClass("secondary", "hidden sm:inline-flex")}>Open full page</Link>}
             <button type="button" onClick={onPrev ?? undefined} disabled={!onPrev} aria-label="Previous estimate" className={iconButton}>
@@ -486,7 +494,7 @@ export function EstimateDrawer({
         estimateId={estimateId}
         tab={tab}
         onInvoiced={() => {
-          setFetched((prev) => (prev?.status === "approved" ? { ...prev, status: "converted_to_invoice" } : prev));
+          setFetched((prev) => prev && { ...prev, invoiced: true, status: prev.status === "approved" ? "converted_to_invoice" : prev.status });
           onInvoiced(estimateId);
         }}
       />

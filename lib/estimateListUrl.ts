@@ -3,7 +3,7 @@
  * estimate in the URL, so Back, a refresh and a shared link all return to the
  * same view. Defaults are left out to keep the address short.
  */
-export const ESTIMATE_TABS = ["all", "draft", "sent", "signed", "invoiced", "field", "rejected", "archived", "closed_out"] as const;
+export const ESTIMATE_TABS = ["all", "draft", "sent", "signed", "invoiced", "field", "rejected", "archived", "inactive"] as const;
 export type EstimateTab = (typeof ESTIMATE_TABS)[number];
 export const ESTIMATE_SORTS = ["createdAt", "updatedAt", "total", "estimateNumber"] as const;
 export type EstimateSort = (typeof ESTIMATE_SORTS)[number];
@@ -27,7 +27,8 @@ function oneOf<T extends string>(allowed: readonly T[], value: string | null): T
 export function readListView(params: URLSearchParams): EstimateListView {
   const page = Number(params.get("page"));
   return {
-    tab: oneOf(ESTIMATE_TABS, params.get("tab")),
+    // "closed_out" is what older links call Inactive.
+    tab: params.get("tab") === "closed_out" ? "inactive" : oneOf(ESTIMATE_TABS, params.get("tab")),
     type: oneOf(ESTIMATE_TYPES, params.get("type")),
     sort: oneOf(ESTIMATE_SORTS, params.get("sort")),
     q: (params.get("q") ?? "").trim(),

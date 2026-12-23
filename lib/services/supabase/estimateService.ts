@@ -63,7 +63,7 @@
  */
 import { lineItemsToScopeLines } from "../estimateService";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CLOSABLE_ESTIMATE_STATUSES, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -206,6 +206,14 @@ async function generateEstimateNumber(supabase: SupabaseClient, attempt = 0): Pr
   }
   const next = maxNum + 1 + attempt;
   return `OSR${year}${next.toString().padStart(4, "0")}`;
+}
+
+/** Reads EstimateFacts. Every query using it also filters live_invoices to
+ * live ones, the rule of liveInvoicesForEstimate (ensureEstimateInvoice.ts). */
+const FACTS_EMBED = "estimate_emails(id), live_invoices:invoices!invoices_estimate_id_fkey(id)";
+type FactsRow = { estimate_emails: { id: string }[] | null; live_invoices: { id: string }[] | null };
+function rowToFacts(row: FactsRow): EstimateFacts {
+  return { emailed: !!row.estimate_emails?.length, invoiced: !!row.live_invoices?.length };
 }
 
 export function createSupabaseEstimateService(
@@ -1131,37 +1139,53 @@ export function createSupabaseEstimateService(
     // the backfill migration), so PostgREST can't infer a direction on
     // its own and returns "more than one relationship was found"
     // without an explicit constraint hint.
-    const needsProjectJoin = lifecycle !== "all" && lifecycle !== "closed_out";
+    const needsProjectJoin = lifecycle !== "all" && lifecycle !== "inactive";
     const projectEmbed = needsProjectJoin
       ? "project:projects!estimates_project_id_fkey!inner(id, name, status)"
       : "project:projects!estimates_project_id_fkey(id, name, status)";
 
     let query = supabase
       .from("estimates")
-      .select(`*, ${projectEmbed}, client:clients(id, name)`, { count: "exact" })
+      .select(`*, ${projectEmbed}, client:clients(id, name), ${FACTS_EMBED}`, { count: "exact" })
+      .is("live_invoices.deleted_at", null)
+      .not("live_invoices.lifecycle_status", "in", "(void,cancelled)")
       .eq("company_id", companyId)
       .is("deleted_at", null);
 
     if (estimateType !== "all") query = query.eq("estimate_type", estimateType);
 
-    // Closed-out estimates show only in their own tab.
-    query = lifecycle === "closed_out" ? query.not("closed_out_at", "is", null) : query.is("closed_out_at", null);
+    // Inactive = closed out, or quiet (the same rule as isQuietEstimate).
+    const unanswered = `(${UNANSWERED_ESTIMATE_STATUSES.join(",")})`;
+    const cutoff = quietCutoff();
+    if (lifecycle === "inactive") {
+      query = query.or(`closed_out_at.not.is.null,and(status.in.${unanswered},updated_at.lt.${cutoff},live_invoices.is.null)`);
+    } else if (lifecycle !== "all" || !search?.trim()) {
+      query = query.is("closed_out_at", null);
+      if (["all", "active", "draft", "sent"].includes(lifecycle)) {
+        query = query.or(`status.not.in.${unanswered},updated_at.gte.${cutoff},live_invoices.not.is.null`);
+      }
+    }
 
     switch (lifecycle) {
       case "active":
         query = query.in("status", ["draft", "sent", "viewed", "approved"]).neq("project.status", "archived");
         break;
       case "draft":
-        query = query.eq("status", "draft").neq("project.status", "archived");
+        query = query.eq("status", "draft").is("estimate_emails", null).is("live_invoices", null).neq("project.status", "archived");
         break;
       case "sent":
-        query = query.in("status", ["sent", "viewed"]).neq("project.status", "archived");
+        query = query
+          .or("status.in.(sent,viewed),and(status.eq.draft,estimate_emails.not.is.null)")
+          .is("live_invoices", null)
+          .neq("project.status", "archived");
         break;
       case "signed":
         query = query.eq("status", "approved").neq("project.status", "archived");
         break;
       case "invoiced":
-        query = query.eq("status", "converted_to_invoice").neq("project.status", "archived");
+        query = query
+          .or(`status.eq.converted_to_invoice,and(status.in.${unanswered},live_invoices.not.is.null)`)
+          .neq("project.status", "archived");
         break;
       case "rejected":
         query = query.eq("status", "rejected").neq("project.status", "archived");
@@ -1200,15 +1224,28 @@ export function createSupabaseEstimateService(
     type JoinedRow = EstimateRow & {
       project: { id: string; name: string; status: string } | null;
       client: { id: string; name: string } | null;
-    };
+    } & FactsRow;
     const rows = ((data ?? []) as JoinedRow[]).map((row) => ({
       ...rowToEstimate(row),
       projectName: row.project?.name ?? null,
       projectStatus: (row.project?.status as ProjectStatus | null) ?? null,
       clientName: row.client?.name ?? null,
+      ...rowToFacts(row),
     }));
 
     return { rows, total: count ?? 0 };
+  }
+
+  async function factsFor(estimateIds: UUID[]): Promise<Map<UUID, EstimateFacts>> {
+    if (estimateIds.length === 0) return new Map();
+    const { data, error } = await supabase
+      .from("estimates")
+      .select(`id, ${FACTS_EMBED}`)
+      .in("id", estimateIds)
+      .is("live_invoices.deleted_at", null)
+      .not("live_invoices.lifecycle_status", "in", "(void,cancelled)");
+    if (error) throw new Error(`Failed to load estimates: ${error.message}`);
+    return new Map((data as unknown as ({ id: UUID } & FactsRow)[]).map((row) => [row.id, rowToFacts(row)]));
   }
 
   /** See EstimateService.propertyIdsFor. Never throws. */
@@ -1234,5 +1271,5 @@ export function createSupabaseEstimateService(
     if (clientId && row.client_id !== clientId) throw new Error("This property belongs to a different client.");
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, factsFor, listLineItemsForEstimates };
 }

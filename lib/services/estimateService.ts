@@ -92,9 +92,34 @@ export interface EstimateSummaryPage {
  * into an invoice. */
 export const CLOSABLE_ESTIMATE_STATUSES: readonly EstimateStatus[] = ["draft", "sent", "viewed", "approved", "rejected"];
 
+/** Statuses still waiting on something: us to send it, or the customer to sign. */
+export const UNANSWERED_ESTIMATE_STATUSES: readonly EstimateStatus[] = ["draft", "sent", "viewed"];
+
+/** What an estimate's own status does not say. */
+export interface EstimateFacts {
+  /** At least one email about it went to the customer. */
+  emailed: boolean;
+  /** It has a live invoice (not deleted, void or cancelled), signed or not. */
+  invoiced: boolean;
+}
+
+/** An unanswered estimate with no invoice that nobody has changed or emailed
+ * for this long is quiet: the Estimates list moves it to Inactive. Nothing is
+ * written, so any edit, send or Reopen (each updates updated_at) brings it back. */
+export const QUIET_AFTER_DAYS = 30;
+export function quietCutoff(now: Date = new Date()): string {
+  return new Date(now.getTime() - QUIET_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+export function isQuietEstimate(
+  e: { status: EstimateStatus; updatedAt: string } & Pick<EstimateFacts, "invoiced">,
+  now: Date = new Date()
+): boolean {
+  return !e.invoiced && UNANSWERED_ESTIMATE_STATUSES.includes(e.status) && new Date(e.updatedAt) < new Date(quietCutoff(now));
+}
+
 /** The groups the Estimates list can show. See listPage's doc comment. */
 export type EstimateListLifecycle =
-  | "active" | "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "closed_out" | "all";
+  | "active" | "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "inactive" | "all";
 
 export interface Estimate extends AuditedEntity {
   projectId: UUID;
@@ -433,12 +458,16 @@ export interface EstimateService {
    *
    * `lifecycle` groups estimates the way staff actually think about
    * them, reusing existing fields rather than inventing a new status:
-   *   draft     — estimate.status === "draft"
-   *   sent      — estimate.status in ("sent", "viewed")
+   *   draft     — not sent yet: status "draft" and never emailed
+   *   sent      — with the customer, not signed: status "sent"/"viewed",
+   *               or a "draft" that has been emailed (until Dec 23 2026
+   *               emailing left the status at "draft"). Neither draft nor sent
+   *               holds one that has a live invoice: that is invoiced
    *   signed    — estimate.status === "approved" (the customer signed;
    *               "signed" and "invoiced" are deliberately different
    *               buckets — see invoiced below)
-   *   invoiced  — estimate.status === "converted_to_invoice"
+   *   invoiced  — estimate.status === "converted_to_invoice", or not
+   *               signed but with a live invoice
    *   completed — the estimate's PROJECT is done: project.status ===
    *               "completed". This is a job-level fact, not a
    *               document-level one — completing a project never
@@ -448,14 +477,16 @@ export interface EstimateService {
    *   archived  — project.status === "archived"
    *   active    — draft + sent + signed together: everything still
    *               being worked (the page's default view)
-   *   closed_out — closed_out_at is set (any status, any project)
+   *   inactive  — closed out, or quiet (see isQuietEstimate)
    *   all       — no status filter at all
    *
    * draft/sent/signed/invoiced/rejected/active additionally EXCLUDE
    * estimates whose project is archived. A completed job stays in its
    * status tab and the list shows a "Job complete" badge on it.
    *
-   * Every lifecycle except closed_out leaves closed-out estimates out.
+   * Every other lifecycle leaves closed-out estimates out. all, active,
+   * draft and sent leave quiet ones out too, except that searching "all"
+   * finds everything.
    */
   listPage(params: {
     companyId: UUID;
@@ -474,9 +505,12 @@ export interface EstimateService {
     page: number;
     pageSize: number;
   }): Promise<{
-    rows: (Estimate & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
+    rows: (Estimate & EstimateFacts & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
     total: number;
   }>;
+
+  /** Emailed / invoiced for estimates read some other way than listPage. */
+  factsFor(estimateIds: UUID[]): Promise<Map<UUID, EstimateFacts>>;
 }
 
 /** The property an estimate is for: its own, else its project's. */

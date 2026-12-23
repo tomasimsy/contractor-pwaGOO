@@ -323,8 +323,8 @@ the UI.
 Close-out exists for **estimates and invoices** — a marker
 (`closed_out_at` + `closed_out_reason`: `paid` / `no_response` / `manual`),
 not a status and not a delete. A closed-out row:
-- is left out of every list tab except **Closed out** (Estimates tab,
-  Invoices › More), and out of the invoice tab counts,
+- is left out of every list tab except **Inactive** (Estimates › More) and
+  **Closed out** (Invoices › More), and out of the invoice tab counts,
 - is **still counted everywhere money is counted** — FinancialEngine,
   reports, tax center and the invoice money strip ignore the marker,
 - keeps its status, payments and history; Reopen clears the marker.
@@ -336,7 +336,18 @@ Who closes what:
   (`CLOSABLE_ESTIMATE_STATUSES`). The nightly job closes a sent estimate
   with no signature 7 days after its `estimate_closeout_notice` email
   was due (day 30 by default), only for estimates sent after
-  `AUTOMATION_BACKFILL_CUTOFF`. A customer signature reopens it.
+  `AUTOMATION_BACKFILL_CUTOFF`. A customer signature reopens it. Paused
+  together with the estimate reminder emails (`ESTIMATE_REMINDERS_ON`).
+
+**Quiet estimates** (owner decision Dec 23 2026): not signed, not invoiced,
+and not changed or emailed for 30 days (`isQuietEstimate`). The Estimates list shows them
+under Inactive with the closed-out ones; searching All finds them. Nothing is
+written: an edit, a send or Reopen brings them back.
+
+**Sent**: emailing an estimate marks a draft `sent` (`markEstimateSent`).
+Texted or handed over ones are marked by staff ("Mark as sent"). An unsigned
+estimate with a live invoice shows as Invoiced; its status stays open so the
+customer can still sign.
 
 Nothing is ever deleted by close-out (lib/services/closeOut.ts).
 

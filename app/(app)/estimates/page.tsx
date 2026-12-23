@@ -3,8 +3,8 @@
 /**
  * Estimates list — one list for standard and roofing estimates (type is a
  * filter, from ?type=roofing or the select). Tabs are by LIFECYCLE
- * (All/Drafts/Sent/Approved/Invoiced; Declined, Archived and Closed out
- * under More), each tab its own server-side query via
+ * (All/To send/Waiting for signature/Approved/Invoiced; Field reports,
+ * Declined, Archived and Inactive under More), each tab its own server-side query via
  * EstimateService.listPage. Nothing here fetches a company's full
  * estimate set and filters/paginates in React: status filtering, type
  * filtering, search, sorting and pagination are all pushed to
@@ -30,7 +30,7 @@ import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
-import { NEXT_STEP, STATUS_LABEL, STATUS_TEXT, closedOutText, isStaleDraft, typeAndAreas } from "@/components/estimates/estimateStatus";
+import { STATUS_LABEL, STATUS_TEXT, inactiveText, shownStatus, statusNote, typeAndAreas } from "@/components/estimates/estimateStatus";
 import { EstimateDrawer } from "@/components/estimates/EstimateDrawer";
 import { DRAWER_SPACE } from "@/components/ui/Drawer";
 import {
@@ -52,23 +52,22 @@ import { displayDate } from "@/lib/formatDate";
 
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
-const LIFECYCLE_TABS: { key: EstimateTab; label: string }[] = [
+const LIFECYCLE_TABS: { key: EstimateTab; label: string; wide?: string }[] = [
   { key: "all", label: "All" },
-  { key: "draft", label: "Drafts" },
-  { key: "sent", label: "Sent" },
+  { key: "draft", label: "To send" },
+  { key: "sent", label: "Waiting", wide: " for signature" },
   { key: "signed", label: "Approved" },
   { key: "invoiced", label: "Invoiced" },
-  // Field tickets and what each waits on (submit / send back). No prices.
-  { key: "field", label: "Field reports" },
 ];
 
 /** Less common views, behind the More button. */
 const MORE_TABS: { key: EstimateTab; label: string }[] = [
+  // Field tickets and what each waits on (submit / send back). No prices.
+  { key: "field", label: "Field reports" },
   { key: "rejected", label: "Declined" },
   { key: "archived", label: "Archived" },
-  // Unanswered estimates closed by the nightly job, or closed by hand.
-  // Every other tab leaves them out.
-  { key: "closed_out", label: "Closed out" },
+  // Closed out, or not signed and untouched for 30 days. Searching All finds them too.
+  { key: "inactive", label: "Inactive" },
 ];
 
 type EstimateProfit = { netProfit: number; margin: number } | null;
@@ -101,11 +100,10 @@ function usePageSize(): number {
 
 /** Status word, then what it waits on. Shared by the table and the phone rows. */
 function StatusWord({ estimate, emailStatus }: { estimate: Row; emailStatus: EstimateEmailStatus | undefined }) {
-  const stale = isStaleDraft(estimate.status, estimate.createdAt) && !estimate.closedOutAt;
+  const status = shownStatus(estimate);
   return (
     <span className="whitespace-nowrap">
-      <span className={`font-semibold ${STATUS_TEXT[estimate.status]}`}>{STATUS_LABEL[estimate.status]}</span>
-      {stale && <span className="font-semibold text-danger"> · Stale</span>}
+      <span className={`font-semibold ${STATUS_TEXT[status]}`}>{STATUS_LABEL[status]}</span>
       {emailStatus && <EmailStatusChip status={emailStatus} tone="plain" className="ml-2 text-[11px]" />}
     </span>
   );
@@ -260,10 +258,10 @@ function EstimatesListContent() {
     load();
   }, [load]);
 
-  /** Re-reads one row after the drawer changed it, without reloading the list. */
+  /** Re-reads one row after the drawer invoiced it, without reloading the list. */
   async function refreshRow(id: string) {
     const [e] = await estimateService.listByIds([id]).catch(() => []);
-    if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total } : r)));
+    if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total, invoiced: true } : r)));
   }
 
   // Leaving for an estimate's full page: note where the list was, for the way back.
@@ -378,7 +376,7 @@ function EstimatesListContent() {
             : "text-foreground hover:bg-muted"
         }`}
       >
-        {tab.label}
+        {tab.label}{tab.wide && <span className="max-sm:hidden">{tab.wide}</span>}
       </button>
     ))}
     </div>
@@ -496,9 +494,7 @@ function EstimatesListContent() {
           </thead>
           <tbody className="divide-y divide-border [&_td]:px-3 [&_td]:py-1.5">
             {rows.map((estimate) => {
-              const waiting = estimate.closedOutAt
-                ? closedOutText(estimate.closedOutAt, estimate.closedOutReason)
-                : NEXT_STEP[estimate.status];
+              const waiting = statusNote(estimate);
               const areas = typeAndAreas(estimate.estimateType, areasById.get(estimate.id));
               const updated = displayDate(estimate.updatedAt);
               const isOpen = estimate.id === openId;
@@ -603,7 +599,7 @@ function EstimatesListContent() {
                 {typeAndAreas(estimate.estimateType, areasById.get(estimate.id))}
               </span>
               <span className="shrink-0 tabular-nums">
-                {estimate.closedOutAt ? `Closed ${displayDate(estimate.closedOutAt)}` : displayDate(estimate.updatedAt)}
+                {inactiveText(estimate)?.split(" · ")[0] ?? displayDate(estimate.updatedAt)}
               </span>
             </div>
             {showProfit && (

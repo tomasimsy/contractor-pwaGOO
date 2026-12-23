@@ -248,7 +248,18 @@ async function projectStillCompleted(services: ServerAppServices, projectId: str
   return project?.status === "completed";
 }
 
+/**
+ * Off since Dec 23 2026, when emailing an estimate first started marking it
+ * sent. Until then no estimate was ever a candidate, so customers never got
+ * these reminders; switching them on is the owner's decision, not a side
+ * effect. Before turning this on, decide what happens to estimates sent long
+ * ago: every reminder already overdue goes out on the first night. It also
+ * holds back the nightly no-reply close-out, which follows the last reminder.
+ */
+export const ESTIMATE_REMINDERS_ON: boolean = false;
+
 export async function findSentEstimates(supabase: SupabaseClient, companyId: string): Promise<AutomationCandidate[]> {
+  if (!ESTIMATE_REMINDERS_ON) return [];
   const { data, error } = await supabase
     .from("audit_logs")
     .select("entity_id, occurred_at")

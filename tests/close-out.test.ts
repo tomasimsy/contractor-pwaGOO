@@ -53,7 +53,7 @@ const listEstimates = (services: ReturnType<typeof createInMemoryServices>, life
   services.estimateService.listPage({ companyId: COMPANY, lifecycle, page: 1, pageSize: 50 });
 
 describe("estimate lists", () => {
-  test("Active holds drafts, sent and signed; Closed out holds only closed-out ones", async () => {
+  test("Active holds drafts, sent and signed; Inactive holds closed-out ones", async () => {
     const { services, estimate } = await setup();
     const draft = await estimate("draft");
     const sent = await estimate("sent");
@@ -66,7 +66,7 @@ describe("estimate lists", () => {
     expect((await listEstimates(services, "active")).rows.map((r) => r.id).sort()).toEqual([draft.id, signed.id].sort());
     expect((await listEstimates(services, "sent")).total).toBe(0);
     expect((await listEstimates(services, "all")).total).toBe(2);
-    const closed = await listEstimates(services, "closed_out");
+    const closed = await listEstimates(services, "inactive");
     expect(closed.rows.map((r) => r.id)).toEqual([sent.id]);
     expect(closed.rows[0].closedOutReason).toBe("manual");
   });
