@@ -1,7 +1,9 @@
 /**
- * What happens after a signed estimate is saved, and when the customer
+ * What happens after an estimate is saved, and when the customer
  * approves a changed total. See totalApproval.ts for where the state lives.
  *
+ *   Saved, not signed yet:
+ *     an invoice made before signing follows the edit. None is created.
  *   Saved, total unchanged from what the customer agreed:
  *     any old pending request is dropped, and the invoice follows the edit
  *     right away (estimateInvoiceSync).
@@ -36,10 +38,11 @@ export interface AfterSaveResult {
   message?: string;
 }
 
-export async function afterSignedEstimateSave(deps: TotalApprovalDeps, estimateId: UUID): Promise<AfterSaveResult> {
+export async function afterEstimateSave(deps: TotalApprovalDeps, estimateId: UUID): Promise<AfterSaveResult> {
   const { estimateService } = deps;
   const estimate = await estimateService.getById(estimateId);
-  if (!estimate || !estimate.signature) return { ok: true };
+  if (!estimate) return { ok: true };
+  if (!estimate.signature) return afterSync(await syncInvoiceWithEstimate(deps, estimateId));
 
   const agreed = agreedTotal(estimate);
   const pending = pendingTotalOf(estimate.signature);
@@ -65,6 +68,10 @@ export async function afterSignedEstimateSave(deps: TotalApprovalDeps, estimateI
   // Signed, the agreed total stands, and still no invoice (signing could
   // not make one): make it now, the same way signing would.
   if (invoiceSync.ok && invoiceSync.skipped === "no-invoice") invoiceSync = await createMissingInvoice(deps, estimateId, invoiceSync);
+  return afterSync(invoiceSync);
+}
+
+function afterSync(invoiceSync: EstimateInvoiceSyncResult): AfterSaveResult {
   return {
     ok: invoiceSync.ok,
     invoiceSync,

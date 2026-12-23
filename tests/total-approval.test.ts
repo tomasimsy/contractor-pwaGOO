@@ -4,7 +4,7 @@
  */
 import { describe, test, expect, beforeEach } from "vitest";
 import { createInMemoryServices, createInMemoryStore, type InMemoryServices } from "../lib/services/testing/inMemoryServices";
-import { afterSignedEstimateSave, approvePendingTotal } from "../lib/services/totalApprovalWorkflow";
+import { afterEstimateSave, approvePendingTotal } from "../lib/services/totalApprovalWorkflow";
 import { agreedTotal, isTotalPendingApproval } from "../lib/services/totalApproval";
 import { resignEstimate, signEstimate, unsignEstimate } from "../lib/services/estimateWorkflow";
 
@@ -42,7 +42,7 @@ describe("changed total after signing", () => {
     const { estimate, invoice } = await seedSigned(10_000);
     await price(estimate.id, 12_000);
 
-    const r = await afterSignedEstimateSave(deps(), estimate.id);
+    const r = await afterEstimateSave(deps(), estimate.id);
     expect(r).toMatchObject({ ok: true, pendingApproval: true });
     expect(r.message).toContain("$12,000.00");
 
@@ -56,7 +56,7 @@ describe("changed total after signing", () => {
   test("customer approval records it and the invoice follows", async () => {
     const { estimate, invoice } = await seedSigned(10_000);
     await price(estimate.id, 12_000);
-    await afterSignedEstimateSave(deps(), estimate.id);
+    await afterEstimateSave(deps(), estimate.id);
 
     const r = await approvePendingTotal(deps(), estimate.id, 12_000);
     expect(r.ok).toBe(true);
@@ -70,9 +70,9 @@ describe("changed total after signing", () => {
   test("approving a stale amount is refused", async () => {
     const { estimate, invoice } = await seedSigned(10_000);
     await price(estimate.id, 12_000);
-    await afterSignedEstimateSave(deps(), estimate.id);
+    await afterEstimateSave(deps(), estimate.id);
     await price(estimate.id, 13_000);
-    await afterSignedEstimateSave(deps(), estimate.id);
+    await afterEstimateSave(deps(), estimate.id);
 
     const r = await approvePendingTotal(deps(), estimate.id, 12_000);
     expect(r.ok).toBe(false);
@@ -89,10 +89,10 @@ describe("changed total after signing", () => {
   test("changing the total back drops the request and the invoice syncs", async () => {
     const { estimate, invoice } = await seedSigned(10_000);
     await price(estimate.id, 12_000);
-    await afterSignedEstimateSave(deps(), estimate.id);
+    await afterEstimateSave(deps(), estimate.id);
     await price(estimate.id, 10_000, "Roof (renamed)");
 
-    const r = await afterSignedEstimateSave(deps(), estimate.id);
+    const r = await afterEstimateSave(deps(), estimate.id);
     expect(r.pendingApproval).toBeUndefined();
     expect(isTotalPendingApproval(await est(estimate.id))).toBe(false);
     expect((await inv(invoice.id)).lineItems[0].name).toBe("Roof (renamed)");
@@ -101,7 +101,7 @@ describe("changed total after signing", () => {
   test("same-total edits never ask the customer", async () => {
     const { estimate, invoice } = await seedSigned(10_000);
     await price(estimate.id, 10_000, "Roof, 30 SQ");
-    const r = await afterSignedEstimateSave(deps(), estimate.id);
+    const r = await afterEstimateSave(deps(), estimate.id);
     expect(r.pendingApproval).toBeUndefined();
     expect((await inv(invoice.id)).lineItems[0].name).toBe("Roof, 30 SQ");
   });
@@ -109,21 +109,21 @@ describe("changed total after signing", () => {
   test("removing the signature clears the approval state", async () => {
     const { estimate } = await seedSigned(10_000);
     await price(estimate.id, 12_000);
-    await afterSignedEstimateSave(deps(), estimate.id);
+    await afterEstimateSave(deps(), estimate.id);
     expect((await unsignEstimate(wfDeps(), estimate.id)).ok).toBe(true);
     const e = await est(estimate.id);
     expect(e.signature).toBeNull();
     expect(isTotalPendingApproval(e)).toBe(false);
   });
 
-  test("unsigned estimate: no-op", async () => {
+  test("unsigned estimate with no invoice: nothing to do", async () => {
     const project = await services.projectService.create({ companyId: COMPANY_ID, clientId: "client-1", name: "J" });
     const e = await services.estimateService.create({
       companyId: COMPANY_ID, projectId: project.id, clientId: "client-1", title: "x",
       lineItems: [{ category: "material", name: "x", description: null, quantity: 1, unitPrice: 5, taxable: false }],
       markup: 0, discount: 0, taxRate: 0,
     });
-    expect(await afterSignedEstimateSave(deps(), e.id)).toEqual({ ok: true });
+    expect(await afterEstimateSave(deps(), e.id)).toMatchObject({ ok: true, invoiceSync: { skipped: "no-invoice" } });
   });
 });
 
@@ -133,7 +133,7 @@ describe("one ensure-invoice rule (R6, R7)", () => {
     expect(await services.invoiceService.listForProject(estimate.projectId)).toHaveLength(0);
 
     await price(estimate.id, 8_000);
-    const saved = await afterSignedEstimateSave(deps(), estimate.id);
+    const saved = await afterEstimateSave(deps(), estimate.id);
     if (saved.pendingApproval) {
       const r = await approvePendingTotal(deps(), estimate.id, 8_000);
       expect(r.ok).toBe(true);

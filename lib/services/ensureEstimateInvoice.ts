@@ -9,7 +9,9 @@
  *   - Never a $0 invoice.
  *   - A new invoice is a DRAFT (issued today, due in 30 days): the
  *     office reviews it and sends it with one click.
- *   - The estimate moves approved → converted_to_invoice.
+ *   - The estimate moves approved → converted_to_invoice. One that is not
+ *     approved yet keeps its status, so the customer can still sign it
+ *     (owner decision Dec 23 2026: staff can invoice before approval).
  *
  * Owner decision Dec 17 2026 (question 5): when the customer approves a
  * price on an estimate they signed with no price, the invoice is
@@ -18,7 +20,9 @@
 import { businessDateString } from "@/lib/businessDate";
 import type { UUID } from "./types";
 import type { EstimateService } from "./estimateService";
+import type { Estimate } from "./estimateService";
 import type { Invoice, InvoiceService } from "./invoiceService";
+import { isTotalPendingApproval } from "./totalApproval";
 
 export const AUTO_INVOICE_DUE_DAYS = 30;
 
@@ -38,6 +42,21 @@ export function liveInvoicesForEstimate(invoices: Invoice[], estimateId: UUID): 
   return invoices
     .filter((inv) => inv.estimateId === estimateId && !inv.deletedAt && inv.lifecycleStatus !== "void" && inv.lifecycleStatus !== "cancelled")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export type InvoiceGap = "rejected" | "zero-total" | "pending-total" | "ready";
+
+/**
+ * Why an estimate has no live invoice, or null when it has one. "ready" means
+ * one can be created now, signed or not. A changed total on a signed estimate
+ * waits for the customer; their approval creates the invoice
+ * (totalApprovalWorkflow.ts).
+ */
+export function invoiceGap(estimate: Pick<Estimate, "id" | "status" | "total" | "signature">, invoices: Invoice[]): InvoiceGap | null {
+  if (liveInvoicesForEstimate(invoices, estimate.id).length > 0) return null;
+  if (estimate.status === "rejected") return "rejected";
+  if (!(estimate.total > 0)) return "zero-total";
+  return isTotalPendingApproval(estimate) ? "pending-total" : "ready";
 }
 
 export async function ensureInvoiceForEstimate(deps: EnsureInvoiceDeps, estimateId: UUID): Promise<EnsureInvoiceResult> {
