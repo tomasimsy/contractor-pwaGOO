@@ -110,6 +110,14 @@ export default async function PublicInvoicePage({
     : { data: null };
   const profile = parseCompanyProfileRow(profileData as Record<string, unknown> | null);
 
+  // Job site address (Property): the invoice's estimate's property, else
+  // its project's. Separate RPC because get_public_invoice's body lives
+  // outside this repo. Null (line hidden) until the migration runs.
+  const { data: propertyAddressData } = token
+    ? await supabase.rpc("get_portal_invoice_property_address", { p_token: token })
+    : { data: null };
+  const propertyAddress = typeof propertyAddressData === "string" && propertyAddressData.trim() ? propertyAddressData.trim() : null;
+
   const company = mergeProfileOverrides(mergeCompanyDefaults(payload?.company ?? null), profile);
 
   // Same rule as InvoiceService.getById and the PDF route: an issued
@@ -161,6 +169,11 @@ export default async function PublicInvoicePage({
           {client?.email && <div className="text-[12px] text-[var(--inv-muted)]">{client.email}</div>}
           {client?.phone && <div className="text-[12px] text-[var(--inv-muted)]">{client.phone}</div>}
           {client?.address && <div className="text-[12px] text-[var(--inv-muted)]">{client.address}</div>}
+          {propertyAddress && (
+            <div className="mt-1.5 text-[12px]">
+              <span className="font-semibold text-[var(--inv-ink)]">Property:</span> <span className="text-[var(--inv-muted)]">{propertyAddress}</span>
+            </div>
+          )}
         </div>
         <div className="sm:text-right">
           <div className={LABEL}>Dates</div>

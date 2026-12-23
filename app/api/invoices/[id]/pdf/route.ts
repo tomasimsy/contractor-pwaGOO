@@ -15,6 +15,7 @@ import {
 import { getCompanySettingsByCompanyId } from "@/lib/company";
 import { calculateSubtotal, calculateInvoiceTotal, calculateRemainingBalance, deriveInvoiceStatus } from "@/lib/services/financialCalculations";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
+import { loadJobPropertyAddress } from "@/lib/pdf/estimateProposal";
 
 /**
  * Invoice PDF — reuses lib/pdf/pdfLayout.ts wholesale (the same shared
@@ -73,7 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       // permanent, so a later-deleted estimate must not erase the
       // approval this invoice was raised against.
       invoice.estimate_id
-        ? supabase.from("estimates").select("estimate_number,signature").eq("id", invoice.estimate_id).maybeSingle()
+        ? supabase.from("estimates").select("*").eq("id", invoice.estimate_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
 
@@ -146,6 +147,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       // invoice's TEXT column handled above.
       signature = estimateSignatureRaw as { type: "draw" | "type"; value: string; date: string };
     }
+    // Job site address (Property): the estimate's own property, else the
+    // estimate's project's, else the invoice's project's. The customer
+    // link can't read properties or projects, so it asks the token-scoped
+    // RPC instead (migration 20261219090000); null hides the row.
+    const parentEstimateRow = parentEstimate as { project_id?: string | null; property_id?: string | null } | null;
+    let propertyAddress: string | null = null;
+    if (customerToken) {
+      const { data: addr } = await supabase.rpc("get_portal_invoice_property_address", { p_token: customerToken });
+      propertyAddress = typeof addr === "string" && addr.trim() ? addr.trim() : null;
+    } else {
+      propertyAddress =
+        (await loadJobPropertyAddress(supabase, parentEstimateRow?.project_id, parentEstimateRow?.property_id)) ??
+        (await loadJobPropertyAddress(supabase, (invoice as { project_id?: string | null }).project_id));
+    }
     const parentEstimateNumber = (parentEstimate as { estimate_number?: string | null } | null)?.estimate_number ?? null;
 
     const html = pdfDocument({
@@ -174,6 +189,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <div class="info-row"><div class="info-label">Address</div><div class="info-value">${escapeHtml(client?.address || "Not provided")}</div></div>
             </div>
           </div>
+          ${propertyAddress ? `<div class="info-row" style="margin-top:4px;"><div class="info-label">Property</div><div class="info-value">${escapeHtml(propertyAddress)}</div></div>` : ""}
         </div>
 
         ${invoice.description ? `
