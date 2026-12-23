@@ -513,7 +513,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                 <div className="text-lg font-bold text-emerald-50">{pendingEstimatesCount}</div>
               </div>
               <div className="rounded-lg border-l-2 border-l-emerald-500 bg-white/5 p-3 text-center">
-                <div className="text-[12px] text-emerald-200/80">Signed Estimates</div>
+                <div className="text-[12px] text-emerald-200/80">Approved Estimates</div>
                 <div className="text-lg font-bold text-emerald-50">{signedEstimatesCount}</div>
               </div>
               <div className="rounded-lg border-l-2 border-l-emerald-400 bg-white/5 p-3 text-center">

@@ -203,14 +203,14 @@ export const HOW_IT_WORKS = {
         steps: [
           { title: "Send it to John", detail: "Tap Email Customer, or text him the link. He sees the estimate in his portal." },
           { title: "John signs", detail: "He signs in the portal, or you sign with him on the signature pad here." },
-          { title: "Invoice is created", detail: "Signing creates the invoice automatically, with the deposit as asked." },
+          { title: "Invoice is created", detail: "Signing creates the invoice automatically, with the deposit as asked. If John just says yes, tap Create invoice yourself: that approves the estimate." },
         ],
         note: "Need a fix after signing? Just edit it. The signature stays. If the total changes, John approves the new total with one tap on his link, then the invoice updates.",
       },
       {
         label: "Billing",
         steps: [
-          { title: "Send the invoice", detail: "Under Billing and costs, Send invoice marks it Sent and locks it." },
+          { title: "Send the invoice", detail: "Under Billing and costs, Send invoice emails John the link, marks it Sent and locks it." },
           { title: "Record a payment", detail: "Tap Payment when John pays. Partial payments are fine." },
           { title: "Change orders", detail: "Extra work approved after the invoice was sent needs its own invoice." },
         ],
@@ -429,7 +429,7 @@ export const HOW_IT_WORKS = {
       {
         label: "Company paid",
         steps: [
-          { title: "Pick the job", detail: "Choose the Smith roof from the list. Only signed jobs show. Use the completed filter for finished ones." },
+          { title: "Pick the job", detail: "Choose the Smith roof from the list. Only invoiced jobs show. Use the completed filter for finished ones." },
           { title: "Tap Company Paid", detail: "For a company card or account." },
           { title: "Fill it in", detail: "Category, vendor, amount and a photo of the receipt." },
           { title: "It counts right away", detail: "The cost is added to the job and lowers its profit." },
