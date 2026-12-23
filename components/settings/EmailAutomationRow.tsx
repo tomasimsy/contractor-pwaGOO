@@ -2,7 +2,7 @@
 
 import { Pencil } from "lucide-react";
 import type { AutomationKey, AutomationSettingFields } from "@/lib/services/emailAutomationService";
-import { getAutomationMeta } from "@/lib/services/emailAutomationRegistry";
+import { ESTIMATE_REMINDERS_ON, getAutomationMeta } from "@/lib/services/emailAutomationRegistry";
 
 function timingLabel(delayValue: number, delayUnit: string, direction: "after" | "before"): string {
   if (delayValue === 0) return "Immediately";
@@ -22,6 +22,8 @@ export function EmailAutomationRow({
   onEdit: () => void;
 }) {
   const meta = getAutomationMeta(automationKey);
+  const paused = meta.entityTable === "estimates" && !ESTIMATE_REMINDERS_ON;
+  const on = settings.enabled && !paused;
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3">
       <div className="min-w-0 flex-1">
@@ -29,22 +31,24 @@ export function EmailAutomationRow({
           <span className="text-sm font-semibold text-foreground">{meta.label}</span>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-              settings.enabled ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"
+              on ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"
             }`}
           >
-            {settings.enabled ? "On" : "Off"}
+            {paused ? "Paused" : on ? "On" : "Off"}
           </span>
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">{meta.description}</p>
+        {paused && <p className="mt-0.5 text-xs font-medium text-foreground">Estimate reminders are paused for everyone. None are sent.</p>}
         <p className="mt-1 text-xs text-muted-foreground">
           {timingLabel(settings.delayValue, settings.delayUnit, meta.delayDirection)}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <label className="relative inline-flex cursor-pointer items-center">
+        <label className={`relative inline-flex items-center ${paused ? "opacity-50" : "cursor-pointer"}`}>
           <input
             type="checkbox"
-            checked={settings.enabled}
+            checked={on}
+            disabled={paused}
             onChange={(e) => onToggle(e.target.checked)}
             aria-label={`Send ${meta.label}`}
             className="peer sr-only"

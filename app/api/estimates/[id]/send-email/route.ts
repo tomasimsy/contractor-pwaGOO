@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { sendEstimateEmail } from "@/lib/email/sendEstimateEmail";
+import { createServerAppServices } from "@/lib/services/server";
+import { markEstimateSent } from "@/lib/services/estimateWorkflow";
 
 /**
  * "Email Customer" — staff-only, cookie-authenticated (same pattern as
@@ -51,6 +53,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     if (!result.ok) {
       return NextResponse.json({ ok: false, error: result.error }, { status: 422 });
+    }
+    // The email is already out, so a failure here must not read as "not sent".
+    try {
+      await markEstimateSent(createServerAppServices(supabase, async () => user.id).estimateService, id);
+    } catch (error) {
+      console.error("Estimate emailed, but not marked as sent:", error);
     }
     return NextResponse.json({ ok: true, emailId: result.emailId, message: result.message });
   } catch (error) {

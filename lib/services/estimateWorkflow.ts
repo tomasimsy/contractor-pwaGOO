@@ -357,3 +357,19 @@ export function createEstimateWorkflow(deps: EstimateWorkflowDeps) {
 }
 
 export type EstimateWorkflow = ReturnType<typeof createEstimateWorkflow>;
+
+/**
+ * The customer has been given the estimate: emailed by us, or texted or handed
+ * over and marked by staff. A draft becomes "sent". Reopen comes first because
+ * sending again is new activity: it brings an Inactive estimate back.
+ */
+export async function markEstimateSent(
+  estimateService: Pick<EstimateService, "reopen" | "changeStatus">,
+  estimateId: string
+): Promise<Estimate> {
+  const estimate = await estimateService.reopen(estimateId);
+  if (estimate.status !== "draft") return estimate;
+  const result = await estimateService.changeStatus(estimateId, "sent");
+  if (!result.estimate) throw new Error(result.issues[0]?.message ?? "The estimate could not be marked as sent.");
+  return result.estimate;
+}
