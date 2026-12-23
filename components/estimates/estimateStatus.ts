@@ -4,7 +4,8 @@ import { displayDate } from "@/lib/formatDate";
 
 type Shown = Pick<Estimate, "status"> & EstimateFacts;
 
-/** Invoiced without a signature: the status stays open so the customer can still sign. */
+/** Invoiced before Dec 23 2026 without a signature: creating the invoice did not
+ * approve the estimate yet, so its status is still open. */
 export function isUnsignedInvoiced(e: Shown): boolean {
   return e.invoiced && UNANSWERED_ESTIMATE_STATUSES.includes(e.status);
 }

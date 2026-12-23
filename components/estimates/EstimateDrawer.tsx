@@ -494,7 +494,7 @@ export function EstimateDrawer({
         estimateId={estimateId}
         tab={tab}
         onInvoiced={() => {
-          setFetched((prev) => prev && { ...prev, invoiced: true, status: prev.status === "approved" ? "converted_to_invoice" : prev.status });
+          setFetched((prev) => prev && { ...prev, invoiced: true, status: "converted_to_invoice" });
           onInvoiced(estimateId);
         }}
       />

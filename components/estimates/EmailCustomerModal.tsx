@@ -1,6 +1,9 @@
 "use client";
 
 /**
+ * With `invoice` set, this sends that draft invoice's link instead
+ * (app/api/invoices/[id]/send-email), which also marks it Sent.
+ *
  * "Email Customer" — sends the estimate PDF via Resend, through
  * app/api/estimates/[id]/send-email/route.ts. Distinct from
  * SharePortalPanel's mailto "Email" button (components/portal/
@@ -15,6 +18,7 @@
  */
 import { useDialog } from "@/components/ui/useDialog";
 import { useEffect, useState } from "react";
+import { defaultInvoiceMessage } from "@/lib/email/invoiceEmail";
 import { X, Mail, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 
 export interface EmailCustomerModalProps {
@@ -42,6 +46,8 @@ export interface EmailCustomerModalProps {
   /** This estimate's resolved Business Profile message override, if
    * any — see buildDefaultMessage above. */
   messageTemplate?: string | null;
+  /** Send this invoice instead of the proposal. `due` is ready to display. */
+  invoice?: { id: string; number: string; total: string; due: string | null } | null;
 }
 
 /** Same "unconfigured placeholder" rule sendEstimateEmail.ts applies
@@ -82,10 +88,15 @@ export function EmailCustomerModal({
   fromEmail,
   hasPortalLink,
   messageTemplate,
+  invoice = null,
 }: EmailCustomerModalProps) {
+  const defaultSubject = invoice ? `Invoice ${invoice.number} from ${companyName}` : `Your Proposal from ${companyName} — #${estimateNumber}`;
+  const defaultMessage = invoice
+    ? defaultInvoiceMessage(clientName, companyName, invoice.total, invoice.due)
+    : buildDefaultMessage(clientName, companyName, messageTemplate);
   const [to, setTo] = useState(clientEmail ?? "");
-  const [subject, setSubject] = useState(`Your Proposal from ${companyName} — #${estimateNumber}`);
-  const [message, setMessage] = useState(buildDefaultMessage(clientName, companyName, messageTemplate));
+  const [subject, setSubject] = useState(defaultSubject);
+  const [message, setMessage] = useState(defaultMessage);
   const [state, setState] = useState<SendState>({ status: "idle" });
   const dialogRef = useDialog(open, onClose);
 
@@ -95,11 +106,11 @@ export function EmailCustomerModal({
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setTo(clientEmail ?? "");
-      setSubject(`Your Proposal from ${companyName} — #${estimateNumber}`);
-      setMessage(buildDefaultMessage(clientName, companyName, messageTemplate));
+      setSubject(defaultSubject);
+      setMessage(defaultMessage);
       setState({ status: "idle" });
     }
-  }, [open, clientEmail, companyName, estimateNumber, clientName, messageTemplate]);
+  }, [open, clientEmail, defaultSubject, defaultMessage]);
 
   if (!open) return null;
 
@@ -109,7 +120,7 @@ export function EmailCustomerModal({
   async function handleSend() {
     setState({ status: "sending" });
     try {
-      const res = await fetch(`/api/estimates/${estimateId}/send-email`, {
+      const res = await fetch(invoice ? `/api/invoices/${invoice.id}/send-email` : `/api/estimates/${estimateId}/send-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: to.trim(), subject: subject.trim(), message }),
@@ -128,11 +139,11 @@ export function EmailCustomerModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Email customer" tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-y-auto rounded-xl bg-card shadow-xl outline-none">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={invoice ? "Send invoice" : "Email customer"} tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-y-auto rounded-xl bg-card shadow-xl outline-none">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2">
             <Mail className="size-4 text-primary" />
-            <h2 className="text-sm font-semibold text-foreground">Email Customer</h2>
+            <h2 className="text-sm font-semibold text-foreground">{invoice ? `Send invoice ${invoice.number}` : "Email Customer"}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="-my-2 -mr-2 inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
             <X className="size-4" />
@@ -143,7 +154,7 @@ export function EmailCustomerModal({
           {!hasPortalLink && (
             <div className="flex items-start gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] p-3 text-xs text-[var(--doc-notice-text)]">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              This estimate has no portal link yet. Re-save it, then try again.
+              {invoice ? "This invoice has no customer link, so it can't be emailed." : "This estimate has no portal link yet. Re-save it, then try again."}
             </div>
           )}
 
@@ -195,7 +206,9 @@ export function EmailCustomerModal({
               className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              The proposal PDF is attached automatically, and a link to view it online is added below your message.
+              {invoice
+                ? "A link to the invoice is added below your message. Sending locks the invoice, so change orders approved after this need a new one."
+                : "The proposal PDF is attached automatically, and a link to view it online is added below your message."}
             </p>
           </div>
 
@@ -228,7 +241,7 @@ export function EmailCustomerModal({
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 max-lg:min-h-11 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {state.status === "sending" ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
-              {state.status === "sending" ? "Sending…" : "Send Email"}
+              {state.status === "sending" ? "Sending…" : invoice ? "Send invoice" : "Send Email"}
             </button>
           )}
         </div>

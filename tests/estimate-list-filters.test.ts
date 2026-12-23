@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createInMemoryServices } from "../lib/services/testing/inMemoryServices";
 import { markEstimateSent } from "../lib/services/estimateWorkflow";
-import { ensureInvoiceForEstimate } from "../lib/services/ensureEstimateInvoice";
+import { ensureInvoiceForEstimate, withdrawInvoiceApproval } from "../lib/services/ensureEstimateInvoice";
 import { inactiveText, shownStatus, statusNote } from "../components/estimates/estimateStatus";
 import { ESTIMATE_REMINDERS_ON, findSentEstimates } from "../lib/services/emailAutomationRegistry";
 import { readListView } from "../lib/estimateListUrl";
@@ -78,10 +78,11 @@ describe("Estimates list filters", () => {
     expect(await titles("invoiced")).toEqual(["Billed"]);
     for (const tab of ["draft", "sent", "inactive"] as const) expect(await titles(tab)).toEqual([]);
     expect(await titles("all")).toEqual(["Billed"]);
-    // Cancelled: it is an open estimate again, and an old one.
+    // The invoice is gone: it is an open estimate again.
     await services.invoiceService.changeStatus(result.invoice.id, "cancelled");
+    await withdrawInvoiceApproval(services, e.id);
     expect(await titles("invoiced")).toEqual([]);
-    expect(await titles("inactive")).toEqual(["Billed"]);
+    expect(await titles("draft")).toEqual(["Billed"]);
   });
 
   test("approved estimates never go quiet", async () => {

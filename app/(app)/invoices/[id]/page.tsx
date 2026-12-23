@@ -13,6 +13,7 @@ import { usePermission } from "@/lib/hooks/usePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { formatMoney, isOutstandingInvoiceStatus } from "@/components/invoices/invoiceStatus";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
+import { withdrawInvoiceApproval } from "@/lib/services/ensureEstimateInvoice";
 import { sumApprovedChangeOrderRevenue, calculateRevisedEstimateTotal, calculateRemainingBalance } from "@/lib/services/financialCalculations";
 import { isRevenueInvoice } from "@/lib/services/financialEngine";
 import { supabase } from "@/lib/supabase/client";
@@ -170,6 +171,16 @@ function InvoiceDetailContent() {
     load();
   }, [load]);
 
+  /** The invoice is already gone here, so a failure must not read as "not deleted". */
+  async function withdrawApproval() {
+    if (!invoice?.estimateId) return;
+    try {
+      await withdrawInvoiceApproval({ estimateService, invoiceService }, invoice.estimateId);
+    } catch (err) {
+      console.error(`Estimate ${invoice.estimateId} was not moved back after its invoice was removed:`, err);
+    }
+  }
+
   async function handleStatus(to: InvoiceLifecycleStatus) {
     if (!invoice) return;
     setActionError(null);
@@ -179,6 +190,7 @@ function InvoiceDetailContent() {
         setActionError(result.issues.map((i) => i.message).join("; "));
         return;
       }
+      if (to === "void") await withdrawApproval();
       await load();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to change status.");
@@ -226,6 +238,7 @@ function InvoiceDetailContent() {
     setDeleteError(null);
     try {
       await invoiceService.softDelete(invoice.id, deleteReason.trim());
+      await withdrawApproval();
       router.push("/invoices");
     } catch (err) {
       // softDelete refuses (and throws) when this invoice has active

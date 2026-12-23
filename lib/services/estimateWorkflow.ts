@@ -61,7 +61,7 @@ import type { InvoiceService, Invoice } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
 import type { ProjectService } from "./projectService";
 import { syncInvoiceWithEstimate } from "./estimateInvoiceSync";
-import { ensureInvoiceForEstimate, liveInvoicesForEstimate } from "./ensureEstimateInvoice";
+import { advanceProjectTowardInProgress, ensureInvoiceForEstimate, liveInvoicesForEstimate } from "./ensureEstimateInvoice";
 export interface EstimateWorkflowResult {
   ok: boolean;
   message?: string;
@@ -74,42 +74,6 @@ export interface EstimateWorkflowDeps {
   paymentService: PaymentService;
   projectService: ProjectService;
 }
-
-/**
- * Best-effort nudge toward "in_progress" when an estimate gets signed —
- * a signed job is presumably about to start work, and requiring staff
- * to separately click through the Project page's own status controls
- * before "Mark Project Complete" ever becomes available was extra
- * friction for the common case. Reuses ProjectService.changeStatus/
- * ValidationService.validateProjectStatusTransition exactly as the
- * Project page's own status buttons do — no new transition rule, no
- * bypass of the existing draft->active->in_progress chain (PROJECT_
- * TRANSITIONS in validationService.ts), just walking it automatically
- * instead of requiring a click per hop.
- *
- * Deliberately does nothing (and never throws) once the project is
- * already at/past in_progress — on_hold is left alone too, since
- * putting a job on hold is itself a deliberate decision signing an
- * estimate must not silently override — and does nothing to a
- * completed/cancelled/archived project. This must never be able to
- * block or fail the signing action itself.
- */
-async function advanceProjectTowardInProgress(projectService: ProjectService, projectId: string): Promise<void> {
-  try {
-    const project = await projectService.getById(projectId);
-    if (!project) return;
-    if (project.status === "draft") {
-      const toActive = await projectService.changeStatus(projectId, "active");
-      if (!toActive.valid) return;
-    } else if (project.status !== "active") {
-      return; // on_hold/in_progress/completed/cancelled/archived — leave as-is
-    }
-    await projectService.changeStatus(projectId, "in_progress");
-  } catch {
-    // Signing must succeed regardless of whether this side-effect did.
-  }
-}
-
 
 async function findActiveInvoicesForEstimate(
   deps: EstimateWorkflowDeps,
@@ -236,11 +200,13 @@ export async function signEstimate(
         }. Fix the issue, then check the estimate's invoice.`,
       };
     }
-  } else if (estimate.status === "approved") {
+  } else if (estimate.status === "approved" || estimate.status === "converted_to_invoice") {
     try {
       const synced = await syncInvoiceWithEstimate(deps, estimateId);
-      const moved = await estimateService.changeStatus(estimateId, "converted_to_invoice");
-      if (moved.valid && moved.estimate) estimate = moved.estimate;
+      if (estimate.status === "approved") {
+        const moved = await estimateService.changeStatus(estimateId, "converted_to_invoice");
+        if (moved.valid && moved.estimate) estimate = moved.estimate;
+      }
       if (!synced.ok) throw new Error(synced.message);
     } catch (err) {
       return {

@@ -48,7 +48,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonLines } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
-import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { buttonClass } from "@/components/ui/Button";
 import { DocPill, CompletedBanner, DOC_BUTTON, DOC_BUTTON_PRIMARY, DOC_BUTTON_TEAL, DOC_BUTTON_DANGER } from "@/components/ui/DocKit";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -270,7 +269,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
    * expenses" refusal show inline in the modal instead of only as a
    * page-level banner far from the button the user just pressed. */
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -466,38 +464,19 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     setShowDeleteConfirm(true);
   }
 
-  // Sending a signed estimate's draft invoice: marks it Sent, which locks it.
-  // Change orders approved after this need their own invoice.
+  // Sending the draft invoice: emails the customer its link and marks it
+  // Sent, which locks it. Change orders approved after this need their own invoice.
   const canSendInvoice = usePermission("invoice", "update");
   const draftInvoice = invoices.find((i) => i.lifecycleStatus === "draft") ?? null;
-  async function handleSendDraftInvoice(inv: Invoice) {
-    const confirmed = await askConfirm({
-      title: `Send invoice ${inv.invoiceNumber}?`,
-      message: `Send invoice ${inv.invoiceNumber} for ${formatMoney(inv.total)}? It will be locked. Change orders approved after this need a new invoice.`,
-      confirmLabel: "Send invoice",
-    });
-    if (confirmed === null) return;
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await invoiceService.changeStatus(inv.id, "sent");
-      if (!result.valid || !result.invoice) {
-        setError(result.issues?.[0]?.message ?? "The invoice could not be sent.");
-        return;
-      }
-      const sent = result.invoice;
-      setInvoices((prev) => prev.map((i) => (i.id === inv.id ? sent : i)));
-      setNotice(`Invoice ${inv.invoiceNumber} sent and locked.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The invoice could not be sent.");
-    }
-  }
+  /** Kept after sending, when it is no longer the draft, so the dialog can say it went out. */
+  const [invoiceToSend, setInvoiceToSend] = useState<Invoice | null>(null);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
   function handleInvoiceCreated(inv: Invoice, existed: boolean) {
     // Made by someone else since this page loaded: it may have payments too.
     if (existed) return void load();
     setInvoices((prev) => [inv, ...prev]);
-    setEstimate((prev) => (prev?.status === "approved" ? { ...prev, status: "converted_to_invoice" } : prev));
+    setEstimate((prev) => (prev ? { ...prev, status: "converted_to_invoice", closedOutAt: null, closedOutReason: null } : prev));
     void loadFinancials();
   }
 
@@ -619,7 +598,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const shown = estimate && { ...estimate, emailed: emailStatus !== null, invoiced: liveInvoicesForEstimate(invoices, estimate.id).length > 0 };
   const inactive = !!shown && (!!shown.closedOutAt || (!panelsLoading && isQuietEstimate(shown)));
   const status = shown ? shownStatus(shown) : "draft";
-  const canMarkComplete = !!estimate && !jobDone && (estimate.status === "approved" || estimate.status === "converted_to_invoice");
+  const canMarkComplete = !!estimate && !jobDone && (status === "approved" || status === "converted_to_invoice");
   const fieldSaysDone = fieldTap?.status === "done";
 
   async function handleMarkProjectComplete() {
@@ -732,7 +711,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--doc-line)] sm:block" />
           <div className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[var(--doc-ink)] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</div>
-          <Badge tone={STATUS_TONE[status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{shown && isUnsignedInvoiced(shown) ? "Invoiced, not signed" : estimate.status === "converted_to_invoice" ? "Signed & Converted to Invoice" : STATUS_LABEL[status] === "Waiting" ? "Waiting for signature" : STATUS_LABEL[status]}</span></Badge>
+          <Badge tone={STATUS_TONE[status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{shown && isUnsignedInvoiced(shown) ? "Invoiced, not signed" : STATUS_LABEL[status] === "Waiting" ? "Waiting for signature" : STATUS_LABEL[status]}</span></Badge>
           <span className="shrink-0 text-sm font-semibold text-[var(--doc-ink)] sm:hidden">{formatMoney(estimate.total)}</span>
           {/* Project lifecycle status — a separate fact from the
               estimate status badge above (see EstimateService.listPage's
@@ -1445,8 +1424,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                 {canSendInvoice && draftInvoice && (
                   <button
                     type="button"
-                    onClick={() => handleSendDraftInvoice(draftInvoice)}
-                    title="Mark this invoice Sent and lock it"
+                    onClick={() => { setInvoiceToSend(draftInvoice); setInvoiceModalOpen(true); }}
+                    title="Email this invoice to the customer"
                     className={`mb-3 ${PRIMARY_BTN}`}
                   >
                     Send invoice {draftInvoice.invoiceNumber}
@@ -1627,6 +1606,33 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
         messageTemplate={emailMessageTemplate}
       />
 
+      {invoiceToSend && (
+        <EmailCustomerModal
+          open={invoiceModalOpen}
+          onClose={() => setInvoiceModalOpen(false)}
+          onSent={() => {
+            setEmailHistoryRefreshKey((k) => k + 1);
+            // Not load(): it blanks the page, and this dialog with it.
+            void invoiceService.getById(invoiceToSend.id).then((sent) => {
+              if (sent) setInvoices((prev) => prev.map((i) => (i.id === sent.id ? sent : i)));
+            }).catch(() => {});
+          }}
+          estimateId={estimate.id}
+          estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
+          clientName={client?.name ?? ""}
+          clientEmail={client?.email ?? null}
+          companyName={companySettings?.company_name ?? "Your Company"}
+          fromEmail={companySettings?.company_email ?? null}
+          hasPortalLink={!!invoiceToSend.customerToken}
+          invoice={{
+            id: invoiceToSend.id,
+            number: invoiceToSend.invoiceNumber,
+            total: formatMoney(invoiceToSend.total),
+            due: invoiceToSend.dueDate ? displayDate(invoiceToSend.dueDate) : null,
+          }}
+        />
+      )}
+
       <Modal open={showCompleteConfirm} onClose={() => { if (!completeBusy) setShowCompleteConfirm(false); }} title="Mark this job complete?">
         <div className="space-y-3 text-sm">
           <p className="text-foreground">
@@ -1739,7 +1745,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           <button type="button" onClick={() => setBlocked(null)} className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}>OK</button>
         </div>
       </Modal>
-      {confirmDialog}
     </PageContainer>
   );
 }

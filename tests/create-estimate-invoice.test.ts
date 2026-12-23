@@ -1,7 +1,7 @@
 /** When "Create invoice" is offered on an estimate, and what it makes. */
 import { describe, test, expect } from "vitest";
 import { createInMemoryServices, createInMemoryStore } from "../lib/services/testing/inMemoryServices";
-import { ensureInvoiceForEstimate, invoiceGap } from "../lib/services/ensureEstimateInvoice";
+import { ensureInvoiceForEstimate, invoiceGap, withdrawInvoiceApproval } from "../lib/services/ensureEstimateInvoice";
 import { afterEstimateSave } from "../lib/services/totalApprovalWorkflow";
 import { signEstimate } from "../lib/services/estimateWorkflow";
 import type { Estimate } from "../lib/services/estimateService";
@@ -65,9 +65,34 @@ describe("invoice made before the customer signs", () => {
   }
   const SIGNATURE = { type: "type" as const, value: "Jane", date: "2026-12-23" };
 
-  test("the estimate stays Sent, so it can still be signed", async () => {
+  test("creating it approves the estimate without a signature, and starts the project", async () => {
     const { services, id } = await seed();
-    expect((await services.estimateService.getById(id))?.status).toBe("sent");
+    const e = (await services.estimateService.getById(id))!;
+    expect(e).toMatchObject({ status: "converted_to_invoice", signature: null });
+    expect((await services.projectService.getById(e.projectId))?.status).toBe("in_progress");
+  });
+
+  test("deleting or voiding it takes the approval back, and it can be invoiced again", async () => {
+    const { services, id, invoices } = await seed();
+    await withdrawInvoiceApproval(services, id);
+    expect((await services.estimateService.getById(id))?.status).toBe("converted_to_invoice"); // still has its invoice
+    await services.invoiceService.softDelete((await invoices())[0].id, "customer backed out");
+    await withdrawInvoiceApproval(services, id);
+    expect((await services.estimateService.getById(id))?.status).toBe("draft");
+    expect((await ensureInvoiceForEstimate(services, id)).status).toBe("created");
+  });
+
+  test("a signed estimate and a completed job keep their status when the invoice goes", async () => {
+    for (const settle of [
+      (s: Awaited<ReturnType<typeof seed>>) => signEstimate(s.services, s.id, SIGNATURE),
+      (s: Awaited<ReturnType<typeof seed>>) => s.services.estimateService.markJobComplete(s.id),
+    ]) {
+      const s = await seed();
+      await settle(s);
+      await s.services.invoiceService.softDelete((await s.invoices())[0].id, "test");
+      await withdrawInvoiceApproval(s.services, s.id);
+      expect((await s.services.estimateService.getById(s.id))?.status).toBe("converted_to_invoice");
+    }
   });
 
   test("saving a new price updates the same invoice", async () => {
