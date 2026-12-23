@@ -2,6 +2,8 @@
 import { describe, test, expect } from "vitest";
 import { createInMemoryServices, createInMemoryStore } from "../lib/services/testing/inMemoryServices";
 import { ensureInvoiceForEstimate, invoiceGap } from "../lib/services/ensureEstimateInvoice";
+import { afterEstimateSave } from "../lib/services/totalApprovalWorkflow";
+import { signEstimate } from "../lib/services/estimateWorkflow";
 import type { Estimate } from "../lib/services/estimateService";
 import type { Invoice } from "../lib/services/invoiceService";
 
@@ -9,16 +11,18 @@ const estimate = (over: Partial<Estimate> = {}) => ({ id: "e1", status: "approve
 const invoice = (over: Partial<Invoice> = {}) => ({ id: "i1", estimateId: "e1", lifecycleStatus: "draft", deletedAt: null, createdAt: "2026-12-01", ...over }) as Invoice;
 
 describe("invoiceGap", () => {
-  test("ready when approved or invoiced, above $0, with no live invoice", () => {
+  test("ready above $0 with no live invoice, signed or not", () => {
     expect(invoiceGap(estimate(), [])).toBe("ready");
+    expect(invoiceGap(estimate({ status: "draft" }), [])).toBe("ready");
+    expect(invoiceGap(estimate({ status: "sent" }), [])).toBe("ready");
     expect(invoiceGap(estimate({ status: "converted_to_invoice" }), [])).toBe("ready");
     expect(invoiceGap(estimate(), [invoice({ lifecycleStatus: "void" }), invoice({ estimateId: "other" })])).toBe("ready");
   });
   test("nothing to offer when a live invoice exists", () => {
     expect(invoiceGap(estimate(), [invoice()])).toBeNull();
   });
-  test("not before signing, at $0, or while a new total waits for the customer", () => {
-    expect(invoiceGap(estimate({ status: "sent" }), [])).toBe("unsigned");
+  test("not when rejected, at $0, or while a new total waits for the customer", () => {
+    expect(invoiceGap(estimate({ status: "rejected" }), [])).toBe("rejected");
     expect(invoiceGap(estimate({ total: 0 }), [])).toBe("zero-total");
     const signature = { type: "type", value: "Jane", date: "2026-12-01", pendingTotal: { total: 500, requestedAt: "2026-12-02" } } as Estimate["signature"];
     expect(invoiceGap(estimate({ signature }), [])).toBe("pending-total");
@@ -43,4 +47,50 @@ test("creates one draft invoice; asking again returns the same one", async () =>
   const again = await ensureInvoiceForEstimate(services, e.id);
   expect(again).toMatchObject({ status: "exists", invoice: { id: (first as { invoice: Invoice }).invoice.id } });
   expect(await services.invoiceService.listForProject(project.id)).toHaveLength(1);
+});
+
+describe("invoice made before the customer signs", () => {
+  const lines = (unitPrice: number) => [{ category: "material" as const, name: "Roof", description: null, quantity: 1, unitPrice, taxable: false }];
+  async function seed() {
+    const services = createInMemoryServices(createInMemoryStore());
+    const project = await services.projectService.create({ companyId: "co", clientId: "c", name: "Job" });
+    const e = await services.estimateService.create({
+      companyId: "co", projectId: project.id, clientId: "c", title: "Roof", lineItems: lines(900), markup: 0, discount: 0, taxRate: 0,
+    });
+    await services.estimateService.changeStatus(e.id, "sent");
+    const made = await ensureInvoiceForEstimate(services, e.id);
+    expect(made.status).toBe("created");
+    const invoices = () => services.invoiceService.listForProject(project.id);
+    return { services, id: e.id, invoices };
+  }
+  const SIGNATURE = { type: "type" as const, value: "Jane", date: "2026-12-23" };
+
+  test("the estimate stays Sent, so it can still be signed", async () => {
+    const { services, id } = await seed();
+    expect((await services.estimateService.getById(id))?.status).toBe("sent");
+  });
+
+  test("saving a new price updates the same invoice", async () => {
+    const { services, id, invoices } = await seed();
+    await services.estimateService.updateLineItems(id, lines(1200));
+    expect(await afterEstimateSave(services, id)).toMatchObject({ ok: true, invoiceSync: { updated: true } });
+    expect((await invoices()).map((i) => i.total)).toEqual([1200]);
+  });
+
+  test("saving an unsigned estimate with no invoice makes none", async () => {
+    const { services, id, invoices } = await seed();
+    await services.invoiceService.softDelete((await invoices())[0].id, "test");
+    expect(await afterEstimateSave(services, id)).toMatchObject({ ok: true, message: undefined });
+    expect(await invoices()).toHaveLength(0);
+  });
+
+  test("signing keeps that invoice, matches it to the signed total, and moves to Invoiced", async () => {
+    const { services, id, invoices } = await seed();
+    const [before] = await invoices();
+    await services.estimateService.updateLineItems(id, lines(1500));
+    const signed = await signEstimate(services, id, SIGNATURE);
+    expect(signed).toMatchObject({ ok: true, estimate: { status: "converted_to_invoice" } });
+    expect(signed.message).toBeUndefined();
+    expect((await invoices()).map((i) => [i.id, i.total])).toEqual([[before.id, 1500]]);
+  });
 });

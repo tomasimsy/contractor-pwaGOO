@@ -18,8 +18,8 @@ import type { Estimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
 
 const TEXT: Record<Exclude<InvoiceGap, "ready">, string> = {
-  unsigned: "No invoice yet. Signing the estimate creates it.",
-  "zero-total": "Signed. This estimate totals $0, so there is nothing to invoice yet.",
+  rejected: "No invoice. The customer rejected this estimate.",
+  "zero-total": "No invoice yet. This estimate totals $0, so there is nothing to bill.",
   "pending-total": "No invoice yet. It is created when the customer approves the new total.",
 };
 
@@ -84,10 +84,11 @@ export function EstimateInvoicePrompt({
     // A void invoice is still listed below; only explain an empty list.
     return invoices.length === 0 ? <p className="text-[13px] text-[var(--doc-muted)]">{TEXT[gap]}</p> : null;
   }
+  const signed = estimate.status === "approved" || estimate.status === "converted_to_invoice";
   return (
     <div className={invoices.length > 0 ? "mb-3" : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-[13px] text-[var(--doc-muted)]">{invoices.length > 0 ? "No active invoice." : "Signed, but no invoice yet."}</p>
+        <p className="text-[13px] text-[var(--doc-muted)]">{invoices.length > 0 ? "No active invoice." : signed ? "Signed, but no invoice yet." : "Not signed yet. You can still invoice it."}</p>
         {canCreate && (
           <Button variant="primary" onClick={create} disabled={busy} className="max-lg:h-11 max-sm:w-full">
             {busy ? "Creating…" : "Create invoice"}

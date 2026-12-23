@@ -20,7 +20,7 @@
  */
 import Link from "next/link";
 import { formatMoney } from "@/lib/format";
-import { afterSignedEstimateSave } from "@/lib/services/totalApprovalWorkflow";
+import { afterEstimateSave } from "@/lib/services/totalApprovalWorkflow";
 import { buttonClass } from "@/components/ui/Button";
 import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
@@ -1995,23 +1995,21 @@ export function EstimateForm({
           // before a signed estimate's invoice sync reads it).
           await estimateService.recalculateTotal(estimate.id);
         }
-        // A signed estimate stays editable (signature kept); its signing
-        // invoice follows the edit until a payment is recorded. The
-        // estimate itself is already saved, so a sync problem is reported
-        // on the estimate page rather than blocking the save.
-        if (estimate.signature) {
-          let syncNotice: string | undefined;
-          try {
-            // Total changed: the customer approves it on their link first,
-            // and the invoice follows then. Otherwise the invoice follows now.
-            const after = await afterSignedEstimateSave({ estimateService, invoiceService, paymentService }, estimate.id);
-            syncNotice = after.message;
-          } catch (err) {
-            syncNotice = `Estimate saved, but its invoice was not updated: ${err instanceof Error ? err.message : "unknown error"}`;
-          }
-          if (syncNotice) {
-            try { sessionStorage.setItem(`estimate-notice:${estimate.id}`, syncNotice); } catch { /* storage blocked: skip the note */ }
-          }
+        // The estimate's invoice follows the edit, signed or not, until a
+        // payment is recorded. The estimate itself is already saved, so a
+        // sync problem is reported on the estimate page rather than blocking
+        // the save.
+        let syncNotice: string | undefined;
+        try {
+          // Total changed on a signed estimate: the customer approves it on
+          // their link first, and the invoice follows then.
+          const after = await afterEstimateSave({ estimateService, invoiceService, paymentService }, estimate.id);
+          syncNotice = after.message;
+        } catch (err) {
+          syncNotice = `Estimate saved, but its invoice was not updated: ${err instanceof Error ? err.message : "unknown error"}`;
+        }
+        if (syncNotice) {
+          try { sessionStorage.setItem(`estimate-notice:${estimate.id}`, syncNotice); } catch { /* storage blocked: skip the note */ }
         }
         await saveSchedule(estimate.id, savedProjectId || null);
         editedRef.current = false;

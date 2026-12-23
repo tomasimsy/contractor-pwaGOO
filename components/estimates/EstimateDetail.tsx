@@ -675,7 +675,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const paymentBlockedReason = !canEditPayments
     ? "Your account can't record payments."
     : invoices.length === 0
-    ? "Payments go on an invoice, and this estimate has none yet. Signing the estimate creates it, or use Create invoice once it is signed."
+    ? "Payments go on an invoice, and this estimate has none yet. Create it under Invoice & payments."
     : null;
 
   // Totals for the Line Items block. Shown on their own for roofing estimates

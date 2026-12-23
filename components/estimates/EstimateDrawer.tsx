@@ -379,7 +379,7 @@ export function EstimateDrawer({
   position: string | null;
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
-  /** An invoice was created, which moves the estimate to Invoiced. */
+  /** An invoice was created, which moves an approved estimate to Invoiced. */
   onInvoiced: (estimateId: string) => void;
   onClose: () => void;
 }) {
@@ -486,7 +486,7 @@ export function EstimateDrawer({
         estimateId={estimateId}
         tab={tab}
         onInvoiced={() => {
-          setFetched((prev) => prev && { ...prev, status: "converted_to_invoice" });
+          setFetched((prev) => (prev?.status === "approved" ? { ...prev, status: "converted_to_invoice" } : prev));
           onInvoiced(estimateId);
         }}
       />

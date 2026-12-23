@@ -60,6 +60,7 @@ import type { EstimateService, Estimate } from "./estimateService";
 import type { InvoiceService, Invoice } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
 import type { ProjectService } from "./projectService";
+import { syncInvoiceWithEstimate } from "./estimateInvoiceSync";
 import { ensureInvoiceForEstimate, liveInvoicesForEstimate } from "./ensureEstimateInvoice";
 export interface EstimateWorkflowResult {
   ok: boolean;
@@ -138,6 +139,8 @@ async function findActiveInvoicesForEstimate(
  *    via InvoiceService.createFromEstimate (the existing, only
  *    implementation of estimate -> invoice conversion) and advances
  *    status to "converted_to_invoice".
+ * 4. If staff already made the invoice before signing, it is brought in
+ *    line with the signed total and kept; status advances the same way.
  */
 export async function signEstimate(
   deps: EstimateWorkflowDeps,
@@ -231,6 +234,21 @@ export async function signEstimate(
         message: `Signed and approved, but the invoice could not be generated automatically: ${
           err instanceof Error ? err.message : "unknown error"
         }. Fix the issue, then check the estimate's invoice.`,
+      };
+    }
+  } else if (estimate.status === "approved") {
+    try {
+      const synced = await syncInvoiceWithEstimate(deps, estimateId);
+      const moved = await estimateService.changeStatus(estimateId, "converted_to_invoice");
+      if (moved.valid && moved.estimate) estimate = moved.estimate;
+      if (!synced.ok) throw new Error(synced.message);
+    } catch (err) {
+      return {
+        ok: true,
+        estimate,
+        message: `Signed and approved, but the existing invoice could not be checked: ${
+          err instanceof Error ? err.message : "unknown error"
+        }. Open the invoice to check its total.`,
       };
     }
   }
