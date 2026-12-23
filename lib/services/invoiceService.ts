@@ -109,9 +109,10 @@ export interface Invoice extends AuditedEntity {
   closedOutReason?: CloseOutReason | null;
 }
 
-/** The tabs of the invoices list. `open` is every status still owed money.
- * `closed_out` lists closed-out invoices; every other tab leaves them out. */
-export type InvoiceListTab = "open" | "draft" | "paid" | "all" | "cancelled" | "void" | "closed_out";
+/** Which invoices the list shows. "active" is everything still needing work
+ * (drafts and unpaid); "open" is unpaid only. Being closed out hides an
+ * invoice from none of them. */
+export type InvoiceListTab = "active" | "open" | "draft" | "paid" | "all" | "cancelled" | "void";
 export type InvoiceListSort = "createdAt" | "dueDate" | "total";
 
 export interface InvoiceListQuery {

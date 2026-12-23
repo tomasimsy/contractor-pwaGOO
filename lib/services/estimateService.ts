@@ -101,10 +101,18 @@ export interface EstimateFacts {
   emailed: boolean;
   /** It has a live invoice (not deleted, void or cancelled), signed or not. */
   invoiced: boolean;
+  /** Every live invoice it has is paid in full. Only the list reads this. */
+  paid?: boolean;
+}
+
+/** True when there is at least one charge and nothing is left to pay. */
+export function invoicesPaid(invoices: { total: number; paid: number }[]): boolean {
+  const charged = invoices.filter((i) => i.total > 0);
+  return charged.length > 0 && charged.every((i) => i.paid >= i.total - 0.005);
 }
 
 /** An unanswered estimate with no invoice that nobody has changed or emailed
- * for this long is quiet: the Estimates list moves it to Inactive. Nothing is
+ * for this long is quiet: the Estimates list moves it to Done. Nothing is
  * written, so any edit, send or Reopen (each updates updated_at) brings it back. */
 export const QUIET_AFTER_DAYS = 30;
 export function quietCutoff(now: Date = new Date()): string {
@@ -118,8 +126,7 @@ export function isQuietEstimate(
 }
 
 /** The groups the Estimates list can show. See listPage's doc comment. */
-export type EstimateListLifecycle =
-  | "active" | "draft" | "sent" | "signed" | "invoiced" | "rejected" | "completed" | "archived" | "inactive" | "all";
+export type EstimateListLifecycle = "open" | "draft" | "sent" | "signed" | "done" | "inactive" | "all";
 
 export interface Estimate extends AuditedEntity {
   projectId: UUID;
@@ -447,57 +454,25 @@ export interface EstimateService {
   /** Clears job_completed_at. No-op when not complete. */
   undoJobComplete(estimateId: UUID): Promise<Estimate>;
 
-  /**
-   * Server-side-filtered/sorted/paginated read for the Estimates list
-   * page — the ONLY estimate read in this codebase that pushes status
-   * filtering, search, sorting and pagination down to the query itself
-   * rather than fetching a company's full estimate set into memory.
-   * `list()` above is unchanged and still used by every other caller
-   * that genuinely needs the whole set (dashboard aggregation,
-   * payables worklist, etc) — this is additive, not a replacement.
+  /** One page of the Estimates list, filtered, sorted and paged by the
+   * database. Every estimate is in "open" or "done", never both:
    *
-   * `lifecycle` groups estimates the way staff actually think about
-   * them, reusing existing fields rather than inventing a new status:
-   *   draft     — not sent yet: status "draft" and never emailed
-   *   sent      — with the customer, not signed: status "sent"/"viewed",
-   *               or a "draft" that has been emailed (until Dec 23 2026
-   *               emailing left the status at "draft"). Neither draft nor sent
-   *               holds one that has a live invoice: that is invoiced
-   *   signed    — estimate.status === "approved" (the customer signed;
-   *               "signed" and "invoiced" are deliberately different
-   *               buckets — see invoiced below)
-   *   invoiced  — estimate.status === "converted_to_invoice", or not
-   *               signed but with a live invoice
-   *   completed — the estimate's PROJECT is done: project.status ===
-   *               "completed". This is a job-level fact, not a
-   *               document-level one — completing a project never
-   *               rewrites the estimate's own status, so an invoiced
-   *               estimate can (and should) still say "converted_to_
-   *               invoice" forever. See ProjectService.changeStatus.
-   *   archived  — project.status === "archived"
-   *   active    — draft + sent + signed together: everything still
-   *               being worked (the page's default view)
-   *   inactive  — closed out, or quiet (see isQuietEstimate)
-   *   all       — no status filter at all
-   *
-   * draft/sent/signed/invoiced/rejected/active additionally EXCLUDE
-   * estimates whose project is archived. A completed job stays in its
-   * status tab and the list shows a "Job complete" badge on it.
-   *
-   * Every other lifecycle leaves closed-out estimates out. all, active,
-   * draft and sent leave quiet ones out too, except that searching "all"
-   * finds everything.
+   *   done      nothing left to do here: it has a live invoice (Invoices
+   *             takes over), was invoiced, declined or closed out, is quiet
+   *             (isQuietEstimate), or its project is archived
+   *   open      everything else = draft + sent + signed
+   *   draft     not sent to the customer yet
+   *   sent      sent, viewed, or a "draft" that was emailed
+   *   signed    approved and not invoiced. In the default order, finished
+   *             jobs come first: they need an invoice
+   *   inactive  the closed-out and quiet part of done
+   *   all       every estimate; what a search looks through
    */
   listPage(params: {
     companyId: UUID;
     lifecycle: EstimateListLifecycle;
     estimateType?: "all" | "standard" | "roofing";
-    /** Matched against estimate_number/title only — the columns that
-     * live on `estimates` itself. Client/project name search would
-     * need either a database view or an RPC to push down cleanly
-     * (PostgREST's `.or()` can't filter across an embedded relation),
-     * which is out of scope here; this is a deliberate, documented
-     * trade-off versus the old fully-client-side search. */
+    /** Matches estimate number, title, client name or project name. */
     search?: string;
     sortKey?: "createdAt" | "updatedAt" | "total" | "estimateNumber";
     sortDir?: "asc" | "desc";
@@ -508,6 +483,9 @@ export interface EstimateService {
     rows: (Estimate & EstimateFacts & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
     total: number;
   }>;
+
+  /** How many estimates each filter of the list holds. Ignores the search. */
+  listCounts(companyId: UUID, estimateType?: "all" | "standard" | "roofing"): Promise<Record<"open" | "draft" | "sent" | "signed" | "done", number>>;
 
   /** Emailed / invoiced for estimates read some other way than listPage. */
   factsFor(estimateIds: UUID[]): Promise<Map<UUID, EstimateFacts>>;

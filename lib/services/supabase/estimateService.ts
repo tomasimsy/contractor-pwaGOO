@@ -63,7 +63,7 @@
  */
 import { lineItemsToScopeLines } from "../estimateService";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -1114,6 +1114,55 @@ export function createSupabaseEstimateService(
     estimateNumber: "estimate_number",
   };
 
+  /** The estimates in one filter of the list. EstimateService.listPage says
+   * what each filter means. The `!estimates_project_id_fkey` hints are needed:
+   * projects also points back at estimates (legacy_estimate_id). */
+  function listQuery(companyId: UUID, lifecycle: EstimateListLifecycle, estimateType: "all" | "standard" | "roofing", head = false) {
+    let query = supabase
+      .from("estimates")
+      .select(
+        `*, project:projects!estimates_project_id_fkey(id, name, status), archived:projects!estimates_project_id_fkey(id), client:clients(id, name), estimate_emails(id), live_invoices:invoices!invoices_estimate_id_fkey(id, total, invoice_payments(amount, deleted_at))`,
+        { count: "exact", head }
+      )
+      .is("live_invoices.deleted_at", null)
+      .not("live_invoices.lifecycle_status", "in", "(void,cancelled)")
+      .eq("archived.status", "archived")
+      .eq("company_id", companyId)
+      .is("deleted_at", null);
+    if (estimateType !== "all") query = query.eq("estimate_type", estimateType);
+
+    const unanswered = `(${UNANSWERED_ESTIMATE_STATUSES.join(",")})`;
+    const cutoff = quietCutoff();
+    if (lifecycle === "all") return query;
+    if (lifecycle === "inactive") {
+      return query.or(`closed_out_at.not.is.null,and(status.in.${unanswered},updated_at.lt.${cutoff},live_invoices.is.null)`);
+    }
+    if (lifecycle === "done") {
+      return query.or(
+        `closed_out_at.not.is.null,status.in.(rejected,converted_to_invoice),live_invoices.not.is.null,archived.not.is.null,and(status.in.${unanswered},updated_at.lt.${cutoff})`
+      );
+    }
+    query = query
+      .is("closed_out_at", null)
+      .is("live_invoices", null)
+      .is("archived", null)
+      .or(`status.eq.approved,and(status.in.${unanswered},updated_at.gte.${cutoff})`);
+    if (lifecycle === "draft") return query.eq("status", "draft").is("estimate_emails", null);
+    if (lifecycle === "sent") return query.or("status.in.(sent,viewed),and(status.eq.draft,estimate_emails.not.is.null)");
+    if (lifecycle === "signed") return query.eq("status", "approved");
+    return query;
+  }
+
+  async function listCounts(companyId: UUID, estimateType: "all" | "standard" | "roofing" = "all") {
+    const count = async (lifecycle: EstimateListLifecycle) => {
+      const { count: n, error } = await listQuery(companyId, lifecycle, estimateType, true);
+      if (error) throw new Error(`Failed to count estimates: ${error.message}`);
+      return n ?? 0;
+    };
+    const [draft, sent, signed, done] = await Promise.all([count("draft"), count("sent"), count("signed"), count("done")]);
+    return { open: draft + sent + signed, draft, sent, signed, done };
+  }
+
   async function listPage(params: {
     companyId: UUID;
     lifecycle: EstimateListLifecycle;
@@ -1126,92 +1175,26 @@ export function createSupabaseEstimateService(
   }) {
     const { companyId, lifecycle, estimateType = "all", search, sortKey = "createdAt", sortDir = "desc", page, pageSize } = params;
 
-    // "completed"/"archived" filter BY project.status, and the active
-    // lifecycles EXCLUDE "archived" only (a completed job keeps its
-    // status tab and shows a "Job complete" badge) — both need the
-    // embedded `projects` row to be a real join (!inner), not a left
-    // join, or PostgREST can't filter on its columns. "all" uses a
-    // left join instead so an estimate with no project (project_id
-    // null — legal at the DB level even though every estimate created
-    // through this app's own UI always sets one) still shows up there.
-    // `!estimates_project_id_fkey` disambiguates the join — `projects`
-    // also has its own FK back to `estimates` (legacy_estimate_id, from
-    // the backfill migration), so PostgREST can't infer a direction on
-    // its own and returns "more than one relationship was found"
-    // without an explicit constraint hint.
-    const needsProjectJoin = lifecycle !== "all" && lifecycle !== "inactive";
-    const projectEmbed = needsProjectJoin
-      ? "project:projects!estimates_project_id_fkey!inner(id, name, status)"
-      : "project:projects!estimates_project_id_fkey(id, name, status)";
+    let query = listQuery(companyId, lifecycle, estimateType);
 
-    let query = supabase
-      .from("estimates")
-      .select(`*, ${projectEmbed}, client:clients(id, name), ${FACTS_EMBED}`, { count: "exact" })
-      .is("live_invoices.deleted_at", null)
-      .not("live_invoices.lifecycle_status", "in", "(void,cancelled)")
-      .eq("company_id", companyId)
-      .is("deleted_at", null);
-
-    if (estimateType !== "all") query = query.eq("estimate_type", estimateType);
-
-    // Inactive = closed out, or quiet (the same rule as isQuietEstimate).
-    const unanswered = `(${UNANSWERED_ESTIMATE_STATUSES.join(",")})`;
-    const cutoff = quietCutoff();
-    if (lifecycle === "inactive") {
-      query = query.or(`closed_out_at.not.is.null,and(status.in.${unanswered},updated_at.lt.${cutoff},live_invoices.is.null)`);
-    } else if (lifecycle !== "all" || !search?.trim()) {
-      query = query.is("closed_out_at", null);
-      if (["all", "active", "draft", "sent"].includes(lifecycle)) {
-        query = query.or(`status.not.in.${unanswered},updated_at.gte.${cutoff},live_invoices.not.is.null`);
-      }
+    // Characters that would change PostgREST's .or() filter are dropped.
+    const q = search?.trim().replace(/[(),"\\]/g, "");
+    if (q) {
+      const named = (table: "clients" | "projects") =>
+        supabase.from(table).select("id").eq("company_id", companyId).ilike("name", `%${q}%`).limit(200);
+      const [clients, projects] = await Promise.all([named("clients"), named("projects")]);
+      const failed = clients.error ?? projects.error;
+      if (failed) throw new Error(`Failed to search estimates: ${failed.message}`);
+      const ids = (found: { id: string }[] | null) => (found ?? []).map((r) => r.id).join(",");
+      query = query.or(
+        `estimate_number.ilike.%${q}%,title.ilike.%${q}%,client_id.in.(${ids(clients.data)}),project_id.in.(${ids(projects.data)})`
+      );
     }
 
-    switch (lifecycle) {
-      case "active":
-        query = query.in("status", ["draft", "sent", "viewed", "approved"]).neq("project.status", "archived");
-        break;
-      case "draft":
-        query = query.eq("status", "draft").is("estimate_emails", null).is("live_invoices", null).neq("project.status", "archived");
-        break;
-      case "sent":
-        query = query
-          .or("status.in.(sent,viewed),and(status.eq.draft,estimate_emails.not.is.null)")
-          .is("live_invoices", null)
-          .neq("project.status", "archived");
-        break;
-      case "signed":
-        query = query.eq("status", "approved").neq("project.status", "archived");
-        break;
-      case "invoiced":
-        query = query
-          .or(`status.eq.converted_to_invoice,and(status.in.${unanswered},live_invoices.not.is.null)`)
-          .neq("project.status", "archived");
-        break;
-      case "rejected":
-        query = query.eq("status", "rejected").neq("project.status", "archived");
-        break;
-      case "completed":
-        // The JOB is done (owner decision Dec 17): per estimate, so one
-        // finished job never drags the rest of a shared project along.
-        query = query.not("job_completed_at", "is", null);
-        break;
-      case "archived":
-        query = query.eq("project.status", "archived");
-        break;
-      case "all":
-      default:
-        break;
+    // Finished jobs still waiting for an invoice come first.
+    if (lifecycle === "signed" && sortKey === "createdAt") {
+      query = query.order("job_completed_at", { ascending: false, nullsFirst: false });
     }
-
-    if (search && search.trim()) {
-      // Escape the two characters that are syntactically meaningful to
-      // PostgREST's .or() filter string (comma separates conditions,
-      // parens delimit them) — an unescaped one in the search box
-      // would otherwise let a user's input redefine the filter itself.
-      const q = search.trim().replace(/[(),]/g, "");
-      query = query.or(`estimate_number.ilike.%${q}%,title.ilike.%${q}%`);
-    }
-
     query = query.order(LIST_PAGE_SORT_COLUMN[sortKey] ?? "created_at", { ascending: sortDir === "asc" });
 
     const from = (page - 1) * pageSize;
@@ -1224,13 +1207,20 @@ export function createSupabaseEstimateService(
     type JoinedRow = EstimateRow & {
       project: { id: string; name: string; status: string } | null;
       client: { id: string; name: string } | null;
+      live_invoices: { total: number | string | null; invoice_payments: { amount: number | string; deleted_at: string | null }[] | null }[] | null;
     } & FactsRow;
-    const rows = ((data ?? []) as JoinedRow[]).map((row) => ({
+    const rows = ((data ?? []) as unknown as JoinedRow[]).map((row) => ({
       ...rowToEstimate(row),
       projectName: row.project?.name ?? null,
       projectStatus: (row.project?.status as ProjectStatus | null) ?? null,
       clientName: row.client?.name ?? null,
       ...rowToFacts(row),
+      paid: invoicesPaid(
+        (row.live_invoices ?? []).map((i) => ({
+          total: Number(i.total ?? 0),
+          paid: (i.invoice_payments ?? []).filter((p) => !p.deleted_at).reduce((t, p) => t + Number(p.amount), 0),
+        }))
+      ),
     }));
 
     return { rows, total: count ?? 0 };
@@ -1271,5 +1261,5 @@ export function createSupabaseEstimateService(
     if (clientId && row.client_id !== clientId) throw new Error("This property belongs to a different client.");
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, factsFor, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listCounts, factsFor, listLineItemsForEstimates };
 }

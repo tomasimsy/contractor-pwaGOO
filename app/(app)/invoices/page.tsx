@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Receipt, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
+import { FilterTabs } from "@/components/ui/FilterTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
@@ -27,20 +28,30 @@ import { displayDate } from "@/lib/formatDate";
 type SortKey = InvoiceListSort;
 type TabFilter = InvoiceListTab;
 
-/** "open" (shown as Unpaid) groups the statuses that still need collecting:
- * sent, viewed, partly paid and overdue. Paid invoices are closed out by the
- * nightly job, so they live behind More with cancelled and void. */
-const TABS: { key: TabFilter; label: string }[] = [
-  { key: "all", label: "All" },
+/** "Did they pay?" All open is To send plus Unpaid. A paid invoice stays under Paid. */
+const TABS = [
+  { key: "active", label: "All open" },
+  { key: "draft", label: "To send" },
   { key: "open", label: "Unpaid" },
-  { key: "draft", label: "Drafts" },
-];
-const MORE_TABS: { key: TabFilter; label: string }[] = [
-  { key: "closed_out", label: "Closed out" },
   { key: "paid", label: "Paid" },
+] as const satisfies { key: TabFilter; label: string }[];
+const MORE_TABS: { key: TabFilter; label: string }[] = [
   { key: "cancelled", label: "Cancelled" },
   { key: "void", label: "Void" },
 ];
+const SORTS: readonly SortKey[] = ["createdAt", "dueDate", "total"];
+
+/** The address keeps the filter, sort, search and page, so Back and a refresh return to them. */
+function readView(params: URLSearchParams) {
+  const page = Number(params.get("page"));
+  return {
+    tab: [...TABS, ...MORE_TABS].find((t) => t.key === params.get("tab"))?.key ?? "active",
+    sort: SORTS.find((s) => s === params.get("sort")) ?? "createdAt",
+    q: (params.get("q") ?? "").trim(),
+    page: Number.isInteger(page) && page > 1 ? page : 1,
+  };
+}
+type View = ReturnType<typeof readView>;
 
 /** Whole days between a YYYY-MM-DD due date and today, never negative. */
 function daysLate(dueDate: string): number {
@@ -58,7 +69,7 @@ function statusView(invoice: InvoiceListRow): { label: string; detail: string | 
   if (invoice.total <= 0) return { label: "No charge", detail: null, tone: "muted" };
   switch (status) {
     case "draft":
-      return { label: "Draft", detail: "Not sent", tone: "muted" };
+      return { label: "To send", detail: null, tone: "muted" };
     // Sent and viewed are both unpaid: the customer has the invoice and has not paid it.
     case "sent":
       return { label: "Unpaid", detail: null, tone: "default" };
@@ -118,50 +129,60 @@ function InvoicesListContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<TabFilter>("open");
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState(""); // debounced
-  const [page, setPage] = useState(1);
+  const searchParams = useSearchParams();
+  const { tab, sort: sortKey, q: search, page } = useMemo(() => readView(new URLSearchParams(searchParams.toString())), [searchParams]);
+  /** Native history: router.push would refetch the page from the server. */
+  const go = useCallback((changes: Partial<View>) => {
+    const next = { ...readView(new URLSearchParams(window.location.search)), ...changes };
+    const params = new URLSearchParams();
+    if (next.tab !== "active") params.set("tab", next.tab);
+    if (next.sort !== "createdAt") params.set("sort", next.sort);
+    if (next.q) params.set("q", next.q);
+    if (next.page > 1) params.set("page", String(next.page));
+    window.history.replaceState(null, "", params.size ? `/invoices?${params}` : "/invoices");
+  }, []);
+  const setTab = (next: TabFilter) => go({ tab: next, page: 1 });
+  const [searchInput, setSearchInput] = useState(search);
   const pageSize = usePageSize();
+  /** A search under All open looks through everything, paid included. */
+  const listTab: TabFilter = tab === "active" && search ? "all" : tab;
 
   // Typing shouldn't query per keystroke; the other controls are discrete clicks.
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), 300);
+    const q = searchInput.trim();
+    if (q === search) return;
+    // A new search starts from everything; the filters then narrow it.
+    const t = setTimeout(() => go(q && !search ? { q, tab: "active", page: 1 } : { q, page: 1 }), 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search, go]);
 
-  // A filter, sort or page-size change goes back to page 1.
-  const filtersKey = `${tab}|${sortKey}|${search}|${pageSize}`;
-  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
-  if (prevFiltersKey !== filtersKey) {
-    setPrevFiltersKey(filtersKey);
-    if (page !== 1) setPage(1);
-  }
-
+  /** The newest request. A slower, older answer must not replace it. */
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!profile?.companyId) return;
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
       const result = await invoiceService.listPage(
         { companyId: profile.companyId },
-        { tab, search, sort: sortKey, page, pageSize, today: businessDateString() },
+        { tab: listTab, search, sort: sortKey, page, pageSize, today: businessDateString() },
       );
       // A page past the end (the list shrank under us) comes back empty:
       // show the first page rather than an empty table.
+      if (request !== latest.current) return;
       if (result.rows.length === 0 && page > 1) {
-        setPage(1);
+        go({ page: 1 });
         return;
       }
       setRows(result.rows);
       setTotal(result.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load invoices.");
+      if (request === latest.current) setError(err instanceof Error ? err.message : "Failed to load invoices.");
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
-  }, [invoiceService, profile, tab, search, sortKey, page, pageSize]);
+  }, [go, invoiceService, profile, listTab, search, sortKey, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -191,7 +212,7 @@ function InvoicesListContent() {
       const [result, next] = await Promise.all([
         invoiceService.listPage(
           { companyId: profile.companyId },
-          { tab, search, sort: sortKey, page, pageSize, today },
+          { tab: listTab, search, sort: sortKey, page, pageSize, today },
         ),
         invoiceService.listSummary(profile.companyId, today),
       ]);
@@ -201,14 +222,12 @@ function InvoicesListContent() {
     } catch {
       setError("Payment saved, but the list could not refresh.");
     }
-  }, [invoiceService, profile, tab, search, sortKey, page, pageSize]);
+  }, [invoiceService, profile, listTab, search, sortKey, page, pageSize]);
 
   /** Receive Payment is only offered where a balance is still owed, and only to users allowed to record payments. */
   const showReceivePayment = (invoice: InvoiceListRow) => canRecordPayment && isOutstandingInvoiceStatus(invoice.status);
 
-  const counts = summary?.counts ?? { all: 0, open: 0, draft: 0, paid: 0, cancelled: 0, void: 0, closed_out: 0 };
-  /** Every invoice the company has, closed out or not. */
-  const everyCount = counts.all + counts.closed_out;
+  const everyCount = summary?.counts.all ?? 0;
   const moreSelected = MORE_TABS.some((m) => m.key === tab);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -256,30 +275,22 @@ function InvoicesListContent() {
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2 sm:flex-none">
-          <div className="flex min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-card text-[13px] [scrollbar-width:none] sm:flex-none">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                className={`flex-1 whitespace-nowrap px-2 py-1.5 first:rounded-l-lg last:rounded-r-lg sm:flex-none sm:px-3 ${
-                  tab === t.key ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:bg-muted"
-                }`}
-              >
-                {t.label} <span className={tab === t.key ? "opacity-80" : "text-muted-foreground"}>{counts[t.key]}</span>
-              </button>
-            ))}
-          </div>
+          <FilterTabs
+            label="Filter invoices"
+            tabs={TABS.map((t) => (search ? { ...t, label: t.key === "active" ? "Everything" : t.label } : { ...t, count: summary?.counts[t.key] }))}
+            value={moreSelected ? null : (tab as (typeof TABS)[number]["key"])}
+            onChange={setTab}
+          />
           <select
             value={moreSelected ? tab : ""}
             onChange={(e) => e.target.value && setTab(e.target.value as TabFilter)}
             aria-label="Other statuses"
-            className={`h-[34px] shrink-0 rounded-lg border border-border bg-card px-2 text-[13px] ${moreSelected ? "font-semibold text-primary" : "text-muted-foreground"}`}
+            className={`h-11 shrink-0 max-sm:w-[88px] rounded-lg border border-border bg-card px-2 text-[13px] sm:h-[34px] ${moreSelected ? "font-semibold text-primary" : "text-muted-foreground"}`}
           >
             <option value="">More</option>
             {MORE_TABS.map((m) => (
               <option key={m.key} value={m.key}>
-                {m.label} ({counts[m.key]})
+                {m.label} ({summary?.counts[m.key] ?? 0})
               </option>
             ))}
           </select>
@@ -298,7 +309,7 @@ function InvoicesListContent() {
           </div>
           <select
             value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as SortKey)}
+            onChange={(e) => go({ sort: e.target.value as SortKey, page: 1 })}
             aria-label="Sort invoices"
             className="h-[34px] shrink-0 rounded-lg border border-border bg-card px-2 text-[13px] text-foreground"
           >
@@ -315,13 +326,15 @@ function InvoicesListContent() {
         <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
           <EmptyState
             icon={Receipt}
-            title={everyCount === 0 ? "No invoices yet" : "No invoices match your filters"}
+            title={everyCount === 0 ? "No invoices yet" : search ? "No invoices match" : "Nothing here"}
             description={
               everyCount === 0
                 ? "Create an invoice from an approved estimate."
-                : tab === "open"
-                  ? `Nothing is unpaid right now. ${counts.all} invoice${counts.all === 1 ? "" : "s"} in total; choose All to see them.`
-                  : "Try another filter, or choose All to see every invoice."
+                : search
+                  ? "Try another search."
+                  : tab === "open" || tab === "active"
+                    ? "Nothing is waiting to be paid. Paid invoices are under Paid."
+                    : "Nothing here right now."
             }
           />
         </div>
@@ -477,7 +490,7 @@ function InvoicesListContent() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => go({ page: Math.max(1, page - 1) })}
                 disabled={page <= 1}
                 className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
               >
@@ -487,7 +500,7 @@ function InvoicesListContent() {
                 <button
                   key={n}
                   type="button"
-                  onClick={() => setPage(n)}
+                  onClick={() => go({ page: n })}
                   className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-semibold ${
                     n === page ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground hover:bg-muted"
                   }`}
@@ -497,7 +510,7 @@ function InvoicesListContent() {
               ))}
               <button
                 type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => go({ page: Math.min(totalPages, page + 1) })}
                 disabled={page >= totalPages}
                 className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 font-medium text-foreground hover:bg-muted disabled:opacity-40"
               >
@@ -525,8 +538,11 @@ function Figure({ label, amount, count, tone }: { label: string; amount: number;
 
 export default function InvoicesPage() {
   return (
-    <RequirePermission resource="invoice" action="view">
-      <InvoicesListContent />
-    </RequirePermission>
+    // useSearchParams needs a Suspense boundary so the page can still prerender.
+    <Suspense fallback={null}>
+      <RequirePermission resource="invoice" action="view">
+        <InvoicesListContent />
+      </RequirePermission>
+    </Suspense>
   );
 }

@@ -142,7 +142,7 @@ describe("invoice list RPC mapping", () => {
 
     const summary = await service(client).listSummary(COMPANY, "2027-03-10");
 
-    expect(summary.counts).toEqual({ all: 132, open: 59, draft: 7, paid: 26, cancelled: 24, void: 16, closed_out: 41 });
+    expect(summary.counts).toEqual({ all: 132, open: 59, draft: 7, paid: 26, cancelled: 24, void: 16, active: 66 });
     expect(summary.outstanding).toEqual({ amount: 114770.3, count: 52 });
     expect(summary.overdue).toEqual({ amount: 73015.55, count: 30 });
     expect(summary.drafts).toEqual({ amount: 38100, count: 7 });

@@ -38,7 +38,7 @@ import { createInMemoryPayrollService, type Payee, type PayRun } from "../payrol
 import { createInMemoryLocationService, type Location } from "../locationService";
 import type { ProjectService, Project, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
 import { liveInvoicesForEstimate } from "../ensureEstimateInvoice";
-import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, isQuietEstimate, type EstimateService, type Estimate, type EstimateLineItem, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, isQuietEstimate, type EstimateService, type Estimate, type EstimateLineItem, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
 import type { ChangeOrderService, ChangeOrder, ChangeOrderLineItem, ChangeOrderListQuery, ChangeOrderListPage } from "../changeOrderService";
 import type {
   InvoiceService,
@@ -920,33 +920,36 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     const activeExcluded = (e: Estimate) => projectFor(e)?.status !== "archived";
 
     const isInvoiced = (e: Estimate) => liveInvoicesForEstimate(Array.from(store.invoices.values()), e.id).length > 0;
+    const isPaid = (e: Estimate) =>
+      invoicesPaid(liveInvoicesForEstimate(Array.from(store.invoices.values()), e.id).map((i) => ({
+        total: i.total,
+        paid: Array.from(store.payments.values()).filter((p) => p.invoiceId === i.id && !p.deletedAt).reduce((t, p) => t + p.amount, 0),
+      })));
     const isQuiet = (e: Estimate) => isQuietEstimate({ ...e, invoiced: isInvoiced(e) });
+    const isUnanswered = (e: Estimate) => UNANSWERED_ESTIMATE_STATUSES.includes(e.status);
+    const isDone = (e: Estimate) =>
+      !!e.closedOutAt || isQuiet(e) || isInvoiced(e) || !activeExcluded(e) || !(isUnanswered(e) || e.status === "approved");
     // Emails are not kept in memory, so an emailed "draft" stays a draft here.
-    if (lifecycle === "inactive") rows = rows.filter((e) => !!e.closedOutAt || isQuiet(e));
-    else if (lifecycle !== "all" || !search?.trim()) {
-      rows = rows.filter((e) => !e.closedOutAt);
-      if (["all", "active", "draft", "sent"].includes(lifecycle)) rows = rows.filter((e) => !isQuiet(e));
-    }
-
-    switch (lifecycle) {
-      case "active": rows = rows.filter((e) => ["draft", "sent", "viewed", "approved"].includes(e.status) && activeExcluded(e)); break;
-      case "draft": rows = rows.filter((e) => e.status === "draft" && !isInvoiced(e) && activeExcluded(e)); break;
-      case "sent": rows = rows.filter((e) => (e.status === "sent" || e.status === "viewed") && !isInvoiced(e) && activeExcluded(e)); break;
-      case "signed": rows = rows.filter((e) => e.status === "approved" && activeExcluded(e)); break;
-      case "invoiced": rows = rows.filter((e) => (e.status === "converted_to_invoice" || (UNANSWERED_ESTIMATE_STATUSES.includes(e.status) && isInvoiced(e))) && activeExcluded(e)); break;
-      case "rejected": rows = rows.filter((e) => e.status === "rejected" && activeExcluded(e)); break;
-      case "completed": rows = rows.filter((e) => !!e.jobCompletedAt); break;
-      case "archived": rows = rows.filter((e) => projectFor(e)?.status === "archived"); break;
-      case "all": default: break;
-    }
+    const inList: Record<EstimateListLifecycle, (e: Estimate) => boolean> = {
+      open: (e) => !isDone(e),
+      draft: (e) => !isDone(e) && e.status === "draft",
+      sent: (e) => !isDone(e) && (e.status === "sent" || e.status === "viewed"),
+      signed: (e) => !isDone(e) && e.status === "approved",
+      done: isDone,
+      inactive: (e) => !!e.closedOutAt || isQuiet(e),
+      all: () => true,
+    };
+    rows = rows.filter(inList[lifecycle]);
 
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
-      rows = rows.filter((e) => (e.estimateNumber ?? "").toLowerCase().includes(q) || (e.title ?? "").toLowerCase().includes(q));
+      const clientName = (e: Estimate) => (e.clientId ? store.clients.get(e.clientId)?.name : null) ?? "";
+      rows = rows.filter((e) => [e.estimateNumber ?? "", e.title ?? "", clientName(e), projectFor(e)?.name ?? ""].some((v) => v.toLowerCase().includes(q)));
     }
 
     const dir = sortDir === "asc" ? 1 : -1;
     rows = [...rows].sort((a, b) => {
+      if (lifecycle === "signed" && sortKey === "createdAt" && !a.jobCompletedAt !== !b.jobCompletedAt) return a.jobCompletedAt ? -1 : 1;
       if (sortKey === "total") return (a.total - b.total) * dir;
       if (sortKey === "estimateNumber") return (a.estimateNumber ?? "").localeCompare(b.estimateNumber ?? "") * dir;
       if (sortKey === "updatedAt") return a.updatedAt.localeCompare(b.updatedAt) * dir;
@@ -958,10 +961,16 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     const pageRows = rows.slice(from, from + pageSize).map((e) => {
       const project = projectFor(e);
       const client = e.clientId ? store.clients.get(e.clientId) ?? null : null;
-      return { ...e, projectName: project?.name ?? null, projectStatus: project?.status ?? null, clientName: client?.name ?? null, emailed: false, invoiced: isInvoiced(e) };
+      return { ...e, projectName: project?.name ?? null, projectStatus: project?.status ?? null, clientName: client?.name ?? null, emailed: false, invoiced: isInvoiced(e), paid: isPaid(e) };
     });
 
     return { rows: pageRows, total };
+  }
+
+  async function listCounts(companyId: UUID, estimateType: "all" | "standard" | "roofing" = "all") {
+    const count = async (lifecycle: EstimateListLifecycle) => (await listPage({ companyId, lifecycle, estimateType, page: 1, pageSize: 1 })).total;
+    const [draft, sent, signed, done] = [await count("draft"), await count("sent"), await count("signed"), await count("done")];
+    return { open: draft + sent + signed, draft, sent, signed, done };
   }
 
   async function listLineItemsForEstimates(estimateIds: UUID[]) {
@@ -986,7 +995,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     }
     return out;
   }
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, factsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, factsFor, listCounts, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion
@@ -1257,12 +1266,12 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
 
   async function listPage(scope: QueryScope, query: InvoiceListQuery): Promise<InvoiceListPage> {
     const q = query.search.trim().toLowerCase();
-    const inTab = (status: string, closedOutAt: string | null) => {
-      if (query.tab === "closed_out") return !!closedOutAt;
-      if (closedOutAt) return false;
+    const inTab = (status: string) => {
       switch (query.tab) {
         case "all":
           return true;
+        case "active":
+          return !["paid", "cancelled", "void"].includes(status);
         case "open":
           return ["sent", "viewed", "partially_paid", "overdue"].includes(status);
         case "draft":
@@ -1274,14 +1283,14 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
       }
     };
     const matches = listRows(scope.companyId, query.today).filter((r) => {
-      if (!inTab(r.status, r.closedOutAt)) return false;
+      if (!inTab(r.status)) return false;
       if (!q) return true;
       return [r.invoiceNumber, r.projectName, r.clientName, r.estimateTitle].some((v) => (v ?? "").toLowerCase().includes(q));
     });
     const key = (a: InvoiceListRow, b: InvoiceListRow) => {
       if (query.sort === "total") return b.total - a.total;
       if (query.sort === "dueDate") return (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
-      return b.createdAt.localeCompare(a.createdAt);
+      return Number(b.status === "overdue") - Number(a.status === "overdue") || b.createdAt.localeCompare(a.createdAt);
     };
     const sorted = [...matches].sort((a, b) => key(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const paid = sorted.filter((r) => r.status !== "paid");
@@ -1295,9 +1304,7 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
   }
 
   async function listSummary(companyId: UUID, today: string): Promise<InvoiceListSummary> {
-    const everyRow = listRows(companyId, today);
-    // Tab counts leave closed-out invoices out; the money strip covers all.
-    const rows = everyRow.filter((r) => !r.closedOutAt);
+    const rows = listRows(companyId, today);
     const owed = (r: InvoiceListRow) =>
       r.lifecycleStatus !== "void" && r.lifecycleStatus !== "cancelled" && r.status !== "draft" && !["paid", "cancelled", "void"].includes(r.status) && r.total > 0;
     const sumOf = (list: InvoiceListRow[], pick: (r: InvoiceListRow) => number) => ({
@@ -1308,17 +1315,17 @@ function createInvoiceService(store: InMemoryStore, transactionService: Transact
     return {
       counts: {
         all: rows.length,
+        active: rows.filter((r) => !["paid", "cancelled", "void"].includes(r.status)).length,
         open: rows.filter((r) => ["sent", "viewed", "partially_paid", "overdue"].includes(r.status)).length,
         draft: byStatus("draft").length,
         paid: byStatus("paid").length,
         cancelled: byStatus("cancelled").length,
         void: byStatus("void").length,
-        closed_out: everyRow.length - rows.length,
       },
-      outstanding: sumOf(everyRow.filter(owed), (r) => r.remainingBalance),
-      overdue: sumOf(everyRow.filter((r) => r.status === "overdue"), (r) => r.remainingBalance),
-      drafts: sumOf(everyRow.filter((r) => r.status === "draft"), (r) => r.total),
-      paidInFull: sumOf(everyRow.filter((r) => r.status === "paid"), (r) => r.total),
+      outstanding: sumOf(rows.filter(owed), (r) => r.remainingBalance),
+      overdue: sumOf(rows.filter((r) => r.status === "overdue"), (r) => r.remainingBalance),
+      drafts: sumOf(rows.filter((r) => r.status === "draft"), (r) => r.total),
+      paidInFull: sumOf(rows.filter((r) => r.status === "paid"), (r) => r.total),
     };
   }
   async function issueInvoice(

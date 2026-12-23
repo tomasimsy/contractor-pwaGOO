@@ -53,19 +53,19 @@ const listEstimates = (services: ReturnType<typeof createInMemoryServices>, life
   services.estimateService.listPage({ companyId: COMPANY, lifecycle, page: 1, pageSize: 50 });
 
 describe("estimate lists", () => {
-  test("Active holds drafts, sent and signed; Inactive holds closed-out ones", async () => {
+  test("All open holds drafts, sent and signed; Done holds closed-out ones", async () => {
     const { services, estimate } = await setup();
     const draft = await estimate("draft");
     const sent = await estimate("sent");
     const signed = await estimate("approved");
 
-    expect((await listEstimates(services, "active")).rows.map((r) => r.id).sort()).toEqual([draft.id, sent.id, signed.id].sort());
+    expect((await listEstimates(services, "open")).rows.map((r) => r.id).sort()).toEqual([draft.id, sent.id, signed.id].sort());
 
     await services.estimateService.closeOut(sent.id, "manual");
 
-    expect((await listEstimates(services, "active")).rows.map((r) => r.id).sort()).toEqual([draft.id, signed.id].sort());
+    expect((await listEstimates(services, "open")).rows.map((r) => r.id).sort()).toEqual([draft.id, signed.id].sort());
     expect((await listEstimates(services, "sent")).total).toBe(0);
-    expect((await listEstimates(services, "all")).total).toBe(2);
+    expect((await listEstimates(services, "done")).rows.map((r) => r.id)).toEqual([sent.id]);
     const closed = await listEstimates(services, "inactive");
     expect(closed.rows.map((r) => r.id)).toEqual([sent.id]);
     expect(closed.rows[0].closedOutReason).toBe("manual");
@@ -80,7 +80,7 @@ describe("estimate lists", () => {
     expect(closed.deletedAt ?? null).toBeNull();
 
     await services.estimateService.reopen(sent.id);
-    expect((await listEstimates(services, "active")).rows.map((r) => r.id)).toEqual([sent.id]);
+    expect((await listEstimates(services, "open")).rows.map((r) => r.id)).toEqual([sent.id]);
   });
 
   test("an estimate already turned into an invoice cannot be closed out", async () => {
@@ -93,25 +93,21 @@ describe("estimate lists", () => {
 });
 
 describe("invoice lists", () => {
-  test("closed-out invoices leave All and the tab counts, and show under Closed out", async () => {
+  test("a paid invoice stays under Paid after the nightly close-out", async () => {
     const { services, invoice } = await setup();
     const open = await invoice({ sent: true, paid: 100 });
     const paid = await invoice({ sent: true, paid: 300 });
+    const ids = async (tab: InvoiceListQuery["tab"]) =>
+      (await services.invoiceService.listPage({ companyId: COMPANY }, invoiceQuery({ tab }))).rows.map((r) => r.id);
+    const before = await services.invoiceService.listSummary(COMPANY, TODAY);
 
     await services.invoiceService.closeOut(paid.id, "paid");
 
-    const all = await services.invoiceService.listPage({ companyId: COMPANY }, invoiceQuery());
-    expect(all.rows.map((r) => r.id)).toEqual([open.id]);
-    const closed = await services.invoiceService.listPage({ companyId: COMPANY }, invoiceQuery({ tab: "closed_out" }));
-    expect(closed.rows.map((r) => r.id)).toEqual([paid.id]);
-    expect(closed.rows[0].closedOutAt).not.toBeNull();
-
-    const summary = await services.invoiceService.listSummary(COMPANY, TODAY);
-    expect(summary.counts.all).toBe(1);
-    expect(summary.counts.paid).toBe(0);
-    expect(summary.counts.closed_out).toBe(1);
-    // The money strip still covers every invoice.
-    expect(summary.paidInFull).toEqual({ amount: 300, count: 1 });
+    expect(await ids("paid")).toEqual([paid.id]);
+    expect(await ids("active")).toEqual([open.id]);
+    expect(await ids("all")).toEqual([open.id, paid.id]);
+    expect(await services.invoiceService.listSummary(COMPANY, TODAY)).toEqual(before);
+    expect(before.counts).toMatchObject({ all: 2, active: 1, open: 1, paid: 1 });
   });
 
   test("an invoice still owed money, or a draft, cannot be closed out", async () => {

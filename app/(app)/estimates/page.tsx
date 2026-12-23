@@ -2,16 +2,10 @@
 
 /**
  * Estimates list — one list for standard and roofing estimates (type is a
- * filter, from ?type=roofing or the select). Tabs are by LIFECYCLE
- * (All/To send/Waiting for signature/Approved/Invoiced; Field reports,
- * Declined, Archived and Inactive under More), each tab its own server-side query via
- * EstimateService.listPage. Nothing here fetches a company's full
- * estimate set and filters/paginates in React: status filtering, type
- * filtering, search, sorting and pagination are all pushed to
- * listPage's Supabase query (see that method's doc comment in
- * lib/services/estimateService.ts for exactly what each lifecycle
- * means and why "completed"/"archived" read the estimate's PROJECT
- * status rather than a duplicated flag on the estimate itself).
+ * filter, from ?type=roofing or the select). It answers "did they say yes?":
+ * All open, To send, Waiting, Approved, Done. EstimateService.listPage says
+ * what each holds; the database does the filtering, search, sort and paging.
+ * Field reports (?tab=field) is a separate view of the same page.
  *
  * The URL holds the whole view (lib/estimateListUrl.ts). A click on a row
  * opens the quick-review drawer over the list; the full page is one click
@@ -22,15 +16,16 @@ import { formatMoney } from "@/lib/format";
 import { Suspense, useEffect, useMemo, useRef, useState, useCallback, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { FileText, Plus, Search, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { FilterTabs } from "@/components/ui/FilterTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
-import { STATUS_LABEL, STATUS_TEXT, inactiveText, shownStatus, statusNote, typeAndAreas } from "@/components/estimates/estimateStatus";
+import { inactiveText, needsInvoice, statusNote, statusWord, typeAndAreas } from "@/components/estimates/estimateStatus";
 import { EstimateDrawer } from "@/components/estimates/EstimateDrawer";
 import { DRAWER_SPACE } from "@/components/ui/Drawer";
 import {
@@ -52,23 +47,13 @@ import { displayDate } from "@/lib/formatDate";
 
 type Row = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listPage"]>>["rows"][number];
 
-const LIFECYCLE_TABS: { key: EstimateTab; label: string; wide?: string }[] = [
-  { key: "all", label: "All" },
+const TABS = [
+  { key: "open", label: "All open" },
   { key: "draft", label: "To send" },
-  { key: "sent", label: "Waiting", wide: " for signature" },
+  { key: "sent", label: "Waiting" },
   { key: "signed", label: "Approved" },
-  { key: "invoiced", label: "Invoiced" },
-];
-
-/** Less common views, behind the More button. */
-const MORE_TABS: { key: EstimateTab; label: string }[] = [
-  // Field tickets and what each waits on (submit / send back). No prices.
-  { key: "field", label: "Field reports" },
-  { key: "rejected", label: "Declined" },
-  { key: "archived", label: "Archived" },
-  // Closed out, or not signed and untouched for 30 days. Searching All finds them too.
-  { key: "inactive", label: "Inactive" },
-];
+  { key: "done", label: "Done" },
+] as const satisfies { key: EstimateTab; label: string }[];
 
 type EstimateProfit = { netProfit: number; margin: number } | null;
 
@@ -98,12 +83,15 @@ function usePageSize(): number {
   return size;
 }
 
+/** A finished job that needs nothing more here. One that needs an invoice says that instead. */
+const jobDoneTag = (e: Row) => !!e.jobCompletedAt && !e.closedOutAt && !needsInvoice(e);
+
 /** Status word, then what it waits on. Shared by the table and the phone rows. */
 function StatusWord({ estimate, emailStatus }: { estimate: Row; emailStatus: EstimateEmailStatus | undefined }) {
-  const status = shownStatus(estimate);
+  const status = statusWord(estimate);
   return (
     <span className="whitespace-nowrap">
-      <span className={`font-semibold ${STATUS_TEXT[status]}`}>{STATUS_LABEL[status]}</span>
+      <span className={`font-semibold ${status.text}`}>{status.label}</span>
       {emailStatus && <EmailStatusChip status={emailStatus} tone="plain" className="ml-2 text-[11px]" />}
     </span>
   );
@@ -127,16 +115,6 @@ function EstimatesListContent() {
   /** A new filter starts at page 1 and closes the drawer: its estimate may not be in the new list. */
   const setFilter = useCallback((changes: Partial<EstimateListView>) => go({ page: 1, open: null, ...changes }), [go]);
 
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const close = (e: MouseEvent) => {
-      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [moreOpen]);
   const [searchInput, setSearchInput] = useState(search);
   // The box is typed into faster than the URL follows. When the URL's search
   // changes to something the box did not send (Back, a menu link), show it.
@@ -189,10 +167,11 @@ function EstimatesListContent() {
     if (q === search) return;
     const t = setTimeout(() => {
       setSentSearch(q);
-      setFilter({ q });
+      // A new search looks through everything; the filters then narrow it.
+      setFilter(q && !search && lifecycle !== "field" ? { q, tab: "open" } : { q });
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput, search, setFilter]);
+  }, [searchInput, search, lifecycle, setFilter]);
 
   // Names of the roof areas on this page's roofing estimates, one read.
   const [areasById, setAreasById] = useState<Map<string, string[]>>(new Map());
@@ -222,7 +201,7 @@ function EstimatesListContent() {
     try {
       const result = await estimateService.listPage({
         companyId: profile.companyId,
-        lifecycle,
+        lifecycle: lifecycle === "open" && search ? "all" : lifecycle,
         estimateType: typeFilter,
         search: search || undefined,
         sortKey,
@@ -258,8 +237,20 @@ function EstimatesListContent() {
     load();
   }, [load]);
 
+  const [counts, setCounts] = useState<Awaited<ReturnType<typeof estimateService.listCounts>> | null>(null);
+  const loadCounts = useCallback(async () => {
+    if (!profile?.companyId) return;
+    // Without counts the filters still work, so a failure only hides them.
+    setCounts(await estimateService.listCounts(profile.companyId, typeFilter).catch(() => null));
+  }, [estimateService, profile, typeFilter]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCounts();
+  }, [loadCounts]);
+
   /** Re-reads one row after the drawer invoiced it, without reloading the list. */
   async function refreshRow(id: string) {
+    loadCounts();
     const [e] = await estimateService.listByIds([id]).catch(() => []);
     if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total, invoiced: true } : r)));
   }
@@ -348,6 +339,14 @@ function EstimatesListContent() {
     description="Every proposal, across every project."
     actions={
       <div className="flex items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          aria-pressed={lifecycle === "field"}
+          onClick={() => setFilter({ tab: lifecycle === "field" ? "open" : "field", q: "" })}
+          className={buttonClass("secondary")}
+        >
+          {lifecycle === "field" ? "Back to list" : "Field reports"}
+        </button>
         <Link href="/estimates/trash" aria-label="Deleted estimates" className={buttonClass("secondary")}>
           <Trash2 className="size-3.5" /> <span className="hidden xs:inline">Deleted</span>
         </Link>
@@ -360,64 +359,24 @@ function EstimatesListContent() {
 
   {error && <div className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-xs sm:text-sm text-danger">{error}</div>}
 
-  {/* Lifecycle tabs — each one is its own server-side query (see
-      listPage's `lifecycle` param), not a client-side re-filter of
-      one big fetched set. */}
-  <div className="mb-3 flex items-center gap-2">
-    <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
-    {LIFECYCLE_TABS.map((tab) => (
-      <button
-        key={tab.key}
-        type="button"
-        onClick={() => setFilter({ tab: tab.key })}
-        className={`shrink-0 rounded-md px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
-          lifecycle === tab.key
-            ? "bg-primary text-primary-foreground"
-            : "text-foreground hover:bg-muted"
-        }`}
-      >
-        {tab.label}{tab.wide && <span className="max-sm:hidden">{tab.wide}</span>}
-      </button>
-    ))}
+  {lifecycle !== "field" && (
+    <div className="mb-3 flex">
+      <FilterTabs
+        label="Filter estimates"
+        tabs={TABS.map((t) => (search ? { ...t, label: t.key === "open" ? "Everything" : t.label } : { ...t, count: counts?.[t.key] }))}
+        value={lifecycle === "inactive" ? "done" : lifecycle}
+        onChange={(tab) => setFilter({ tab })}
+      />
     </div>
-
-    <div ref={moreRef} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={moreOpen}
-        onClick={() => setMoreOpen((open) => !open)}
-        className={`flex h-full items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors ${
-          MORE_TABS.some((tab) => tab.key === lifecycle)
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-border bg-card text-foreground hover:bg-muted"
-        }`}
-      >
-        {MORE_TABS.find((tab) => tab.key === lifecycle)?.label ?? "More"}
-        <ChevronDown className="size-3" />
+  )}
+  {lifecycle === "inactive" && (
+    <p className="mb-3 text-[13px] text-muted-foreground">
+      Only the ones with no answer, or closed by hand.{" "}
+      <button type="button" onClick={() => setFilter({ tab: "done" })} className="font-semibold text-primary hover:underline max-sm:min-h-11">
+        Show all done
       </button>
-      {moreOpen && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-36 rounded-lg border border-border bg-popover p-1 shadow-lg">
-          {MORE_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setFilter({ tab: tab.key });
-                setMoreOpen(false);
-              }}
-              className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-semibold ${
-                lifecycle === tab.key ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  </div>
+    </p>
+  )}
 
   <div className="mb-3 flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
     {/* Search – takes flexible width, shrinks to fit */}
@@ -427,7 +386,7 @@ function EstimatesListContent() {
         type="search"
         value={searchInput}
         onChange={(e) => setSearchInput(e.target.value)}
-        placeholder="Search # or title…"
+        placeholder="Search client, job, # or title"
         aria-label="Search estimates"
         className="h-[34px] w-full rounded-lg border border-border bg-card pl-7 pr-2 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary/30"
       />
@@ -468,8 +427,8 @@ function EstimatesListContent() {
   ) : rows.length === 0 ? (
     <EmptyState
       icon={FileText}
-      title={total === 0 && !search && lifecycle === "all" ? "No estimates yet" : "No estimates match this view"}
-      description={total === 0 && !search && lifecycle === "all" ? "Create your first estimate from a project." : "Try a different tab, search, or type filter."}
+      title={total === 0 && !search && lifecycle === "open" && !counts?.done ? "No estimates yet" : "No estimates match this view"}
+      description={total === 0 && !search && lifecycle === "open" && !counts?.done ? "Create your first estimate from a project." : search ? "Try another search." : "Nothing is waiting here."}
     />
   ) : (
     <>
@@ -485,7 +444,7 @@ function EstimatesListContent() {
             <tr>
               <th>Estimate</th>
               <th className="hidden @4xl:table-cell">Client · job</th>
-              <th className="w-[150px]">Status</th>
+              <th className="w-[176px]">Status</th>
               <th className="hidden w-[24%] @2xl:table-cell">Type · areas</th>
               <th className="hidden w-[108px] @4xl:table-cell">Updated</th>
               {showProfit && <th className="hidden w-[150px] text-right @2xl:table-cell">Profit (margin)</th>}
@@ -544,10 +503,8 @@ function EstimatesListContent() {
                   <td>
                     <StatusWord estimate={estimate} emailStatus={emailStatusById[estimate.id]} />
                     <div className="text-[12px] text-muted-foreground">
-                      {waiting}
-                      {!estimate.closedOutAt && !!estimate.jobCompletedAt && (
-                        <span className="font-medium text-success">{waiting && " · "}Job complete</span>
-                      )}
+                      <span className={needsInvoice(estimate) ? "font-semibold text-warning" : undefined}>{waiting}</span>
+                      {jobDoneTag(estimate) && <span className="font-medium text-success">{waiting && " · "}Job complete</span>}
                     </div>
                   </td>
                   <td className="hidden text-muted-foreground @2xl:table-cell"><div className="truncate" title={areas}>{areas}</div></td>
@@ -595,7 +552,8 @@ function EstimatesListContent() {
             <div className="flex items-baseline gap-2 text-[12px] text-muted-foreground">
               <StatusWord estimate={estimate} emailStatus={emailStatusById[estimate.id]} />
               <span className="min-w-0 flex-1 truncate">
-                {!estimate.closedOutAt && !!estimate.jobCompletedAt && <span className="font-medium text-success">Job complete · </span>}
+                {needsInvoice(estimate) && <span className="font-semibold text-warning">Job done, needs invoice · </span>}
+                {jobDoneTag(estimate) && <span className="font-medium text-success">Job complete · </span>}
                 {typeAndAreas(estimate.estimateType, areasById.get(estimate.id))}
               </span>
               <span className="shrink-0 tabular-nums">

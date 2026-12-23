@@ -470,12 +470,12 @@ export function createSupabaseInvoiceService(
     return {
       counts: {
         all: n("all_count"),
+        active: n("open_count") + n("draft_count"),
         open: n("open_count"),
         draft: n("draft_count"),
         paid: n("paid_count"),
         cancelled: n("cancelled_count"),
         void: n("void_count"),
-        closed_out: n("closed_out_count"),
       },
       outstanding: { amount: n("outstanding_amount"), count: n("outstanding_count") },
       overdue: { amount: n("overdue_amount"), count: n("overdue_count") },
