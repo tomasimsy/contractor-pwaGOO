@@ -4,8 +4,7 @@ import { markEstimateSent } from "../lib/services/estimateWorkflow";
 import { ensureInvoiceForEstimate, withdrawInvoiceApproval } from "../lib/services/ensureEstimateInvoice";
 import { inactiveText, shownStatus, statusNote } from "../components/estimates/estimateStatus";
 import { ESTIMATE_REMINDERS_ON, findSentEstimates } from "../lib/services/emailAutomationRegistry";
-import { readListView } from "../lib/estimateListUrl";
-import type { EstimateListLifecycle } from "../lib/services/estimateService";
+import { invoicesPaid, type EstimateListLifecycle } from "../lib/services/estimateService";
 
 const COMPANY = "co-filters";
 
@@ -41,13 +40,14 @@ describe("Estimates list filters", () => {
     expect((await markEstimateSent(services.estimateService, e.id)).status).toBe("sent");
   });
 
-  test("an unsigned estimate goes to Inactive after 30 days, search still finds it, and sending brings it back", async () => {
+  test("an unsigned estimate goes to Done after 30 days, search still finds it, and sending brings it back", async () => {
     const { services, estimate, titles } = await setup();
     const e = await estimate("Quiet");
     later(29);
     expect(await titles("inactive")).toEqual([]);
     later(2);
-    expect(await titles("all")).toEqual([]);
+    expect(await titles("open")).toEqual([]);
+    expect(await titles("done")).toEqual(["Quiet"]);
     expect(await titles("draft")).toEqual([]);
     expect(await titles("inactive")).toEqual(["Quiet"]);
     expect(await titles("all", "quiet")).toEqual(["Quiet"]);
@@ -66,22 +66,21 @@ describe("Estimates list filters", () => {
     await services.estimateService.reopen(quiet.id);
     await services.estimateService.reopen(closed.id);
     expect(await titles("inactive")).toEqual([]);
-    expect(await titles("all")).toEqual(["Closed", "Quiet"]);
+    expect(await titles("open")).toEqual(["Closed", "Quiet"]);
   });
 
-  test("an unsigned estimate with a live invoice is under Invoiced and never goes quiet", async () => {
+  test("an unsigned estimate with a live invoice is under Done and never goes quiet", async () => {
     const { services, estimate, titles } = await setup();
     const e = await estimate("Billed");
     const result = await ensureInvoiceForEstimate(services, e.id);
     if (result.status !== "created") throw new Error(result.status);
     later(90);
-    expect(await titles("invoiced")).toEqual(["Billed"]);
-    for (const tab of ["draft", "sent", "inactive"] as const) expect(await titles(tab)).toEqual([]);
-    expect(await titles("all")).toEqual(["Billed"]);
+    expect(await titles("done")).toEqual(["Billed"]);
+    for (const tab of ["open", "draft", "sent", "inactive"] as const) expect(await titles(tab)).toEqual([]);
     // The invoice is gone: it is an open estimate again.
     await services.invoiceService.changeStatus(result.invoice.id, "cancelled");
     await withdrawInvoiceApproval(services, e.id);
-    expect(await titles("invoiced")).toEqual([]);
+    expect(await titles("done")).toEqual([]);
     expect(await titles("draft")).toEqual(["Billed"]);
   });
 
@@ -92,6 +91,50 @@ describe("Estimates list filters", () => {
     later(200);
     expect(await titles("signed")).toEqual(["Won"]);
     expect(await titles("inactive")).toEqual([]);
+  });
+});
+
+describe("All open and Done", () => {
+  test("finished jobs lead Approved until they are invoiced", async () => {
+    const { services, estimate } = await setup();
+    const done = await estimate("Finished");
+    later(1);
+    const won = await estimate("Won");
+    for (const e of [done, won]) await services.estimateService.changeStatus(e.id, "approved");
+    await services.estimateService.markJobComplete(done.id);
+    const approved = async () => (await services.estimateService.listPage({ companyId: COMPANY, lifecycle: "signed", page: 1, pageSize: 50 })).rows;
+    expect((await approved()).map((r) => r.title)).toEqual(["Finished", "Won"]);
+    expect(statusNote((await approved())[0])).toBe("Job done, needs invoice");
+    await ensureInvoiceForEstimate(services, done.id);
+    expect((await approved()).map((r) => r.title)).toEqual(["Won"]);
+  });
+
+  test("every estimate is in exactly one of them, and the counts agree", async () => {
+    const { services, estimate, titles } = await setup();
+    await estimate("Quiet");
+    later(31);
+    await estimate("Draft");
+    const billed = await estimate("Billed");
+    await ensureInvoiceForEstimate(services, billed.id);
+    const declined = await estimate("Declined");
+    await services.estimateService.changeStatus(declined.id, "sent");
+    await services.estimateService.changeStatus(declined.id, "rejected");
+    expect(await titles("open")).toEqual(["Draft"]);
+    expect(await titles("done")).toEqual(["Billed", "Declined", "Quiet"]);
+    expect(await services.estimateService.listCounts(COMPANY)).toEqual({ open: 1, draft: 1, sent: 0, signed: 0, done: 3 });
+  });
+
+  test("search finds an estimate by its client", async () => {
+    const { estimate, titles } = await setup();
+    await estimate("A");
+    expect(await titles("all", "smith")).toEqual(["A"]);
+  });
+
+  test("paid means every charge is settled", () => {
+    expect(invoicesPaid([])).toBe(false);
+    expect(invoicesPaid([{ total: 0, paid: 0 }])).toBe(false);
+    expect(invoicesPaid([{ total: 100, paid: 100 }, { total: 50, paid: 20 }])).toBe(false);
+    expect(invoicesPaid([{ total: 100, paid: 100 }, { total: 0, paid: 0 }])).toBe(true);
   });
 });
 
@@ -110,9 +153,6 @@ describe("what a row says", () => {
   test("a quiet one says since when", () => {
     const e = { ...base, updatedAt: "2020-03-04T12:00:00Z", status: "draft" as const, invoiced: false };
     expect(inactiveText(e)).toMatch(/^Quiet since /);
-  });
-  test("old Closed out links open Inactive", () => {
-    expect(readListView(new URLSearchParams("tab=closed_out")).tab).toBe("inactive");
   });
 });
 

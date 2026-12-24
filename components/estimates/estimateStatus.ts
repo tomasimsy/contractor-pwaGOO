@@ -10,11 +10,11 @@ export function isUnsignedInvoiced(e: Shown): boolean {
   return e.invoiced && UNANSWERED_ESTIMATE_STATUSES.includes(e.status);
 }
 
-/** The status to show, which is also the filter it is under. Emailing did not
- * mark an estimate sent until Dec 23 2026, so an older one can still be a
- * "draft" the customer already has. */
+/** The status to show. A live invoice makes any estimate "Invoiced". Emailing
+ * did not mark an estimate sent until Dec 23 2026, so an older one can still
+ * be a "draft" the customer already has. */
 export function shownStatus(e: Shown): EstimateStatus {
-  if (isUnsignedInvoiced(e)) return "converted_to_invoice";
+  if (e.invoiced) return "converted_to_invoice";
   return e.status === "draft" && e.emailed ? "sent" : e.status;
 }
 
@@ -57,14 +57,33 @@ function closedOutText(closedOutAt: string, reason: string | null | undefined): 
   return `Closed ${displayDate(closedOutAt)}${why ? ` · ${why}` : ""}`;
 }
 
-/** Why an estimate is under Inactive, or null when it is not. */
+/** Why an estimate nobody invoiced or declined is under Done, or null. */
 export function inactiveText(e: Pick<Estimate, "status" | "updatedAt" | "closedOutAt" | "closedOutReason"> & Pick<EstimateFacts, "invoiced">): string | null {
   if (e.closedOutAt) return closedOutText(e.closedOutAt, e.closedOutReason);
   return isQuietEstimate(e) ? `Quiet since ${displayDate(e.updatedAt)}` : null;
 }
 
-/** The line under the status: why it is inactive, or what it waits on. */
-export function statusNote(e: Shown & Parameters<typeof inactiveText>[0]): string | undefined {
+export type Listed = Shown & Parameters<typeof inactiveText>[0] & Pick<Estimate, "jobCompletedAt"> & { projectStatus?: string | null };
+
+/** The status word and its colour in the list and the drawer. */
+export function statusWord(e: Listed): { label: string; text: string } {
+  const status = shownStatus(e);
+  if (status === "converted_to_invoice" && e.paid) return { label: "Paid", text: STATUS_TEXT[status] };
+  if (inactiveText(e) && UNANSWERED_ESTIMATE_STATUSES.includes(status)) {
+    return { label: status === "draft" ? "Not sent" : "No answer", text: "text-muted-foreground" };
+  }
+  return { label: STATUS_LABEL[status], text: STATUS_TEXT[status] };
+}
+
+/** A finished job nobody has billed. */
+export function needsInvoice(e: Listed): boolean {
+  return !!e.jobCompletedAt && !e.closedOutAt && e.projectStatus !== "archived" && shownStatus(e) === "approved";
+}
+
+/** The line under the status: why it is done, or what it waits on. */
+export function statusNote(e: Listed): string | undefined {
+  if (needsInvoice(e)) return "Job done, needs invoice";
+  if (e.projectStatus === "archived" && !e.invoiced) return "Project archived";
   return inactiveText(e) ?? (isUnsignedInvoiced(e) ? "Not signed" : NEXT_STEP[shownStatus(e)]);
 }
 

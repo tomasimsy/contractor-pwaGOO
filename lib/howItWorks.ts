@@ -320,9 +320,9 @@ export const HOW_IT_WORKS = {
       {
         label: "Invoice list",
         steps: [
-          { title: "Filter by what needs doing", detail: "Outstanding, Overdue, Drafts not sent and Paid in full. Other statuses sit behind More." },
-          { title: "Spot late ones", detail: "Overdue invoices show how many days late they are." },
-          { title: "Paid ones close out", detail: "Each night, invoices paid in full move to More › Closed out. They still count in every report." },
+          { title: "Filter by what needs doing", detail: "All open is everything unfinished: To send, then Unpaid. Cancelled and void ones sit behind More." },
+          { title: "Spot late ones", detail: "Overdue invoices come first and show how many days late they are." },
+          { title: "Paid ones stay under Paid", detail: "Once the full amount is recorded, an invoice moves from Unpaid to Paid and stays there." },
           { title: "Open one", detail: "Tap an invoice to send it, record a payment or download the PDF." },
         ],
       },
@@ -362,7 +362,6 @@ export const HOW_IT_WORKS = {
         steps: [
           { title: "Void", detail: "Use Void for a wrong sent invoice. It's kept for history but stops counting in any total. Voiding can't be undone." },
           { title: "Delete", detail: "Delete is only for mistakes with no payments. Paid invoices can't be deleted." },
-          { title: "Close out", detail: "Close out hides a paid, cancelled or void invoice from the lists. Reopen brings it back." },
         ],
       },
       {

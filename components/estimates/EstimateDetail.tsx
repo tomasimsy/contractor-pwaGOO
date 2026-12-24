@@ -494,7 +494,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     }
   }
 
-  /** Close out moves an estimate nobody is working any more to Inactive;
+  /** Close out moves an estimate nobody is working any more to Done;
    * Reopen brings it back, and one that only went quiet too. Status and
    * history are untouched. */
   async function handleCloseOut() {
@@ -880,7 +880,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               title={
                 inactive
                   ? "Reopen: put this estimate back in the main list"
-                  : "Close out: move this estimate to Inactive. Nothing is deleted."
+                  : "Close out: move this estimate to Done. Nothing is deleted."
               }
             >
               {inactive ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
@@ -910,8 +910,8 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
       {estimate.closedOutAt && (
         <div className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
           Closed out {displayDate(estimate.closedOutAt)}
-          {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. Hidden from Active
-          (see Estimates › Closed out). Reopens on its own if the customer signs.
+          {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. It is under
+          Done on the Estimates list. Reopens on its own if the customer signs.
         </div>
       )}
 

@@ -23,7 +23,7 @@ import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
 import { EstimateScopeLines } from "@/components/estimates/EstimateScopeLines";
 import { EstimateTotals } from "@/components/estimates/EstimateTotals";
 import { RoofAreaSummaryCard } from "@/components/estimates/RoofAreaSummaryCard";
-import { STATUS_LABEL, STATUS_TEXT, shownStatus, statusNote } from "@/components/estimates/estimateStatus";
+import { statusNote, statusWord } from "@/components/estimates/estimateStatus";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { formatMoney } from "@/lib/format";
 import { displayDate, displayDateTime } from "@/lib/formatDate";
@@ -365,7 +365,7 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
 }
 
 /** What the header shows. The list row has it, so it is there before anything loads. */
-export type DrawerRow = Pick<Estimate, "id" | "estimateNumber" | "title" | "status" | "estimateType"> & EstimateFacts & { clientName: string | null };
+export type DrawerRow = Pick<Estimate, "id" | "estimateNumber" | "title" | "status" | "estimateType" | "updatedAt" | "closedOutAt" | "closedOutReason" | "jobCompletedAt"> & EstimateFacts & { clientName: string | null };
 
 export function EstimateDrawer({
   estimateId,
@@ -413,7 +413,7 @@ export function EstimateDrawer({
 
   const head = row ?? (fetched?.id === estimateId ? fetched : null);
   const href = head ? estimateHref(head) : null;
-  const status = head && shownStatus(head);
+  const status = head && statusWord(head);
   const number = head ? head.estimateNumber ?? head.id.slice(0, 8) : "";
 
   function onTabKey(e: KeyboardEvent) {
@@ -435,7 +435,7 @@ export function EstimateDrawer({
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-baseline gap-2 text-[15px] font-semibold">
               <span className="truncate">{number}</span>
-              {status && <span className={`shrink-0 text-[13px] ${STATUS_TEXT[status]}`}>{STATUS_LABEL[status]}</span>}
+              {status && <span className={`shrink-0 text-[13px] ${status.text}`}>{status.label}</span>}
             </div>
             {href && <Link href={href} className={buttonClass("secondary", "hidden sm:inline-flex")}>Open full page</Link>}
             <button type="button" onClick={onPrev ?? undefined} disabled={!onPrev} aria-label="Previous estimate" className={iconButton}>
