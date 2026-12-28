@@ -676,6 +676,7 @@ export function createSupabaseEstimateService(
   }
 
   async function create(input: {
+    id?: UUID;
     companyId: UUID;
     projectId: UUID;
     clientId: UUID | null;
@@ -693,11 +694,17 @@ export function createSupabaseEstimateService(
   }): Promise<Estimate> {
     // Project ownership: the project must belong to the caller's own
     // company — mirrors ProjectService's own clientOwnership check.
-    const project = await projectService.getById(input.projectId);
+    // These reads don't depend on each other, so they run together.
+    const [project, actorId, firstNumber] = await Promise.all([
+      projectService.getById(input.projectId),
+      currentUserId(),
+      generateEstimateNumber(supabase),
+      input.clientId ? assertPropertyOwnership(input.propertyId, input.companyId, input.clientId) : undefined,
+    ]);
     if (!project) throw new Error("Project not found.");
     const ownership = validationService.validateCompanyOwnership({ payloadCompanyId: project.companyId, sessionCompanyId: input.companyId });
     if (!ownership.valid) throw new Error(ownership.issues[0]?.message ?? "This project does not belong to your company.");
-    await assertPropertyOwnership(input.propertyId, input.companyId, input.clientId ?? project.clientId);
+    if (!input.clientId) await assertPropertyOwnership(input.propertyId, input.companyId, project.clientId);
 
     // A roofing estimate's scope lives in roof areas, never estimate_items
     // (see getScopeLines / updateLineItems). Standard rows passed in for a
@@ -721,14 +728,13 @@ export function createSupabaseEstimateService(
     const depositCheck = validateDepositAmount(input.depositAmount ?? 0, total);
     if (!depositCheck.valid) throw new Error(depositCheck.message);
 
-    const actorId = await currentUserId();
-
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const estimateNumber = await generateEstimateNumber(supabase, attempt);
+      const estimateNumber = attempt === 0 ? firstNumber : await generateEstimateNumber(supabase, attempt);
       const { data, error } = await supabase
         .from("estimates")
         .insert({
+          ...(input.id ? { id: input.id } : {}),
           company_id: input.companyId,
           project_id: input.projectId,
           client_id: input.clientId,

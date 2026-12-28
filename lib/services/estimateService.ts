@@ -368,6 +368,9 @@ export interface EstimateService {
   countsByStatus(scope: QueryScope, estimateType?: "standard" | "roofing"): Promise<Record<EstimateStatus, number>>;
 
   create(input: {
+    /** Chosen by the caller, so a save whose reply was lost can be looked up
+     * instead of saved a second time. Omitted = the database picks one. */
+    id?: UUID;
     companyId: UUID;
     projectId: UUID;
     clientId: UUID | null;
