@@ -511,14 +511,13 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
         return true;
       },
       async saveAll(estimateIdOverride?: UUID) {
-        // SEQUENTIAL, not parallel: every area save recalculates the
-        // same estimate's totals, and concurrent recalculation races.
-        // Throws on the first failure so the form surfaces the error
-        // and does NOT navigate away — a partial save that looked
-        // successful would be the worst outcome.
-        for (const area of areas) {
-          await saveOneArea(area, estimateIdOverride);
-        }
+        // Together: each area writes only its own rows, and the estimate's
+        // total is recalculated once, by the form, after all of them.
+        // Waits for every area, then throws the first failure so the form
+        // shows it and does NOT navigate away.
+        const results = await Promise.allSettled(areas.map((area) => saveOneArea(area, estimateIdOverride)));
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) throw failed.reason;
         if (areas.length > 0) onAreaLineItemsSaved?.();
       },
     }),
@@ -922,6 +921,7 @@ const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({});
       }}
       areaId={area.id}
       companyId={area.companyId || null}
+      initialItems={areaLineItems?.[area.id]}
       onItemsChange={(items) => onLineItemsChange?.(area.id, items)}
     />
   </div>

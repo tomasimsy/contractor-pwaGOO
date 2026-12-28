@@ -52,3 +52,38 @@ export function toAreaLineItemsUpdater(
 ): (prev: Record<string, RoofScopeLineItem[]>) => Record<string, RoofScopeLineItem[]> {
   return typeof next === "function" ? next : () => next;
 }
+
+/** Why this area can't be saved as typed, or null. Checked before anything is
+ * saved, so a mistake never leaves a half-saved estimate behind. A row with no
+ * name is fine: it is saved under its category's name. */
+export function roofScopeProblem({ areas, areaLineItems }: RoofScopeDraft): string | null {
+  for (const [i, area] of areas.entries()) {
+    if (!area.areaName?.trim()) return `Roof area ${i + 1} needs a title.`;
+    const problem = lineRowsProblem(areaLineItems[area.id] ?? []);
+    if (problem) return `${area.areaName}: ${problem}`;
+  }
+  return null;
+}
+
+/** The same check for a plain list of rows (a standard estimate). */
+export function lineRowsProblem(rows: Array<{ quantity: number; unitPrice: number }>): string | null {
+  const bad = rows.findIndex((r) => !(r.quantity > 0) || !(r.unitPrice >= 0));
+  if (bad < 0) return null;
+  return rows[bad].quantity > 0
+    ? `row ${bad + 1} can't have a negative price.`
+    : `row ${bad + 1} needs a quantity above zero.`;
+}
+
+/** Areas from a leftover draft that already belong to a saved estimate get new
+ * ids, so saving the draft never changes that other estimate. */
+export function detachSavedAreas({ areas, areaLineItems }: RoofScopeDraft): RoofScopeDraft {
+  const items = { ...areaLineItems };
+  const detached = areas.map((area) => {
+    if (!area.companyId) return area;
+    const id = crypto.randomUUID();
+    items[id] = items[area.id] ?? [];
+    delete items[area.id];
+    return { ...area, id, estimateId: "", companyId: "" };
+  });
+  return { areas: detached, areaLineItems: items };
+}

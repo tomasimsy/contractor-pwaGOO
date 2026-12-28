@@ -25,6 +25,9 @@ import { buttonClass } from "@/components/ui/Button";
 import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import {
   createEmptyRoofScope,
+  detachSavedAreas,
+  lineRowsProblem,
+  roofScopeProblem,
   roofScopeReducer,
   toAreaLineItemsUpdater,
   toAreasUpdater,
@@ -264,7 +267,7 @@ interface SavedRoofScope {
   areaLineItems: Record<string, DraftAreaLineItem[]>;
 }
 
-function readSavedDraft(): { draft: EstimateDraft; roofScope: SavedRoofScope } | null {
+function readSavedDraft(): { draft: EstimateDraft; roofScope: SavedRoofScope; saveId?: string } | null {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
@@ -272,23 +275,26 @@ function readSavedDraft(): { draft: EstimateDraft; roofScope: SavedRoofScope } |
       version?: number;
       draft?: Partial<EstimateDraft>;
       roofScope?: Partial<SavedRoofScope>;
+      /** Set when Create was pressed: the id that save used. */
+      saveId?: string;
     };
     if (parsed?.version !== 1 || !parsed.draft) return null;
     return {
       draft: { ...createEmptyEstimateDraft(), ...parsed.draft },
-      roofScope: {
+      roofScope: detachSavedAreas({
         areas: Array.isArray(parsed.roofScope?.areas) ? parsed.roofScope.areas : [],
         areaLineItems: parsed.roofScope?.areaLineItems ?? {},
-      },
+      }),
+      saveId: parsed.saveId,
     };
   } catch {
     return null;
   }
 }
 
-function writeSavedDraft(draft: EstimateDraft, roofScope: SavedRoofScope) {
+function writeSavedDraft(draft: EstimateDraft, roofScope: SavedRoofScope, saveId?: string) {
   try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, draft, roofScope }));
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 1, draft, roofScope, saveId }));
   } catch {
     // Storage full or blocked: the form still works, just without a draft.
   }
@@ -661,7 +667,7 @@ function JobSection({
                       + New client
                     </button>}
                   </div>
-                  <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" disabled={clientLocked} title={clientLocked ? "Signed estimate: the client can’t change" : undefined} className={`${DOC_COMPACT_CONTROL} disabled:opacity-70`}>
+                  <select value={manualClientId} onChange={(e) => setManualClientId(e.target.value)} aria-label="Client" disabled={clientLocked} title={clientLocked ? "The client can’t change on a signed or half-saved estimate" : undefined} className={`${DOC_COMPACT_CONTROL} disabled:opacity-70`}>
                     <option value="">No client</option>
                     {clients.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
@@ -1406,6 +1412,15 @@ export function EstimateForm({
   const { projectId, propertyId, title, description, estimateType, termsTemplate, profileId, markupPercent, discount, taxRate, depositAmount } = draft;
   const manualClientId = draft.clientId;
 
+  // The id a new estimate is saved under, chosen here so a save whose reply was
+  // lost can be looked up instead of saved again.
+  const [firstNewId] = useState(() => crypto.randomUUID() as string);
+  const newIdRef = useRef(firstNewId);
+  const saveTriedRef = useRef(false);
+  // Set once the new estimate exists in the database.
+  const createdRef = useRef<{ id: string; projectId: string; propertyId: string | null } | null>(null);
+  const [partlySaved, setPartlySaved] = useState(false);
+
   // Autosave for new estimates. Restore runs once on mount; saving waits
   // until that restore has been applied, so an empty first render never
   // overwrites a saved draft.
@@ -1422,6 +1437,10 @@ export function EstimateForm({
       dispatch({ type: "restoreDraft", draft: saved.draft });
       dispatchRoofScope({ type: "setAreas", update: () => saved.roofScope.areas });
       dispatchRoofScope({ type: "setAreaLineItems", update: () => saved.roofScope.areaLineItems });
+      if (saved.saveId) {
+        newIdRef.current = saved.saveId;
+        saveTriedRef.current = true;
+      }
       setDraftRestored(true);
     }
     setDraftReady(true);
@@ -1429,12 +1448,13 @@ export function EstimateForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!draftReady || estimate) return;
+    // Once the estimate is saved, a leftover draft would only create it twice.
+    if (!draftReady || estimate || createdRef.current) return;
     // An empty draft is not worth keeping; clearing it stops a blank
     // "restored" notice on the next visit.
     const roofScopeToSave: SavedRoofScope = { areas: roofingAreas, areaLineItems };
     if (isBlankDraft(draft) && roofingAreas.length === 0) clearSavedDraft();
-    else writeSavedDraft(draft, roofScopeToSave);
+    else writeSavedDraft(draft, roofScopeToSave, saveTriedRef.current ? newIdRef.current : undefined);
   }, [draftReady, draft, roofingAreas, areaLineItems, estimate]);
   function discardSavedDraft() {
     clearSavedDraft();
@@ -1447,6 +1467,10 @@ export function EstimateForm({
     dispatchRoofScope({ type: "setAreas", update: () => [] });
     dispatchRoofScope({ type: "setAreaLineItems", update: () => ({}) });
     seededRef.current = false;
+    newIdRef.current = crypto.randomUUID();
+    saveTriedRef.current = false;
+    createdRef.current = null;
+    setPartlySaved(false);
     setDraftRestored(false);
   }
   /** The project's client is the estimate's client, so the two fields always
@@ -1576,8 +1600,6 @@ export function EstimateForm({
    * edits reach the database. */
   const roofAreasRef = useRef<RoofingAreasEditorV2Ref>(null);
   const [saving, setSaving] = useState(false);
-  // Set once a new estimate row exists, cleared when its save finishes.
-  const createdRef = useRef<{ id: string; redirectTo: string } | null>(null);
   // "Who goes and when": field agents, crew, dates, job details (document layout).
   const scheduleRef = useRef<FieldScheduleSectionRef>(null);
   const [assignedNames, setAssignedNames] = useState<string[]>([]);
@@ -1796,7 +1818,7 @@ export function EstimateForm({
 
   // Scope already recorded? Then the type is fixed — same rule
   // EstimateService.update enforces, surfaced early.
-  const typeLocked = !!estimate && (lineItems.length > 0 || roofingAreas.length > 0);
+  const typeLocked = partlySaved || (!!estimate && (lineItems.length > 0 || roofingAreas.length > 0));
 
   const selectedProject = projects.find((p) => p.id === projectId);
   const effectiveClientId = selectedProject?.clientId ?? manualClientId;
@@ -1891,6 +1913,14 @@ export function EstimateForm({
       if (layout === "document") slideRef.current?.goTo(firstStep);
       return;
     }
+    // Checked before anything is saved: a row the database would refuse used to
+    // leave the estimate saved without it.
+    const rowsProblem = estimateType === "roofing" ? roofScopeProblem(roofScope) : lineRowsProblem(lineItems);
+    if (rowsProblem) {
+      setError(`Not saved yet. ${rowsProblem.charAt(0).toUpperCase()}${rowsProblem.slice(1)}`);
+      if (layout === "document") slideRef.current?.goTo(2);
+      return;
+    }
     // Every save goes through the review dialog first: a read-only summary
     // of the estimate, plus the business profile choice when there is one.
     setError(null);
@@ -1914,6 +1944,17 @@ export function EstimateForm({
         sessionStorage.setItem(key, earlier ? `${earlier} ${note}` : note);
       } catch { /* storage blocked: skip the note */ }
     }
+  }
+
+  /** The new estimate exists: from here the form finishes it, never adds another. */
+  function markCreated(saved: Pick<Estimate, "id" | "projectId" | "propertyId">) {
+    createdRef.current = { id: saved.id, projectId: saved.projectId, propertyId: saved.propertyId ?? null };
+    clearSavedDraft();
+  }
+  async function findSavedEstimate(): Promise<boolean> {
+    const saved = await estimateService.getById(newIdRef.current);
+    if (saved) markCreated(saved);
+    return !!saved;
   }
 
   async function performSubmit() {
@@ -2020,77 +2061,105 @@ export function EstimateForm({
         if (estimateType === "roofing" && roofingAreas.length > 0 && !roofAreasRef.current) {
           throw new Error("Roof area editor is not ready — please try again.");
         }
-        // A retry after the estimate was created but its roof areas failed
-        // to save: finish that estimate instead of creating a second one.
+        const roofing = estimateType === "roofing";
+        // An earlier Create may have saved the estimate before it failed.
+        // Then this one finishes that estimate instead of making a second.
+        if (!createdRef.current && saveTriedRef.current) await findSavedEstimate();
         const already = createdRef.current;
+        let savedId: string;
+        let savedProjectId: string | null;
         if (already) {
-          if (estimateType === "roofing" && roofingAreas.length > 0 && roofAreasRef.current) {
-            await roofAreasRef.current.saveAll(already.id);
-            await estimateService.recalculateTotal(already.id);
-          }
-          clearSavedDraft();
-          createdRef.current = null;
-          router.push(already.redirectTo);
-          router.refresh();
-          return;
-        }
-        const clientId = selectedProject?.clientId ?? (manualClientId || null);
-        const { redirectTo, projectCreated, project, estimate: createdEstimate } = await createEstimateForClient(
-          { projectService, estimateService },
-          {
-            companyId: profile.companyId,
-            // Empty string means "none selected" in this <select>.
-            projectId: projectId || null,
-            clientId,
-            clientName: clients.find((c) => c.id === clientId)?.name ?? null,
-            // Only meaningful on Auto: with a project picked, that project already has its property.
-            // Auto: picks the job at this property. With a project: kept on
-            // the estimate when it is not the project's own property.
-            property: clientProperties.find((p) => p.id === propertyId) ?? null,
+          savedId = already.id;
+          savedProjectId = projectId || already.projectId;
+          // Rows first: the discount is checked against the saved rows.
+          if (roofing) await roofAreasRef.current?.saveAll(savedId);
+          else await estimateService.updateLineItems(savedId, persistableLineItems);
+          const savedProject =
+            projects.find((p) => p.id === savedProjectId) ?? (await projectService.getById(already.projectId));
+          const ownPropertyId = propertyId && propertyId !== savedProject?.propertyId ? propertyId : null;
+          await estimateService.update(savedId, {
             title: title.trim(),
-            description: description || undefined,
-            lineItems: persistableLineItems,
+            description: description || null,
+            projectId: already.projectId === savedProjectId ? undefined : savedProjectId,
+            clientId: selectedProject?.clientId ?? (manualClientId || null),
+            // Only sent when it changes, like an edit.
+            ...(ownPropertyId !== already.propertyId ? { propertyId: ownPropertyId } : {}),
             markup: calc.markup,
             discount,
             taxRate,
             depositAmount,
-            estimateType,
             termsTemplate,
             profileId: profileId || null,
-          },
-          basePath
-        );
-        // Keep the picker honest for anyone who navigates back: an
-        // auto-created project is a real project and belongs in the list.
-        if (projectCreated && project) setProjects((prev) => [...prev, project]);
-        // Remembered until the areas below are saved too (see the retry above).
-        createdRef.current = { id: createdEstimate.id, redirectTo };
-        // The estimate exists now, so the unsaved draft is no longer needed.
-        clearSavedDraft();
-
-        // Roofing areas drafted before the estimate existed (see the
-        // render-gate comment above RoofingAreasEditorV2 below) were
-        // built with no real estimateId yet — saveAll's override
-        // patches every one of them to the estimate we just created,
-        // in the same "areas + their line items" write saveOneArea
-        // always does. Skipped entirely for a standard estimate/one
-        // with no areas drafted, so this is a no-op for every existing
-        // caller's behavior.
-        if (estimateType === "roofing" && roofingAreas.length > 0 && roofAreasRef.current) {
-          await roofAreasRef.current.saveAll(createdEstimate.id);
-          // saveAll's own onAreaLineItemsSaved->refreshRoofingTotals
-          // still closes over the pre-creation `estimate` (undefined)
-          // at this point, so it's a no-op — recompute directly here
-          // instead, same call that hook would have made.
-          await estimateService.recalculateTotal(createdEstimate.id);
+          });
+        } else {
+          saveTriedRef.current = true;
+          // The id goes in the draft too, so reopening the form after a lost
+          // connection still finds the estimate if it was saved.
+          writeSavedDraft(draft, roofScope, newIdRef.current);
+          const clientId = selectedProject?.clientId ?? (manualClientId || null);
+          const { projectCreated, project, estimate: createdEstimate } = await createEstimateForClient(
+            { projectService, estimateService },
+            {
+              id: newIdRef.current,
+              companyId: profile.companyId,
+              // Empty string means "none selected" in this <select>.
+              projectId: projectId || null,
+              clientId,
+              clientName: clients.find((c) => c.id === clientId)?.name ?? null,
+              // Auto: picks the job at this property. With a project: kept on
+              // the estimate when it is not the project's own property.
+              property: clientProperties.find((p) => p.id === propertyId) ?? null,
+              title: title.trim(),
+              description: description || undefined,
+              lineItems: persistableLineItems,
+              markup: calc.markup,
+              discount,
+              taxRate,
+              depositAmount,
+              estimateType,
+              termsTemplate,
+              profileId: profileId || null,
+            },
+            basePath
+          );
+          // Keep the picker honest for anyone who navigates back: an
+          // auto-created project is a real project and belongs in the list.
+          if (projectCreated && project) setProjects((prev) => [...prev, project]);
+          savedId = createdEstimate.id;
+          savedProjectId = createdEstimate.projectId;
+          markCreated(createdEstimate);
+          // Areas were drafted before the estimate existed; saveAll puts
+          // them on it, then the total is worked out from what was saved.
+          if (roofing && roofingAreas.length > 0) {
+            await roofAreasRef.current?.saveAll(savedId);
+            await estimateService.recalculateTotal(savedId);
+          }
         }
-        createdRef.current = null;
-        await saveSchedule(createdEstimate.id, project?.id ?? createdEstimate.projectId ?? null);
-        router.push(redirectTo);
+        await saveSchedule(savedId, savedProjectId);
+        editedRef.current = false;
+        router.push(`${basePath}/${savedId}`);
       }
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save estimate.");
+      const message = err instanceof Error ? err.message : "Failed to save estimate.";
+      // What browsers say when a request never got an answer.
+      const reason = /failed to fetch|load failed|networkerror/i.test(message) ? "The connection dropped." : message;
+      if (estimate || !saveTriedRef.current) {
+        setError(reason);
+      } else {
+        // Did the estimate itself get saved? Say so, rather than "failed".
+        const known = createdRef.current ? true : await findSavedEstimate().catch(() => null);
+        setPartlySaved(!!createdRef.current);
+        // Leaving now would lose what did not get saved.
+        if (createdRef.current) editedRef.current = true;
+        setError(
+          createdRef.current
+            ? `The estimate was saved, but not all of it. ${reason} Everything you typed is still here. Press Finish saving to complete it.`
+            : known === null
+              ? `Couldn't confirm the save. ${reason} Press Create again. It won't make a second copy.`
+              : reason
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -2100,7 +2169,7 @@ export function EstimateForm({
   // Document-layout step props, built once so each step reads the same values.
   const jobSectionProps: JobSectionProps = {
     layout, estimateType, setEstimateType, typeLocked, roofV2, projects, clients, projectId, setProjectId,
-    manualClientId: effectiveClientId, setManualClientId, clientLocked: !!estimate?.signature, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
+    manualClientId: effectiveClientId, setManualClientId, clientLocked: partlySaved || !!estimate?.signature, selectedProject, clientProperties, propertyId, setPropertyId: chooseProperty,
     pickedProjectProperty, propertyPickableWithProject: true, projectLabel, propertyLoadError, termsTemplate, setTermsTemplate, setShowNewProjectModal, setShowNewClientModal,
     setShowNewPropertyModal,
   };
@@ -2523,7 +2592,7 @@ export function EstimateForm({
         disabled={saving}
         className="inline-flex h-11 items-center rounded-lg lg:h-[34px] bg-[var(--doc-accent)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--doc-accent-hover)] disabled:opacity-50"
       >
-        {saving ? "Saving…" : estimate ? "Save Changes" : "Create"}
+        {saving ? "Saving…" : estimate ? "Save Changes" : partlySaved ? "Finish saving" : "Create"}
       </button>
     </div>
   </div>
@@ -2673,7 +2742,7 @@ export function EstimateForm({
             }}
             className={buttonClass("teal", "h-11 px-3 text-sm lg:h-[34px]")}
           >
-            {saving ? "Saving…" : estimate ? "Save Changes" : "Create Estimate"}
+            {saving ? "Saving…" : estimate ? "Save Changes" : partlySaved ? "Finish saving" : "Create Estimate"}
           </button>
         </div>
       </div>

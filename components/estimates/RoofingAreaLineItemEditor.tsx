@@ -97,17 +97,21 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
   onSaved?: () => void;
   /** Reports the rows as they are on screen, so the form's tables can show them before save. */
   onItemsChange?: (items: DraftAreaLineItem[]) => void;
-}>(function RoofingAreaLineItemEditor({ areaId, companyId, disabled = false, onSaved, onItemsChange }, ref) {
+  /** Rows of an area that is not saved yet (a restored draft). Saved areas load theirs. */
+  initialItems?: DraftAreaLineItem[];
+}>(function RoofingAreaLineItemEditor({ areaId, companyId, disabled = false, onSaved, onItemsChange, initialItems }, ref) {
   const { estimateAreaLineItemService } = useServices();
-  const [items, setItems] = useState<DraftAreaLineItem[]>([]);
+  const [items, setItems] = useState<DraftAreaLineItem[]>(companyId ? [] : initialItems ?? []);
   useEffect(() => {
     onItemsChange?.(items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!companyId);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // An area not saved yet has nothing to load.
+    if (!companyId) return;
     let cancelled = false;
     setLoading(true);
     estimateAreaLineItemService
@@ -126,6 +130,9 @@ export const RoofingAreaLineItemEditor = forwardRef<RoofingAreaLineItemEditorHan
     return () => {
       cancelled = true;
     };
+    // Not on companyId: it arrives when the area is first saved, and loading
+    // then would replace the rows being saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaId, estimateAreaLineItemService]);
 
   function updateItem(index: number, changes: Partial<DraftAreaLineItem>) {

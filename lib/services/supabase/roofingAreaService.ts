@@ -192,7 +192,7 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
     },
 
     async create(input) {
-      const id = crypto.randomUUID() as UUID;
+      const id = input.id || (crypto.randomUUID() as UUID);
       const now = new Date().toISOString();
 
       const materialCost = input.materialCost ?? 0;
@@ -236,6 +236,11 @@ export function createRoofingAreaService(supabase: SupabaseClient): RoofingAreaS
           estimated_repair_cost: estimatedRepairCost,
         });
 
+      // Already saved by an earlier try whose reply was lost: update it.
+      if (error?.code === "23505" && input.id) {
+        const saved = await this.getById(input.id);
+        if (saved?.estimateId === input.estimateId) return this.update(input.id, input);
+      }
       if (error) {
         console.error("Roofing area INSERT failed:", {
           code: error.code,

@@ -21,6 +21,7 @@
  * before this check existed.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { withDefaultLineItemName } from "../lineItemDefaults";
 import type {
   EstimateAreaLineItem,
   EstimateAreaLineItemService,
@@ -96,7 +97,10 @@ export function createSupabaseEstimateAreaLineItemService(
       return (data as EstimateAreaLineItemRow[]).map(mapRow);
     },
 
-    async replaceForArea(areaId, companyId, items) {
+    async replaceForArea(areaId, companyId, rawItems) {
+      // A row with no name is saved under its category's default name, the
+      // same as a standard estimate's rows.
+      const items = rawItems.map(withDefaultLineItemName);
       assertValid(items);
 
       const { error: deleteError } = await supabase

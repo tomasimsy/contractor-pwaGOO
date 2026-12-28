@@ -95,19 +95,17 @@ export async function resolveProjectForClient(
   input: { companyId: UUID; clientId: UUID; clientName: string; property?: Property | null; jobTitle?: string | null },
   /** When given, only a project with no live estimate is reused (one
    * project per job). createEstimateForClient always passes it. */
-  estimateService?: Pick<EstimateService, "listForProject">
+  estimateService?: Pick<EstimateService, "listForProjects">
 ): Promise<{ project: Project; created: boolean }> {
-  const projects = await projectService.list({ companyId: input.companyId });
+  const projects = await projectService.list({ companyId: input.companyId, clientId: input.clientId });
   let clientOpen = projects
     .filter((p) => p.clientId === input.clientId && isOpenProject(p))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (estimateService) {
-    const empty: Project[] = [];
-    for (const p of clientOpen) {
-      const estimates = await estimateService.listForProject(p.id);
-      if (!estimates.some((e) => !e.deletedAt)) empty.push(p);
-    }
-    clientOpen = empty;
+    // One request for all of the client's open jobs, not one per job.
+    const estimates = await estimateService.listForProjects(clientOpen.map((p) => p.id));
+    const taken = new Set(estimates.filter((e) => !e.deletedAt).map((e) => e.projectId));
+    clientOpen = clientOpen.filter((p) => !taken.has(p.id));
   }
 
   // With a property chosen, only a job at that same house will do. An

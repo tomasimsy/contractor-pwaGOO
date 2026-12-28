@@ -654,7 +654,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     return counts;
   }
   async function create(input: {
-    companyId: UUID; projectId: UUID; clientId: UUID | null; propertyId?: UUID | null; title?: string; description?: string;
+    id?: UUID; companyId: UUID; projectId: UUID; clientId: UUID | null; propertyId?: UUID | null; title?: string; description?: string;
     lineItems: Omit<EstimateLineItem, "id" | "total">[]; markup: number; discount: number; taxRate: number; depositAmount?: number;
     estimateType?: "standard" | "roofing";
     termsTemplate?: EstimateTermsTemplateKey;
@@ -671,7 +671,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     if (!depositCheck.valid) throw new Error(depositCheck.message);
 
     const estimate: Estimate & { lineItems: EstimateLineItem[] } = {
-      id: id(),
+      id: input.id ?? id(),
       companyId: input.companyId,
       projectId: input.projectId,
       clientId: input.clientId,

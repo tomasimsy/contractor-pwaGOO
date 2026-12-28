@@ -79,6 +79,9 @@ export interface RoofingArea extends AuditedEntity {
 }
 
 export interface RoofingAreaCreateInput {
+  /** The id the form already uses for the area. Keeping it means the area on
+   * screen (and its rows) stays the same one after saving. */
+  id?: UUID;
   estimateId: UUID;
   companyId: UUID;
   areaName: string;
