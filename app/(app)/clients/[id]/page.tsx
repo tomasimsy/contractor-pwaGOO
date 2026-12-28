@@ -14,7 +14,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import type { Client } from "@/lib/services/clientService";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
 import { Modal } from "@/components/ui/Modal";
 import { PropertyForm } from "@/components/properties/PropertyForm";
@@ -49,7 +49,7 @@ function ClientDetailContent() {
   const [client, setClient] = useState<Client | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   // undefined = closed; "new" = adding; a Property = editing that one.
   const [propertyModal, setPropertyModal] = useState<"new" | Property | undefined>(undefined);
   const [loading, setLoading] = useState(true);
@@ -60,20 +60,18 @@ function ClientDetailContent() {
     setLoading(true);
     setError(null);
     try {
-      const [c, allProjects, clientProperties, allEstimates] = await Promise.all([
+      const [c, clientProjects, clientProperties] = await Promise.all([
         clientService.getById(clientId),
-        projectService.list({ companyId: profile.companyId }),
+        projectService.list({ companyId: profile.companyId, clientId }),
         // Properties are additive. If the properties table is not there
         // yet, show the page with no properties rather than failing it.
         propertyService.list({ companyId: profile.companyId, clientId }).catch(() => [] as Property[]),
-        estimateService.list({ companyId: profile.companyId }),
       ]);
       setClient(c);
-      setProjects(allProjects.filter((p) => p.clientId === clientId));
+      setProjects(clientProjects);
       setProperties(clientProperties);
       // Only this client's estimates; they are shown under their project.
-      const clientProjectIds = new Set(allProjects.filter((p) => p.clientId === clientId).map((p) => p.id));
-      setEstimates(allEstimates.filter((e) => clientProjectIds.has(e.projectId) && !e.deletedAt));
+      setEstimates(await estimateService.list({ companyId: profile.companyId, projectIds: clientProjects.map((p) => p.id) }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load client.");
     } finally {

@@ -5,7 +5,7 @@
  * computePayees (payeeOwed.ts) from the same sources the job totals use, so the
  * payments page and the job figures cannot disagree.
  */
-import type { PayeeRow } from "./payeeOwed";
+import type { PayeeRow, PaymentRecord } from "./payeeOwed";
 
 export interface RecordPaymentInput {
   /** The person's row key from load(): "employee:<id>" or "team:<profileId>". */
@@ -25,6 +25,8 @@ export interface RecordPaymentInput {
 export interface PayeePaymentService {
   /** Everyone with pay, with earned lines, paid, owed, and history. Earned pay counts up to throughDate (the pay period end) when given. */
   load(throughDate?: string): Promise<PayeeRow[]>;
+  /** Wage payments to employees that still stand, newest first: what locks a paid period's hours. */
+  listWagePayments(): Promise<PaymentRecord[]>;
   /** Pays back every pending reimbursement for a person, and marks those expenses reimbursed. */
   recordReimbursement(input: { payeeKey: string; paidOn: string; method: string; reference?: string | null }): Promise<void>;
   /** One payment per person. With no amount it covers the whole balance, including reimbursements;

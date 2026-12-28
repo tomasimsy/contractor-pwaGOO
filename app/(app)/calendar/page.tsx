@@ -46,7 +46,7 @@ import { FIELD_STATUS_LABEL, type FieldStatus } from "@/lib/fieldJob";
 import type { CalendarJob, CalendarAppointment } from "@/components/calendar/types";
 import type { Project } from "@/lib/services/projectService";
 import type { Client } from "@/lib/services/clientService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import type { Employee } from "@/lib/services/employeeService";
 import type { Appointment } from "@/lib/services/appointmentService";
 import type { ProjectStatus } from "@/lib/services";
@@ -92,7 +92,7 @@ function CalendarContent() {
   // for naming an event's job even when that job is outside the view.
   const [projectNames, setProjectNames] = useState<Array<{ id: string; name: string }>>([]);
   const [clientsById, setClientsById] = useState<Record<string, Client>>({});
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   const [employeesById, setEmployeesById] = useState<Record<string, Employee>>({});
   const [fieldAgents, setFieldAgents] = useState<Array<{ id: string; name: string }>>([]);
   // Latest field status tapped today, by estimate id.

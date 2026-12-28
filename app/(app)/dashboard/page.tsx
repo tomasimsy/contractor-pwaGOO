@@ -17,6 +17,7 @@
 import { isBilledInvoice } from "@/lib/services/financialEngine";
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { useEffect } from "react";
 import { DollarSign, Wallet, FileWarning, Receipt, TrendingUp, FolderKanban, Plus, ChevronRight, FileText }
 from "lucide-react";
@@ -49,6 +50,8 @@ const money = (n: number) => n.toLocaleString("en-US", { style: "currency", curr
 
 function DashboardContent() {
 const { profile } = useAuth();
+  // The panels ask for many of the same lists while the page opens.
+  useEffect(() => shareReads(), []);
 const [preset, setPreset] = useState<DateRangePreset>("this_year");
   const [payables, setPayables] = useState<ActionablePayables | null>(null);
   /** Not exposed as a company-wide list anywhere (ChangeOrderService
@@ -77,7 +80,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     }, [services, profile?.companyId]);
 
     const {
-    loading, error, refresh, financials, projects, estimates, invoices, monthly,
+    summaryLoading, listsLoading, chartLoading, error, refresh, financials, projects, estimates, invoices, monthly,
     pendingEstimatesCount, signedEstimatesCount, activeProjectsCount,
     } = useDashboardData(profile?.companyId, preset);
 
@@ -109,7 +112,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
     return () => { active = false; };
     }, [services, profile?.companyId]);
 
-    const isEmpty = !loading && !error && projects.length === 0 && estimates.length === 0 && invoices.length === 0;
+    const isEmpty = !listsLoading && !error && projects.length === 0 && estimates.length === 0 && invoices.length === 0;
 
     // Same population as the Outstanding Invoices tile above and the
     // red "Unpaid" pill on the Invoices list itself (isOutstandingInvoiceStatus) —
@@ -296,7 +299,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               <DollarSign className="size-3.5" /> Financial Summary
             </h2>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 sm:gap-3">
-              {loading || !financials ? (
+              {summaryLoading || !financials ? (
               Array.from({ length: 5 }).map((_, i) => (
               <StatCardSkeleton key={i} dark />
               ))
@@ -328,7 +331,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               never disagree with what you'd see by clicking through. */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="overflow-hidden rounded-xl border border-emerald-800/40 bg-emerald-950/40 lg:col-span-2">
-              {loading ? <RevenueExpenseChartSkeleton /> : <RevenueExpenseChart data={monthly} />}
+              {chartLoading ? <RevenueExpenseChartSkeleton /> : <RevenueExpenseChart data={monthly} />}
             </div>
 
             <div className="overflow-hidden rounded-xl border border-rose-800/40 bg-emerald-950/40">
@@ -337,7 +340,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
                   <FileWarning className="size-3.5" /> Needs Your Attention
                 </h3>
               </div>
-              {loading ? (
+              {listsLoading ? (
                 <div className="px-4 py-6 text-center text-xs text-emerald-200/80">Loading…</div>
               ) : (
                 <ul className="divide-y divide-white/5">
@@ -387,7 +390,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="rounded-xl border border-emerald-800/40 bg-emerald-950/40 p-4 lg:col-span-2">
               <h2 className="mb-4 text-sm font-semibold text-emerald-50">Expense Breakdown</h2>
-              {loading ? (
+              {summaryLoading ? (
                 <div className="h-40 animate-pulse rounded-lg bg-white/5" />
               ) : (
                 <ExpenseBreakdownDonut byType={donutByType} total={donutTotal} />
@@ -396,7 +399,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
 
             <div className="rounded-xl border border-emerald-800/40 bg-emerald-950/40 p-4">
               <h3 className="mb-1 text-sm font-semibold text-emerald-50">Profit Margin</h3>
-              {loading || !financials ? (
+              {summaryLoading || !financials ? (
                 <div className="h-16 animate-pulse rounded-lg bg-white/5" />
               ) : (
                 <>
@@ -420,7 +423,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
             </div>
           </div>
 
-          {!loading && unpaidInvoices.length > 0 && (
+          {!listsLoading && unpaidInvoices.length > 0 && (
           <div className="rounded-lg border border-rose-800/40 bg-emerald-950/40">
             <div className="flex items-center justify-between border-b border-rose-800/30 bg-rose-950/40 px-4 py-3">
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-rose-300">
@@ -494,7 +497,7 @@ const [preset, setPreset] = useState<DateRangePreset>("this_year");
               )}
             </div>
 
-            {!loading && (
+            {!listsLoading && (
             <RecentActivityFeed projects={projects} estimates={estimates} invoices={invoices} />
             )}
           </div>

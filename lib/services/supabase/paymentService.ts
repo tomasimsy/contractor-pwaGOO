@@ -20,6 +20,7 @@ import type { CustomerPayment, PaymentService } from "../paymentService";
 import type { UUID, ValidationResult, PaymentStatus, QueryScope } from "../types";
 import type { ValidationService } from "../validationService";
 import { calculateRemainingBalance, derivePaymentStatus } from "../financialCalculations";
+import { readAll, readAllByIds } from "./readAll";
 
 interface PaymentRow {
   id: string;
@@ -78,9 +79,11 @@ export function createSupabasePaymentService(
   async function listForCompany(scope: QueryScope): Promise<CustomerPayment[]> {
     let query = supabase.from("invoice_payments").select("*").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
-    const { data, error } = await query.order("payment_date", { ascending: false });
-    if (error) throw new Error(`Failed to list payments: ${error.message}`);
-    return (data as PaymentRow[]).map(rowToPayment);
+    const rows = await readAll<PaymentRow>(
+      query.order("payment_date", { ascending: false }).order("id", { ascending: true }),
+      "Failed to list payments"
+    );
+    return rows.map(rowToPayment);
   }
 
   /** See the interface doc. ONE query for the whole set; same filter
@@ -113,18 +116,13 @@ export function createSupabasePaymentService(
     const result: Record<UUID, { totalPaid: number; remainingBalance: number; status: PaymentStatus }> = {};
     if (invoices.length === 0) return result;
 
-    const { data, error } = await supabase
-      .from("invoice_payments")
-      .select("*")
-      .in("invoice_id", invoices.map((i) => i.id))
-      .is("deleted_at", null);
-    if (error) throw new Error(`Failed to list payments: ${error.message}`);
-
+    const rows = await readAllByIds<Pick<PaymentRow, "invoice_id" | "amount">>(
+      invoices.map((i) => i.id),
+      (ids) => supabase.from("invoice_payments").select("id, invoice_id, amount").in("invoice_id", ids).is("deleted_at", null).order("id", { ascending: true }),
+      "Failed to list payments"
+    );
     const paidByInvoice = new Map<UUID, number>();
-    for (const row of (data as PaymentRow[])) {
-      const p = rowToPayment(row);
-      paidByInvoice.set(p.invoiceId, (paidByInvoice.get(p.invoiceId) ?? 0) + p.amount);
-    }
+    for (const row of rows) paidByInvoice.set(row.invoice_id, (paidByInvoice.get(row.invoice_id) ?? 0) + (row.amount ?? 0));
 
     for (const inv of invoices) {
       const totalPaid = paidByInvoice.get(inv.id) ?? 0;
@@ -138,12 +136,14 @@ export function createSupabasePaymentService(
   }
 
   async function getSummaryForInvoice(invoiceId: UUID): Promise<{ totalPaid: number; remainingBalance: number; status: PaymentStatus }> {
-    const { data: invoiceRow, error } = await supabase.from("invoices").select("total").eq("id", invoiceId).single();
+    const [{ data: invoiceRow, error }, payments] = await Promise.all([
+      supabase.from("invoices").select("total").eq("id", invoiceId).single(),
+      // Sums the payment ROWS — deliberately not invoices.amount_paid.
+      listForInvoice(invoiceId),
+    ]);
     if (error) throw new Error(`Failed to load invoice: ${error.message}`);
     const total = (invoiceRow as { total: number | null }).total ?? 0;
 
-    // Sums the payment ROWS — deliberately not invoices.amount_paid.
-    const payments = await listForInvoice(invoiceId);
     const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
 
     return {

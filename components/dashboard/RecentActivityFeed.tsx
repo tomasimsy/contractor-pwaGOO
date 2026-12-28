@@ -13,13 +13,13 @@
 import Link from "next/link";
 import { Activity, FileText, FolderKanban, Receipt } from "lucide-react";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
 import { displayDate } from "@/lib/formatDate";
 
 type ActivityItem =
   | { kind: "project"; entity: Project }
-  | { kind: "estimate"; entity: Estimate }
+  | { kind: "estimate"; entity: CompanyEstimate }
   | { kind: "invoice"; entity: Invoice };
 
 const ICONS = { project: FolderKanban, estimate: FileText, invoice: Receipt } as const;
@@ -35,7 +35,7 @@ function describe(item: ActivityItem): { label: string; href: string } {
   }
 }
 
-export function RecentActivityFeed({ projects, estimates, invoices, limit = 8 }: { projects: Project[]; estimates: Estimate[]; invoices: Invoice[]; limit?: number }) {
+export function RecentActivityFeed({ projects, estimates, invoices, limit = 8 }: { projects: Project[]; estimates: CompanyEstimate[]; invoices: Invoice[]; limit?: number }) {
   const items: ActivityItem[] = [
     ...projects.map((entity): ActivityItem => ({ kind: "project", entity })),
     ...estimates.map((entity): ActivityItem => ({ kind: "estimate", entity })),

@@ -24,7 +24,7 @@ import type {
 } from "@/lib/services/expenseService";
 import type { PayeeBalance } from "@/lib/services/types";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
@@ -74,7 +74,7 @@ function ExpenseV2Content() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
 
   const [owedToMe, setOwedToMe] = useState(0);
 
@@ -186,7 +186,7 @@ function ExpenseV2Content() {
   const projectId = selectedEstimate?.projectId ?? "";
 
   const estimateLabel = useCallback(
-    (e: Estimate) =>
+    (e: CompanyEstimate) =>
       e.title ||
       e.estimateNumber ||
       e.id.slice(0, 8),
@@ -200,7 +200,7 @@ function ExpenseV2Content() {
   // lifecycle tabs).
   const [jobFilter, setJobFilter] = useState<"active" | "completed" | "all">("active");
   // The one job-complete rule (financialCalculations.isJobComplete), per estimate.
-  const isJobComplete = useCallback((e: Estimate) => isJobCompleteRule(e), []);
+  const isJobComplete = useCallback((e: CompanyEstimate) => isJobCompleteRule(e), []);
 
   const recentJobs = useMemo(
     () =>

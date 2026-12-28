@@ -8,7 +8,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { ChangeOrderLineItemEditor, type DraftChangeOrderLineItem } from "./ChangeOrderLineItemEditor";
 import type { ChangeOrder, ChangeOrderLineItem } from "@/lib/services/changeOrderService";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 
 
 /**
@@ -29,7 +29,7 @@ export function ChangeOrderForm({ changeOrder, lineItems: initialLineItems }: { 
   const { profile } = useAuth();
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   const [projectId, setProjectId] = useState(changeOrder?.projectId ?? searchParams.get("projectId") ?? "");
   const [estimateId, setEstimateId] = useState(changeOrder?.estimateId ?? searchParams.get("estimateId") ?? "");
   const [title, setTitle] = useState(changeOrder?.title ?? "");

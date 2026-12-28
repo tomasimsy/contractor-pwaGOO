@@ -45,6 +45,9 @@ export function calculateShiftHours(startedAt: string, endedAt: string): number 
 
 export type PayType = "hourly" | "daily";
 
+/** What pay is worked out from. */
+export type LaborEntry = Pick<TimeEntry, "id" | "employeeId" | "estimateId" | "workDate" | "hours" | "rate" | "payType" | "status">;
+
 /** Labor cost of each APPROVED entry, in dollars, keyed by entry id.
  *
  * hourly: hours × rate.
@@ -54,7 +57,7 @@ export type PayType = "hourly" | "daily";
  *
  * Pass the entries you need costed together with any others on the same
  * days, so a split day is shared correctly. Unapproved entries are ignored. */
-export function entryLaborCosts(entries: TimeEntry[]): Map<string, number> {
+export function entryLaborCosts(entries: LaborEntry[]): Map<string, number> {
   const approved = entries.filter((e) => e.status === "approved" && e.hours !== null);
   const dayHours = new Map<string, number>();
   for (const e of approved) {
@@ -78,7 +81,7 @@ export function entryLaborCosts(entries: TimeEntry[]): Map<string, number> {
 }
 
 /** Labor cost of a set of entries, in dollars. Approved entries only. */
-export function calculateLaborCost(entries: TimeEntry[]): number {
+export function calculateLaborCost(entries: LaborEntry[]): number {
   const costs = entryLaborCosts(entries);
   let total = 0;
   for (const amount of costs.values()) total += amount;
@@ -125,6 +128,11 @@ export interface TimeEntryService {
   listForEmployee(employeeId: UUID, range?: { from?: ISODate; to?: ISODate }): Promise<TimeEntry[]>;
   /** Entries for the whole company, with the same optional range. */
   listForCompany(scope: QueryScope, range?: { from?: ISODate; to?: ISODate }): Promise<TimeEntry[]>;
+  /** Every entry the company has, with only what pay is worked out from. For
+   * balances and totals, which need the full history. */
+  listForPay(companyId: UUID): Promise<LaborEntry[]>;
+  /** Everyone on the clock now, whatever day they started. */
+  listOpenShifts(companyId: UUID): Promise<TimeEntry[]>;
 
   /** Everything needed to cost these estimates' labor: their entries, plus what the
    * same people worked on the same days, because a day rate is shared across

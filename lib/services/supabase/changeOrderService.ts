@@ -43,6 +43,7 @@ import type { ProjectService } from "../projectService";
 import type { EstimateService } from "../estimateService";
 import type { TransactionService } from "../transactionService";
 import { calculateChangeOrderRevenue } from "../financialCalculations";
+import { readAllByIds } from "./readAll";
 
 interface ChangeOrderRow {
   id: string;
@@ -76,8 +77,6 @@ interface ChangeOrderLineItemRow {
   type: string;
 }
 
-/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
-const ID_BATCH_SIZE = 150;
 
 function rowToChangeOrder(row: ChangeOrderRow): ChangeOrder {
   return {
@@ -167,17 +166,11 @@ export function createSupabaseChangeOrderService(
 
   async function listForProjects(projectIds: UUID[]): Promise<ChangeOrder[]> {
     if (projectIds.length === 0) return [];
-    // Chunked so a large portfolio never produces an over-long PostgREST URL.
-    const rows: ChangeOrderRow[] = [];
-    for (let i = 0; i < projectIds.length; i += ID_BATCH_SIZE) {
-      const { data, error } = await supabase
-        .from("change_orders")
-        .select("*")
-        .in("project_id", projectIds.slice(i, i + ID_BATCH_SIZE))
-        .is("deleted_at", null);
-      if (error) throw new Error(`Failed to list change orders: ${error.message}`);
-      rows.push(...(data as ChangeOrderRow[]));
-    }
+    const rows = await readAllByIds<ChangeOrderRow>(
+      projectIds,
+      (ids) => supabase.from("change_orders").select("*").in("project_id", ids).is("deleted_at", null).order("id", { ascending: true }),
+      "Failed to list change orders"
+    );
     return rows.map(rowToChangeOrder).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   }
 

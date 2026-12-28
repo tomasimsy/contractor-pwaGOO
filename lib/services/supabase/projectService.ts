@@ -29,6 +29,7 @@ import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
 import type { ClientService } from "../clientService";
 import { searchTerm } from "./searchText";
+import { readAll } from "./readAll";
 
 interface ProjectRow {
   id: string;
@@ -131,13 +132,13 @@ export function createSupabaseProjectService(
     return (data as ProjectRow[]).map(rowToProject);
   }
 
-  async function list(scope: QueryScope): Promise<Project[]> {
+  async function list(scope: QueryScope & { clientId?: UUID }): Promise<Project[]> {
     let query = supabase.from("projects").select("*").eq("company_id", scope.companyId);
+    if (scope.clientId) query = query.eq("client_id", scope.clientId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
     if (scope.locationId) query = query.eq("location_id", scope.locationId);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to list projects: ${error.message}`);
-    return (data as ProjectRow[]).map(rowToProject);
+    const rows = await readAll<ProjectRow>(query.order("created_at", { ascending: false }).order("id", { ascending: true }), "Failed to list projects");
+    return rows.map(rowToProject);
   }
 
   const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -170,9 +171,7 @@ export function createSupabaseProjectService(
     let query = supabase.from("projects").select("id, name").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
     if (scope.locationId) query = query.eq("location_id", scope.locationId);
-    const { data, error } = await query.order("name", { ascending: true });
-    if (error) throw new Error(`Failed to list project names: ${error.message}`);
-    return (data ?? []) as Array<{ id: UUID; name: string }>;
+    return readAll(query.order("name", { ascending: true }).order("id", { ascending: true }), "Failed to list project names");
   }
 
   const WITH_CLIENT = "*, client:clients!projects_client_id_fkey(name, deleted_at)";

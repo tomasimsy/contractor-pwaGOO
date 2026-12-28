@@ -26,6 +26,7 @@ import type { Client, ClientService, CreateClientInput, ClientListQuery, ClientL
 import { searchTerm } from "./searchText";
 import type { QueryScope, UUID } from "../types";
 import type { ValidationService } from "../validationService";
+import { readAll } from "./readAll";
 
 interface ClientRow {
   id: string;
@@ -73,9 +74,8 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
   async function list(scope: QueryScope): Promise<Client[]> {
     let query = supabase.from("clients").select("*").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to list clients: ${error.message}`);
-    return (data as ClientRow[]).map(rowToClient);
+    const rows = await readAll<ClientRow>(query.order("created_at", { ascending: false }).order("id", { ascending: true }), "Failed to list clients");
+    return rows.map(rowToClient);
   }
 
   async function listPage(scope: QueryScope, query: ClientListQuery): Promise<ClientListPage> {
@@ -96,9 +96,7 @@ export function createSupabaseClientService(supabase: SupabaseClient, validation
   async function listNames(scope: QueryScope): Promise<Array<{ id: UUID; name: string }>> {
     let query = supabase.from("clients").select("id, name").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
-    const { data, error } = await query.order("name", { ascending: true });
-    if (error) throw new Error(`Failed to list client names: ${error.message}`);
-    return (data ?? []) as Array<{ id: UUID; name: string }>;
+    return readAll(query.order("name", { ascending: true }).order("id", { ascending: true }), "Failed to list client names");
   }
 
   async function create(input: CreateClientInput): Promise<Client> {

@@ -422,9 +422,9 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
     if (project && project.deletedAt && !includeDeleted) return null;
     return project;
   }
-  async function list(scope: QueryScope) {
+  async function list(scope: QueryScope & { clientId?: UUID }) {
     return Array.from(store.projects.values()).filter(
-      (p) => p.companyId === scope.companyId && (scope.includeDeleted || !p.deletedAt)
+      (p) => p.companyId === scope.companyId && (scope.includeDeleted || !p.deletedAt) && (!scope.clientId || p.clientId === scope.clientId)
     );
   }
   // Mirrors the Supabase filter: unscheduled, or start <= to and
@@ -575,8 +575,18 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
   async function listByIds(estimateIds: UUID[]) {
     return estimateIds.map((id) => store.estimates.get(id)).filter((e): e is NonNullable<typeof e> => !!e && !e.deletedAt);
   }
-  async function list(scope: QueryScope) {
-    return Array.from(store.estimates.values()).filter((e) => e.companyId === scope.companyId && (scope.includeDeleted || !e.deletedAt));
+  async function list(scope: QueryScope & { projectIds?: UUID[] }) {
+    return Array.from(store.estimates.values()).filter(
+      (e) =>
+        e.companyId === scope.companyId &&
+        (scope.includeDeleted || !e.deletedAt) &&
+        (!scope.projectIds || scope.projectIds.includes(e.projectId))
+    );
+  }
+  async function listDeleted(companyId: UUID) {
+    return (await list({ companyId, includeDeleted: true }))
+      .filter((e) => e.deletedAt)
+      .map((e) => ({ ...e, projectName: store.projects.get(e.projectId)?.name ?? null }));
   }
   async function listTitles(scope: QueryScope): Promise<Array<{ id: UUID; title: string | null }>> {
     const live = await list(scope);
@@ -1005,7 +1015,7 @@ function createEstimateService(store: InMemoryStore, validation: ValidationServi
     }
     return out;
   }
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, factsFor, listCounts, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listDeleted, listTitles, listSummaries, propertyIdsFor, factsFor, listCounts, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listLineItemsForEstimates };
 }
 
 /** Extracted from EstimateService during the service-layer completion

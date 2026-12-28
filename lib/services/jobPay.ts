@@ -1,4 +1,4 @@
-import { entryLaborCosts, type TimeEntry } from "./timeEntryService";
+import { entryLaborCosts, type LaborEntry } from "./timeEntryService";
 
 export type JobPayMode = "replace" | "add";
 
@@ -25,7 +25,7 @@ export interface LaborWithJobPay {
  * once the estimate's project is completed. Entries must be costed over all company entries first
  * (see entryLaborCosts), so day-rate sharing is unaffected. */
 export function applyJobPay(
-  entries: TimeEntry[],
+  entries: LaborEntry[],
   jobPays: JobPay[],
   completedEstimateIds: Set<string>
 ): LaborWithJobPay {

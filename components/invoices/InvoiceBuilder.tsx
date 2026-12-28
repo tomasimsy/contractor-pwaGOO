@@ -27,7 +27,7 @@ import { NumberField } from "@/components/ui/NumberField";
 import { formatMoney } from "./invoiceStatus";
 import type { Invoice, InvoiceLineItem } from "@/lib/services/invoiceService";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 
 type DraftItem = Omit<InvoiceLineItem, "id" | "total">;
 
@@ -42,7 +42,7 @@ export function InvoiceBuilder({ invoice, lineItems: initialLineItems }: { invoi
   const { profile } = useAuth();
 
   const [projects, setProjects] = useState<Project[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   const [projectId, setProjectId] = useState(invoice?.projectId ?? searchParams.get("projectId") ?? "");
   const [sourceEstimateId, setSourceEstimateId] = useState(searchParams.get("estimateId") ?? "");
   // Lazy initializers — reading the clock during render is impure and

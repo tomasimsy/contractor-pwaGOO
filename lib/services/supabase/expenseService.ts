@@ -57,6 +57,7 @@ import type { ValidationService } from "../validationService";
 import type { EstimateService } from "../estimateService";
 import { calculateExpenseTotals, type ExpenseTotalsBreakdown } from "../financialCalculations";
 import { searchTerm } from "./searchText";
+import { readAll } from "./readAll";
 
 interface ExpenseRow {
   id: string;
@@ -288,14 +289,17 @@ export function createSupabaseExpenseService(
   }
 
   async function listForCompany(companyId: UUID): Promise<Expense[]> {
-    const { data, error } = await supabase
-      .from("estimate_expenses")
-      .select(SELECT)
-      .eq("company_id", companyId)
-      .is("deleted_at", null)
-      .order("expense_date", { ascending: false });
-    if (error) throw new Error(`Failed to load expenses: ${error.message}`);
-    return ((data ?? []) as ExpenseRow[]).map(rowToExpense);
+    const rows = await readAll<ExpenseRow>(
+      supabase
+        .from("estimate_expenses")
+        .select(SELECT)
+        .eq("company_id", companyId)
+        .is("deleted_at", null)
+        .order("expense_date", { ascending: false })
+        .order("id", { ascending: true }),
+      "Failed to load expenses"
+    );
+    return rows.map(rowToExpense);
   }
 
   /** The company's live expenses matching the search and type, as one
@@ -594,18 +598,21 @@ export function createSupabaseExpenseService(
   }
 
   async function listBills(companyId: UUID): Promise<Expense[]> {
-    const { data, error } = await supabase
-      .from("estimate_expenses")
-      .select(SELECT)
-      .eq("company_id", companyId)
-      .not("due_date", "is", null)
-      .is("deleted_at", null)
-      // Unpaid first, then soonest due — the order the Bills page reads
-      // in. No filtering by status here: the page needs paid bills too.
-      .order("is_paid", { ascending: true })
-      .order("due_date", { ascending: true });
-    if (error) throw new Error(`Failed to load bills: ${error.message}`);
-    return ((data ?? []) as ExpenseRow[]).map(rowToExpense);
+    const rows = await readAll<ExpenseRow>(
+      supabase
+        .from("estimate_expenses")
+        .select(SELECT)
+        .eq("company_id", companyId)
+        .not("due_date", "is", null)
+        .is("deleted_at", null)
+        // Unpaid first, then soonest due — the order the Bills page reads
+        // in. No filtering by status here: the page needs paid bills too.
+        .order("is_paid", { ascending: true })
+        .order("due_date", { ascending: true })
+        .order("id", { ascending: true }),
+      "Failed to load bills"
+    );
+    return rows.map(rowToExpense);
   }
 
   async function listKnownVendors(companyId: UUID): Promise<string[]> {
