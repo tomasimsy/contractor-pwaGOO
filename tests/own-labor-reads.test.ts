@@ -24,6 +24,7 @@ function fakeSupabase(rows: Row[]) {
     const q = {
       select: () => q,
       order: () => q,
+      range: () => q,
       eq: (c: string, v: unknown) => ((out = out.filter((r) => r[c] === v)), q),
       is: (c: string, v: unknown) => ((out = out.filter((r) => (r[c] ?? null) === v)), q),
       in: (c: string, v: unknown[]) => ((out = out.filter((r) => v.includes(r[c]))), q),

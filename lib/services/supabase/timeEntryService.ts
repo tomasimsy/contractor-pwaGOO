@@ -11,11 +11,13 @@ import {
   calculateShiftHours,
   type ClockInInput,
   type ManualEntryInput,
+  type LaborEntry,
   type TimeEntry,
   type TimeEntryService,
 } from "../timeEntryService";
 import type { QueryScope, UUID, ISODate, ISODateTime } from "../types";
 import type { ValidationService } from "../validationService";
+import { readAll } from "./readAll";
 
 interface TimeEntryRow {
   id: string;
@@ -194,8 +196,46 @@ export function createSupabaseTimeEntryService(
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
     if (range?.from) query = query.gte("work_date", range.from);
     if (range?.to) query = query.lte("work_date", range.to);
-    const { data, error } = await query.order("work_date", { ascending: false }).order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to load time entries: ${error.message}`);
+    const rows = await readAll<TimeEntryRow>(
+      query.order("work_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: true }),
+      "Failed to load time entries"
+    );
+    return rows.map(rowToTimeEntry);
+  }
+
+  async function listForPay(companyId: UUID): Promise<LaborEntry[]> {
+    const rows = await readAll<Pick<TimeEntryRow, "id" | "employee_id" | "estimate_id" | "work_date" | "hours" | "rate" | "pay_type" | "status">>(
+      supabase
+        .from("time_entries")
+        .select("id, employee_id, estimate_id, work_date, hours, rate, pay_type, status")
+        .eq("company_id", companyId)
+        .is("deleted_at", null)
+        .order("work_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true }),
+      "Failed to load time entries"
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      employeeId: row.employee_id,
+      estimateId: row.estimate_id,
+      workDate: row.work_date,
+      hours: row.hours === null ? null : Number(row.hours),
+      rate: Number(row.rate),
+      payType: row.pay_type,
+      status: row.status,
+    }));
+  }
+
+  async function listOpenShifts(companyId: UUID): Promise<TimeEntry[]> {
+    const { data, error } = await supabase
+      .from("time_entries")
+      .select("*")
+      .eq("company_id", companyId)
+      .is("deleted_at", null)
+      .not("started_at", "is", null)
+      .is("ended_at", null);
+    if (error) throw new Error(`Failed to load open shifts: ${error.message}`);
     return (data as TimeEntryRow[]).map(rowToTimeEntry);
   }
 
@@ -203,9 +243,11 @@ export function createSupabaseTimeEntryService(
     const live = () => supabase.from("time_entries").select("*").eq("company_id", companyId).is("deleted_at", null);
     const read = async (query: ReturnType<typeof live>): Promise<TimeEntry[]> => {
       // Same order as listForCompany, so people with equal pay list in the same order.
-      const { data, error } = await query.order("work_date", { ascending: false }).order("created_at", { ascending: false });
-      if (error) throw new Error(`Failed to load time entries: ${error.message}`);
-      return (data as TimeEntryRow[]).map(rowToTimeEntry);
+      const rows = await readAll<TimeEntryRow>(
+        query.order("work_date", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: true }),
+        "Failed to load time entries"
+      );
+      return rows.map(rowToTimeEntry);
     };
     // In groups, so a long list never makes an over-long URL.
     const groups = (values: string[]) =>
@@ -287,6 +329,8 @@ export function createSupabaseTimeEntryService(
     addManualEntry,
     listForEmployee,
     listForCompany,
+    listForPay,
+    listOpenShifts,
     listToCostEstimates,
     updateEntry,
     approve,

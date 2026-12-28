@@ -1,5 +1,5 @@
 import { applyJobPay, type JobPay } from "./jobPay";
-import type { TimeEntry } from "./timeEntryService";
+import type { LaborEntry } from "./timeEntryService";
 
 /** One line on a person's statement: earned on a job, with what has been paid against it. */
 export interface PayLine {
@@ -83,7 +83,7 @@ export interface PayeeInput {
   /** Only entries on or before this date count (the pay period end). Omit for all. */
   throughDate?: string;
   reimbursements?: PendingReimbursement[];
-  entries: TimeEntry[];
+  entries: LaborEntry[];
   employees: Array<{ id: string; name: string; profileId: string | null; isActive: boolean; payFrequency?: "weekly" | "biweekly" }>;
   jobPays: JobPay[];
   completedEstimateIds: Set<string>;

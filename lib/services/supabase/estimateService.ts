@@ -63,7 +63,7 @@
  */
 import { lineItemsToScopeLines } from "../estimateService";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle, type ProjectEstimate } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle, type ProjectEstimate, type CompanyEstimate } from "../estimateService";
 import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -71,6 +71,7 @@ import type { ProjectService } from "../projectService";
 import { calculateLineItemTotal, calculateSubtotal, calculateDocumentTotal, validateDepositAmount, validateDiscount, needsTotalRecalculation } from "../financialCalculations";
 import { withDefaultLineItemName } from "../lineItemDefaults";
 import { DEFAULT_ESTIMATE_TERMS_TEMPLATE, type EstimateTermsTemplateKey } from "../../estimateTerms";
+import { readAll, readAllByIds } from "./readAll";
 
 interface EstimateRow {
   id: string;
@@ -124,6 +125,39 @@ interface EstimateItemRow {
   taxable: boolean;
   deleted_at: string | null;
   group_name: string | null;
+}
+
+/** The columns of EstimateListRow. */
+const LIST_ROW_COLUMNS =
+  "id, project_id, client_id, estimate_number, title, status, total, estimate_type, created_at, updated_at, closed_out_at, closed_out_reason, job_completed_at";
+/** The columns of CompanyEstimate. */
+const COMPANY_COLUMNS = `${LIST_ROW_COLUMNS}, company_id, deleted_at, deleted_by, delete_reason`;
+type CompanyEstimateRow = Pick<
+  EstimateRow,
+  | "id" | "project_id" | "client_id" | "estimate_number" | "title" | "status" | "total" | "estimate_type" | "created_at" | "updated_at"
+  | "closed_out_at" | "closed_out_reason" | "job_completed_at" | "company_id" | "deleted_at" | "deleted_by" | "delete_reason"
+>;
+
+function rowToCompanyEstimate(row: CompanyEstimateRow): CompanyEstimate {
+  return {
+    id: row.id,
+    companyId: row.company_id,
+    projectId: row.project_id,
+    clientId: row.client_id,
+    estimateNumber: row.estimate_number,
+    title: row.title,
+    status: row.status as EstimateStatus,
+    total: row.total,
+    estimateType: row.estimate_type,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at ?? row.created_at,
+    deletedAt: row.deleted_at,
+    deletedBy: row.deleted_by,
+    deleteReason: row.delete_reason,
+    closedOutAt: row.closed_out_at ?? null,
+    closedOutReason: (row.closed_out_reason as CloseOutReason | null | undefined) ?? null,
+    jobCompletedAt: row.job_completed_at ?? null,
+  };
 }
 
 function rowToEstimate(row: EstimateRow): Estimate {
@@ -487,20 +521,38 @@ export function createSupabaseEstimateService(
     return (data as EstimateRow[]).map(rowToEstimate);
   }
 
-  async function list(scope: QueryScope): Promise<Estimate[]> {
-    let query = supabase.from("estimates").select("*").eq("company_id", scope.companyId);
-    if (!scope.includeDeleted) query = query.is("deleted_at", null);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to list estimates: ${error.message}`);
-    return (data as EstimateRow[]).map(rowToEstimate);
+  async function list(scope: QueryScope & { projectIds?: UUID[] }): Promise<CompanyEstimate[]> {
+    const { projectIds } = scope;
+    const newestFirst = (ids?: UUID[]) => {
+      let query = supabase.from("estimates").select(COMPANY_COLUMNS).eq("company_id", scope.companyId);
+      if (ids) query = query.in("project_id", ids);
+      if (!scope.includeDeleted) query = query.is("deleted_at", null);
+      return query.order("created_at", { ascending: false }).order("id", { ascending: true });
+    };
+    const rows = projectIds
+      ? await readAllByIds<CompanyEstimateRow>(projectIds, newestFirst, "Failed to list estimates")
+      : await readAll<CompanyEstimateRow>(newestFirst(), "Failed to list estimates");
+    return rows.map(rowToCompanyEstimate);
+  }
+
+  async function listDeleted(companyId: UUID): Promise<(CompanyEstimate & { projectName: string | null })[]> {
+    const rows = await readAll<CompanyEstimateRow & { project: { name: string } | null }>(
+      supabase
+        .from("estimates")
+        .select(`${COMPANY_COLUMNS}, project:projects!estimates_project_id_fkey(name)`)
+        .eq("company_id", companyId)
+        .not("deleted_at", "is", null)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true }),
+      "Failed to list deleted estimates"
+    );
+    return rows.map((row) => ({ ...rowToCompanyEstimate(row), projectName: row.project?.name ?? null }));
   }
 
   async function listTitles(scope: QueryScope): Promise<Array<{ id: UUID; title: string | null }>> {
     let query = supabase.from("estimates").select("id, title").eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
-    const { data, error } = await query;
-    if (error) throw new Error(`Failed to list estimate titles: ${error.message}`);
-    return (data ?? []) as Array<{ id: UUID; title: string | null }>;
+    return readAll(query.order("id", { ascending: true }), "Failed to list estimate titles");
   }
 
   async function listSummaries(scope: QueryScope, options: EstimateSummaryQuery = {}): Promise<EstimateSummaryPage> {
@@ -1125,10 +1177,6 @@ export function createSupabaseEstimateService(
     estimateNumber: "estimate_number",
   };
 
-  /** The columns of EstimateListRow. */
-  const LIST_ROW_COLUMNS =
-    "id, project_id, client_id, estimate_number, title, status, total, estimate_type, created_at, updated_at, closed_out_at, closed_out_reason, job_completed_at";
-
   /** The estimates in one filter of the list. EstimateService.listPage says
    * what each filter means. The `!estimates_project_id_fkey` hints are needed:
    * projects also points back at estimates (legacy_estimate_id). */
@@ -1292,5 +1340,5 @@ export function createSupabaseEstimateService(
     if (clientId && row.client_id !== clientId) throw new Error("This property belongs to a different client.");
   }
 
-  return { getById, listForProject, listForProjects, listByIds, list, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listCounts, factsFor, listLineItemsForEstimates };
+  return { getById, listForProject, listForProjects, listByIds, list, listDeleted, listTitles, listSummaries, propertyIdsFor, countsByStatus, create, getScopeLines, updateLineItems, update, recalculateTotal, changeStatus, recordSignature, updateSignatureApproval, softDelete, restore, closeOut, reopen, markJobComplete, undoJobComplete, listPage, listCounts, factsFor, listLineItemsForEstimates };
 }

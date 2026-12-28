@@ -9,6 +9,7 @@
  * number, then records one payment per person. Past payments, reversals and
  * pay statements live on the payment history page.
  */
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -135,8 +136,9 @@ function PayrollContent() {
   // Each expense's description, amount and estimate, for the lines under a reimbursement.
   const [expenseInfo, setExpenseInfo] = useState<Map<string, { label: string; amount: number; estimateId: string | null }>>(new Map());
 
-  async function reload() {
-    if (!payService || !companyId) return;
+  // Balances need everyone's full history, so the period only changes which pay counts.
+  async function reloadPeople() {
+    if (!payService) return;
     try {
       setRows(await payService.load(period.end));
     } catch (err) {
@@ -144,15 +146,21 @@ function PayrollContent() {
     } finally {
       setLoading(false);
     }
-    // Subcontractors and agents load on their own, so a problem with them does not hide employee pay.
+  }
+
+  // Subcontractors and agents load on their own, so a problem with them does not hide employee pay.
+  async function reloadSubs() {
+    if (!companyId) return;
     try {
-      const estimates = await services.estimateService.list({ companyId });
+      const [estimates, expenses, projects] = await Promise.all([
+        services.estimateService.list({ companyId }),
+        services.expenseService.listForCompany(companyId),
+        services.projectService.list({ companyId }),
+      ]);
       const labels = new Map(estimates.map((e) => [e.id, [e.estimateNumber, e.title].filter(Boolean).join(" · ") || "Job"]));
       setEstimateHref(new Map(estimates.map((e) => [e.id, `${e.estimateType === "roofing" ? "/estimates-roof" : "/estimates"}/${e.id}`])));
       setEstimateLabel(new Map(estimates.map((e) => [e.id, e.estimateNumber || e.title || "Estimate"])));
-      const expenses = await services.expenseService.listForCompany(companyId);
       setExpenseInfo(new Map(expenses.map((x) => [x.id, { label: x.description || x.vendor || "Expense", amount: x.amount, estimateId: x.estimateId }])));
-      const projects = await services.projectService.list({ companyId });
       const projectNames = new Map(projects.map((pr) => [pr.id, pr.name]));
       const labelFor = (id: string | null, projectId: string | null) =>
         id ? labels.get(id) ?? "Job" : projectId && projectNames.has(projectId) ? `Project · ${projectNames.get(projectId)}` : "Project";
@@ -160,6 +168,10 @@ function PayrollContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load subcontractors and agents.");
     }
+  }
+
+  async function reloadPapers() {
+    if (!companyId) return;
     try {
       const [roster, docs] = await Promise.all([
         services.subcontractorService.getRoster(companyId, true),
@@ -176,13 +188,24 @@ function PayrollContent() {
     }
   }
 
+  async function reload() {
+    await Promise.all([reloadPeople(), reloadSubs(), reloadPapers()]);
+  }
+
+  // People, subcontractors and agents ask for many of the same lists while the page opens.
+  useEffect(() => shareReads(), []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    reload();
-    // reload depends only on the payment service and the period on screen.
+    reloadPeople();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payService, period.end]);
-
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reloadSubs();
+    reloadPapers();
+    // The services are stable for the life of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
 
   const payees = useMemo<Payee[]>(() => {
     const people: Payee[] = rows.map((r) => {

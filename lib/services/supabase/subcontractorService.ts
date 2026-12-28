@@ -37,6 +37,7 @@ import type {
 import type { UUID, QueryScope } from "../types";
 import type { ValidationService } from "../validationService";
 import type { TransactionService } from "../transactionService";
+import { readAll } from "./readAll";
 
 interface SubcontractorRow {
   id: string;
@@ -258,9 +259,11 @@ export function createSupabaseSubcontractorService(
     let query = supabase.from("estimate_subcontractors").select("*").eq("company_id", scope.companyId).is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
     if (scope.projectIds) query = query.in("project_id", scope.projectIds);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to load subcontractor assignments: ${error.message}`);
-    const assignments = (data as AssignmentRow[]).map(rowToAssignment);
+    const rows = await readAll<AssignmentRow>(
+      query.order("created_at", { ascending: false }).order("id", { ascending: true }),
+      "Failed to load subcontractor assignments"
+    );
+    const assignments = rows.map(rowToAssignment);
     if (assignments.length === 0) return [];
 
     const subIds = Array.from(new Set(assignments.map((a) => a.subcontractorId)));

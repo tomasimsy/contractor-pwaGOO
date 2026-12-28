@@ -1,4 +1,5 @@
 "use client";
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { businessDateString } from "@/lib/businessDate";
 
 /**
@@ -184,6 +185,8 @@ function AccountingContent() {
   }, [companyId, dateRange, financialEngine, accountsReceivableService, accountsPayableService,
       paymentService, expenseService, invoiceService, clientService, projectService, employeeService, timeEntryService, estimateService]);
 
+  // The register, the reports and payroll ask for many of the same lists while the page opens.
+  useEffect(() => shareReads(), []);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 

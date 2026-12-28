@@ -136,6 +136,9 @@ export type EstimateListRow = Pick<
   | "createdAt" | "updatedAt" | "closedOutAt" | "closedOutReason" | "jobCompletedAt"
 >;
 
+/** What a whole-company list reads of each estimate. */
+export type CompanyEstimate = EstimateListRow & Pick<Estimate, "companyId" | "deletedAt" | "deletedBy" | "deleteReason">;
+
 /** The groups the Estimates list can show. See listPage's doc comment. */
 export type EstimateListLifecycle = "open" | "draft" | "sent" | "signed" | "done" | "inactive" | "all";
 
@@ -339,7 +342,11 @@ export interface EstimateService {
   /** Company-wide estimate list, for the Estimate List page (search
    * across every project, not just one) — same QueryScope contract as
    * ClientService.list/ProjectService.list. */
-  list(scope: QueryScope): Promise<Estimate[]>;
+  /** Every estimate of the company, or of the given projects. Signatures and
+   * long text are left out: read one estimate with getById for those. */
+  list(scope: QueryScope & { projectIds?: UUID[] }): Promise<CompanyEstimate[]>;
+  /** The company's deleted estimates, newest first, with their project's name. */
+  listDeleted(companyId: UUID): Promise<(CompanyEstimate & { projectName: string | null })[]>;
 
   /** Id and title of every live estimate, for lookups that need only the
    * title (an invoice list's search box). Leaves out line items and the

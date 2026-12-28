@@ -200,7 +200,6 @@ function TimesheetsContent() {
   const [staleEnd, setStaleEnd] = useState("");
   // The employee's own pay period: its entries and their payments.
   const [periodEntries, setPeriodEntries] = useState<TimeEntry[]>([]);
-  const [myPayments, setMyPayments] = useState<PaymentRecord[]>([]);
   const [paymentsByEmployee, setPaymentsByEmployee] = useState<Map<string, PaymentRecord[]>>(new Map());
 
   const week = useMemo(() => weekDays(weekStart), [weekStart]);
@@ -330,27 +329,22 @@ function TimesheetsContent() {
       profile.companyId
     );
     payService
-      .load()
-      .then((rows) => {
+      .listWagePayments()
+      .then((payments) => {
         const byEmployee = new Map<string, PaymentRecord[]>();
-        for (const r of rows) {
-          if (r.kind !== "employee") continue;
-          byEmployee.set(r.key.replace("employee:", ""), r.payments);
-        }
+        for (const p of payments) byEmployee.set(p.employeeId!, [...(byEmployee.get(p.employeeId!) ?? []), p]);
         setPaymentsByEmployee(byEmployee);
-        setMyPayments(isSelf ? [...(rows.find((r) => r.kind === "employee")?.payments ?? [])] : []);
       })
       .catch(() => {
         setPaymentsByEmployee(new Map());
-        setMyPayments([]);
       });
-  }, [isSelf, profile?.companyId, employeeService, timeEntryService, estimateService, projectService, expenseService]);
+  }, [profile?.companyId, employeeService, timeEntryService, estimateService, projectService, expenseService]);
 
   /** True when a live wage payment already covers this entry's work date: the hours are locked. */
   const isLocked = useCallback(
     (e: TimeEntry) =>
       (paymentsByEmployee.get(e.employeeId) ?? []).some(
-        (p) => p.paymentKind === "pay" && !p.reversedAt && !!p.periodStart && !!p.periodEnd && p.periodStart <= e.workDate && e.workDate <= p.periodEnd
+        (p) => !!p.periodStart && !!p.periodEnd && p.periodStart <= e.workDate && e.workDate <= p.periodEnd
       ),
     [paymentsByEmployee]
   );
@@ -459,8 +453,8 @@ function TimesheetsContent() {
   const payPeriod = useMemo(() => periodContaining(new Date(), periodDays), [periodDays]);
   /** Live wage payments, newest first. */
   const wagePayments = useMemo(
-    () => myPayments.filter((p) => p.paymentKind === "pay" && !p.reversedAt).sort((a, b) => b.paidOn.localeCompare(a.paidOn)),
-    [myPayments]
+    () => (isSelf ? paymentsByEmployee.get(employeeId) ?? [] : []),
+    [isSelf, paymentsByEmployee, employeeId]
   );
   /** The payment that paid an approved entry: one for its pay period, made on or after the
    * day it was approved (an entry approved after the check went out is not paid yet). */

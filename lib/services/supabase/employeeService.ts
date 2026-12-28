@@ -12,6 +12,7 @@ import type { AssignedJob, Employee, EmployeeService, CreateEmployeeInput, Updat
 import type { JobPayMode } from "../jobPay";
 import type { QueryScope, UUID } from "../types";
 import type { ValidationService } from "../validationService";
+import { readAll } from "./readAll";
 
 interface EmployeeRow {
   id: string;
@@ -209,12 +210,14 @@ export function createSupabaseEmployeeService(
   async function listJobPays(companyId: UUID, estimateIds?: UUID[]): Promise<Array<{ estimateId: UUID; employeeId: UUID; amount: number; mode: JobPayMode }>> {
     let query = supabase
       .from("estimate_job_pay")
-      .select("estimate_id, employee_id, amount, mode")
+      .select("id, estimate_id, employee_id, amount, mode")
       .eq("company_id", companyId);
     if (estimateIds) query = query.in("estimate_id", estimateIds);
-    const { data, error } = await query;
-    if (error) throw new Error(`Failed to load job pay: ${error.message}`);
-    return ((data ?? []) as Array<{ estimate_id: string; employee_id: string; amount: number | string; mode: JobPayMode }>).map((row) => ({
+    const rows = await readAll<{ estimate_id: string; employee_id: string; amount: number | string; mode: JobPayMode }>(
+      query.order("id", { ascending: true }),
+      "Failed to load job pay"
+    );
+    return rows.map((row) => ({
       estimateId: row.estimate_id,
       employeeId: row.employee_id,
       amount: Number(row.amount),
@@ -259,12 +262,15 @@ export function createSupabaseEmployeeService(
   }
 
   async function listAssignments(companyId: UUID): Promise<Array<{ estimateId: UUID; employeeId: UUID }>> {
-    const { data, error } = await supabase
-      .from("estimate_employees")
-      .select("estimate_id, employee_id")
-      .eq("company_id", companyId);
-    if (error) throw new Error(`Failed to load crew assignments: ${error.message}`);
-    return ((data ?? []) as Array<{ estimate_id: string; employee_id: string }>).map((row) => ({
+    const rows = await readAll<{ estimate_id: string; employee_id: string }>(
+      supabase
+        .from("estimate_employees")
+        .select("id, estimate_id, employee_id")
+        .eq("company_id", companyId)
+        .order("id", { ascending: true }),
+      "Failed to load crew assignments"
+    );
+    return rows.map((row) => ({
       estimateId: row.estimate_id,
       employeeId: row.employee_id,
     }));

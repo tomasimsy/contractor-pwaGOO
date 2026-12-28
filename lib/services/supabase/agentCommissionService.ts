@@ -27,6 +27,7 @@ import type { UUID, QueryScope } from "../types";
 import type { ValidationService } from "../validationService";
 import type { TransactionService } from "../transactionService";
 import type { ExpenseService } from "../expenseService";
+import { readAll } from "./readAll";
 
 /** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
 const ID_BATCH_SIZE = 150;
@@ -201,9 +202,11 @@ export function createSupabaseAgentCommissionService(
     let query = supabase.from("estimate_agents").select("*").eq("company_id", scope.companyId).is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
     if (scope.projectIds) query = query.in("project_id", scope.projectIds);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to load agent assignments: ${error.message}`);
-    const assignments = (data as AssignmentRow[]).map(rowToAssignment);
+    const rows = await readAll<AssignmentRow>(
+      query.order("created_at", { ascending: false }).order("id", { ascending: true }),
+      "Failed to load agent assignments"
+    );
+    const assignments = rows.map(rowToAssignment);
     if (assignments.length === 0) return [];
 
     const agentIds = Array.from(new Set(assignments.map((a) => a.agentId)));

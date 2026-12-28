@@ -12,15 +12,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { Estimate } from "@/lib/services/estimateService";
-import type { Project } from "@/lib/services/projectService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import { displayDate } from "@/lib/formatDate";
 
+type DeletedEstimate = CompanyEstimate & { projectName: string | null };
+
 function TrashedEstimatesContent() {
-  const { estimateService, projectService } = useServices();
+  const { estimateService } = useServices();
   const { profile } = useAuth();
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
-  const [projectsById, setProjectsById] = useState<Record<string, Project>>({});
+  const [estimates, setEstimates] = useState<DeletedEstimate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -30,25 +30,20 @@ function TrashedEstimatesContent() {
     setLoading(true);
     setError(null);
     try {
-      const [allEstimates, projects] = await Promise.all([
-        estimateService.list({ companyId: profile.companyId, includeDeleted: true }),
-        projectService.list({ companyId: profile.companyId, includeDeleted: true }),
-      ]);
-      setEstimates(allEstimates.filter((e) => e.deletedAt != null));
-      setProjectsById(Object.fromEntries(projects.map((p) => [p.id, p])));
+      setEstimates(await estimateService.listDeleted(profile.companyId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load deleted estimates.");
     } finally {
       setLoading(false);
     }
-  }, [estimateService, projectService, profile]);
+  }, [estimateService, profile]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
-  async function handleRestore(estimate: Estimate) {
+  async function handleRestore(estimate: DeletedEstimate) {
     setRestoringId(estimate.id);
     setError(null);
     try {
@@ -105,7 +100,7 @@ function TrashedEstimatesContent() {
                       </span>
                     </td>
                     <td className="px-3 py-1.5 text-foreground font-medium">
-                      {estimate.projectId ? projectsById[estimate.projectId]?.name ?? "Unknown project" : "No project"}
+                      {estimate.projectId ? estimate.projectName ?? "Unknown project" : "No project"}
                     </td>
                     <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap">
                       {displayDate(estimate.deletedAt)}
@@ -145,7 +140,7 @@ function TrashedEstimatesContent() {
                   </div>
                   <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                     <span className="text-foreground font-medium truncate max-w-[120px]">
-                      {estimate.projectId ? projectsById[estimate.projectId]?.name ?? "Unknown project" : "No project"}
+                      {estimate.projectId ? estimate.projectName ?? "Unknown project" : "No project"}
                     </span>
                     <span>·</span>
                     <span>{displayDate(estimate.deletedAt)}</span>

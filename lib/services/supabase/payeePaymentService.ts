@@ -14,6 +14,7 @@ import type { EstimateService } from "../estimateService";
 import type { ProjectService } from "../projectService";
 import type { ExpenseService } from "../expenseService";
 import type { UUID } from "../types";
+import { readAll } from "./readAll";
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -38,6 +39,29 @@ interface PaymentRow {
   created_at?: string | null;
 }
 
+function rowToPayment(r: PaymentRow): PaymentRecord {
+  return {
+    id: r.id,
+    payeeKind: r.payee_kind,
+    employeeId: r.employee_id,
+    profileId: r.profile_id,
+    estimateId: r.estimate_id,
+    expenseId: r.expense_id,
+    amount: Number(r.amount),
+    paymentKind: r.payment_kind,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    paidOn: r.paid_on,
+    method: r.method,
+    reference: r.reference,
+    reversedAt: r.reversed_at,
+    reversalReason: r.reversal_reason,
+    notes: r.notes ?? null,
+    allocations: r.allocations,
+    createdAt: r.created_at ?? null,
+  };
+}
+
 export function createSupabasePayeePaymentService(
   supabase: SupabaseClient,
   services: {
@@ -50,18 +74,22 @@ export function createSupabasePayeePaymentService(
   companyId: UUID
 ): PayeePaymentService {
   async function gather(throughDate?: string) {
-    const [people, entries, jobPays, estimates, teamRes, payRes, membersRes, expenses] = await Promise.all([
+    const [people, entries, jobPays, estimates, team, storedPayments, membersRes, expenses] = await Promise.all([
       services.employeeService.list({ companyId }),
-      services.timeEntryService.listForCompany({ companyId }),
+      services.timeEntryService.listForPay(companyId),
       services.employeeService.listJobPays(companyId),
       services.estimateService.list({ companyId }),
-      supabase.from("estimate_team_members").select("user_id, estimate_id, amount").eq("company_id", companyId).is("deleted_at", null),
-      supabase.from("payee_payments").select("*").eq("company_id", companyId).order("paid_on", { ascending: false }),
+      readAll<{ user_id: string; estimate_id: string; amount: number | string }>(
+        supabase.from("estimate_team_members").select("id, user_id, estimate_id, amount").eq("company_id", companyId).is("deleted_at", null).order("id", { ascending: true }),
+        "Failed to load team assignments"
+      ),
+      readAll<PaymentRow>(
+        supabase.from("payee_payments").select("*").eq("company_id", companyId).order("paid_on", { ascending: false }).order("id", { ascending: true }),
+        "Failed to load payments"
+      ),
       supabase.rpc("list_company_members"),
       services.expenseService.listForCompany(companyId),
     ]);
-    if (teamRes.error) throw new Error(`Failed to load team assignments: ${teamRes.error.message}`);
-    if (payRes.error) throw new Error(`Failed to load payments: ${payRes.error.message}`);
 
     const estimateById = new Map(
       estimates.map((e) => [e.id, { projectId: e.projectId, label: [e.estimateNumber, e.title].filter(Boolean).join(" · ") || "Untitled job" }])
@@ -71,26 +99,7 @@ export function createSupabasePayeePaymentService(
     const nameByProfile = new Map(
       ((membersRes.data ?? []) as Array<{ id: string; email: string | null; full_name?: string | null }>).map((m) => [m.id, m.full_name?.trim() || m.email || "Team member"])
     );
-    const payments: PaymentRecord[] = ((payRes.data ?? []) as PaymentRow[]).map((r) => ({
-      id: r.id,
-      payeeKind: r.payee_kind,
-      employeeId: r.employee_id,
-      profileId: r.profile_id,
-      estimateId: r.estimate_id,
-      expenseId: r.expense_id,
-      amount: Number(r.amount),
-      paymentKind: r.payment_kind,
-      periodStart: r.period_start,
-      periodEnd: r.period_end,
-      paidOn: r.paid_on,
-      method: r.method,
-      reference: r.reference,
-      reversedAt: r.reversed_at,
-      reversalReason: r.reversal_reason,
-      notes: r.notes ?? null,
-      allocations: r.allocations,
-      createdAt: r.created_at ?? null,
-    }));
+    const payments = storedPayments.map(rowToPayment);
     // Expenses a person paid for the company and has not been paid back for.
     const reimbursements: PendingReimbursement[] = expenses
       .filter((x) => x.reimbursable && x.reimbursementStatus === "pending" && x.paidByType === "employee" && x.paidById && !x.deletedAt)
@@ -108,7 +117,7 @@ export function createSupabasePayeePaymentService(
       employees: people.map((p) => ({ id: p.id, name: p.name, profileId: p.profileId, isActive: p.isActive, payFrequency: p.payFrequency })),
       jobPays: jobPays.map((p) => ({ estimateId: p.estimateId, employeeId: p.employeeId, amount: p.amount, mode: p.mode })),
       completedEstimateIds: completed,
-      teamAssignments: ((teamRes.data ?? []) as Array<{ user_id: string; estimate_id: string; amount: number | string }>).map((t) => ({
+      teamAssignments: team.map((t) => ({
         profileId: t.user_id,
         estimateId: t.estimate_id,
         amount: Number(t.amount),
@@ -122,6 +131,22 @@ export function createSupabasePayeePaymentService(
         .map((x) => ({ profileId: x.payeeId as string, estimateId: x.estimateId as string, amount: x.amount })),
     });
     return { rows, estimateById, people, reimbursements };
+  }
+
+  async function listWagePayments(): Promise<PaymentRecord[]> {
+    const rows = await readAll<PaymentRow>(
+      supabase
+        .from("payee_payments")
+        .select("*")
+        .eq("company_id", companyId)
+        .not("employee_id", "is", null)
+        .eq("payment_kind", "pay")
+        .is("reversed_at", null)
+        .order("paid_on", { ascending: false })
+        .order("id", { ascending: true }),
+      "Failed to load payments"
+    );
+    return rows.map(rowToPayment);
   }
 
   async function load(throughDate?: string): Promise<PayeeRow[]> {
@@ -425,7 +450,7 @@ export function createSupabasePayeePaymentService(
     if (includeReimbursement) for (const item of reimbursementItems) await services.expenseService.markReimbursed(item.expenseId as UUID);
   }
 
-  return { load, recordPayment, recordReimbursement, recordFullPayment, recordAdjustment, reversePayment };
+  return { load, listWagePayments, recordPayment, recordReimbursement, recordFullPayment, recordAdjustment, reversePayment };
 }
 
 /** Employee wage payments, for company-wide profit and the year-end package.
@@ -434,20 +459,23 @@ export function createSupabasePayeePaymentService(
  * spent. */
 export function createSupabaseEmployeeWageReader(supabase: SupabaseClient): ListEmployeeWages {
   return async (companyId: string): Promise<EmployeeWagePayment[]> => {
-    const [payRes, peopleRes] = await Promise.all([
-      supabase
-        .from("payee_payments")
-        .select("employee_id, amount, paid_on, estimate_id, allocations")
-        .eq("company_id", companyId)
-        .eq("payee_kind", "employee")
-        .eq("payment_kind", "pay")
-        .is("reversed_at", null),
+    type Row = { employee_id: string | null; amount: number | string; paid_on: string; estimate_id: string | null; allocations: PaymentAllocation[] | null };
+    const [paid, peopleRes] = await Promise.all([
+      readAll<Row>(
+        supabase
+          .from("payee_payments")
+          .select("id, employee_id, amount, paid_on, estimate_id, allocations")
+          .eq("company_id", companyId)
+          .eq("payee_kind", "employee")
+          .eq("payment_kind", "pay")
+          .is("reversed_at", null)
+          .order("id", { ascending: true }),
+        "Failed to load wage payments"
+      ),
       supabase.from("employees").select("id, name").eq("company_id", companyId),
     ]);
-    if (payRes.error) throw new Error(`Failed to load wage payments: ${payRes.error.message}`);
     const names = new Map(((peopleRes.data ?? []) as Array<{ id: string; name: string }>).map((e) => [e.id, e.name]));
-    type Row = { employee_id: string | null; amount: number | string; paid_on: string; estimate_id: string | null; allocations: PaymentAllocation[] | null };
-    return ((payRes.data ?? []) as Row[])
+    return paid
       .filter((r) => r.employee_id)
       .map((r) => {
         const reimbursed = (r.allocations ?? []).filter((a) => a.kind === "reimbursement").reduce((t, a) => t + Number(a.amount), 0);

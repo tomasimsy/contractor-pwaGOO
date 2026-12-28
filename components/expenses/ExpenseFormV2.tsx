@@ -251,11 +251,11 @@ export function ExpenseFormV2({
       return;
     }
     timeEntryService
-      .listForCompany({ companyId })
+      .listToCostEstimates(companyId, [estimateId])
       .then((entries) => {
         const approved = entries.filter((e) => e.estimateId === estimateId && e.status === "approved" && e.hours !== null);
         if (approved.length === 0) return setApprovedLaborOnEstimate(null);
-        // Costed over all company entries, so a split day is shared correctly.
+        // Costed with the same people's other hours those days, so a split day is shared correctly.
         const costs = entryLaborCosts(entries);
         setApprovedLaborOnEstimate({
           hours: approved.reduce((sum, e) => sum + (e.hours ?? 0), 0),

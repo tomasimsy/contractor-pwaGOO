@@ -78,7 +78,7 @@ export interface ProjectService {
   getById(projectId: UUID, includeDeleted?: boolean): Promise<Project | null>;
   /** Many projects in one read. Deleted ones included: used for figures, which outlive the project page. */
   listByIds(projectIds: UUID[]): Promise<Project[]>;
-  list(scope: QueryScope): Promise<Project[]>;
+  list(scope: QueryScope & { clientId?: UUID }): Promise<Project[]>;
 
   /** The calendar's project set: every live project scheduled to overlap
    * the inclusive `range` (YYYY-MM-DD, a project with no end date counts

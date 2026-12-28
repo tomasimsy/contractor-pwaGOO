@@ -37,7 +37,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { EXPENSE_TYPES, EXPENSE_TYPE_LABEL, isVendorBill, type Expense, type ExpenseType } from "@/lib/services/expenseService";
 import { BILL_FREQUENCIES, BILL_FREQUENCY_LABEL, type BillFrequency, type BillSchedule } from "@/lib/services/billScheduleService";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import { HowItWorks } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 
@@ -82,7 +82,7 @@ function BillsContent() {
   const [bills, setBills] = useState<Expense[]>([]);
   const [schedules, setSchedules] = useState<BillSchedule[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

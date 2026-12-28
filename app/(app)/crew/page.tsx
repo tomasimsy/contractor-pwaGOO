@@ -67,7 +67,9 @@ function CrewContent() {
   const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   const [jobs, setJobs] = useState<AssignedJob[]>([]);
   const [assignments, setAssignments] = useState<Array<{ estimateId: UUID; employeeId: UUID }>>([]);
-  const [entries, setEntries] = useState<TimeEntry[]>([]);
+  const [openShifts, setOpenShifts] = useState<TimeEntry[]>([]);
+  /** One week's entries, and which week they are. While another week loads, the last one stays on screen, faded. */
+  const [shown, setShown] = useState<{ week: string; entries: TimeEntry[] } | null>(null);
   const [weekStart, setWeekStart] = useState(() => mondayOf());
   const [view, setView] = useState<View>("person");
   const [loading, setLoading] = useState(true);
@@ -76,7 +78,7 @@ function CrewContent() {
   const week = useMemo(() => weekDays(weekStart), [weekStart]);
   const isCurrentWeek = weekStart === mondayOf();
 
-  // Everything the page needs, loaded once for the company.
+  // The people, jobs and open shifts, loaded once for the company.
   useEffect(() => {
     if (!profile?.companyId) return;
     let cancelled = false;
@@ -85,18 +87,18 @@ function CrewContent() {
       setError(null);
       try {
         const companyId = profile.companyId!;
-        const [people, estimateList, crew, all] = await Promise.all([
+        const [people, estimateList, crew, onClock] = await Promise.all([
           employeeService.list({ companyId }),
           estimateService.list({ companyId }),
           employeeService.listAssignments(companyId),
-          timeEntryService.listForCompany({ companyId }),
+          timeEntryService.listOpenShifts(companyId),
         ]);
         if (cancelled) return;
         setAllEmployees(people);
         setEmployees(people.filter((p) => p.isActive));
         setJobs(estimateList.filter((e) => !e.deletedAt).map((e) => ({ id: e.id, estimateNumber: e.estimateNumber, title: e.title })));
         setAssignments(crew);
-        setEntries(all);
+        setOpenShifts(onClock);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load the crew.");
       } finally {
@@ -108,15 +110,32 @@ function CrewContent() {
     };
   }, [employeeService, timeEntryService, estimateService, profile?.companyId]);
 
+  // Only the week on screen.
+  useEffect(() => {
+    if (!profile?.companyId) return;
+    let cancelled = false;
+    timeEntryService
+      .listForCompany({ companyId: profile.companyId }, { from: week[0], to: week[6] })
+      .then((entries) => {
+        if (!cancelled) setShown({ week: weekStart, entries });
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load this week's hours.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [timeEntryService, profile?.companyId, week, weekStart]);
+  const weekLoading = shown?.week !== weekStart;
+
   const nameById = useMemo(() => new Map(allEmployees.map((e) => [e.id, e.name])), [allEmployees]);
-  // Each entry's approved labor cost, pay type applied, costed over ALL entries so a split day is shared correctly.
-  const costById = useMemo(() => entryLaborCosts(entries), [entries]);
+  // Each entry's approved labor cost, pay type applied, costed over whole days so a split day is shared correctly.
+  const costById = useMemo(() => entryLaborCosts(shown?.entries ?? []), [shown]);
   const costOf = (list: TimeEntry[]) => list.reduce((sum, e) => sum + (costById.get(e.id) ?? 0), 0);
   const jobById = useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
 
   // Open shifts are shown whatever the week; the rest follow the selected week.
-  const openShifts = useMemo(() => entries.filter((e) => e.startedAt && !e.endedAt), [entries]);
-  const weekEntries = useMemo(() => entries.filter((e) => week.includes(e.workDate) && e.hours !== null), [entries, week]);
+  const weekEntries = useMemo(() => (shown?.entries ?? []).filter((e) => e.hours !== null), [shown]);
 
   // Per person: what they're on, where they're assigned, and their week.
   const personRows = useMemo(
@@ -182,12 +201,12 @@ function CrewContent() {
 
       {error && <div className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
 
-      {loading ? (
+      {loading || (!shown && !error) ? (
         <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
       ) : employees.length === 0 ? (
         <EmptyState icon={UsersRound} title="No crew yet" description="Add employees and assign them to estimates to see the crew here." />
       ) : (
-        <div className="space-y-4">
+        <div className={`space-y-4 transition-opacity ${weekLoading ? "opacity-60" : ""}`} aria-busy={weekLoading}>
           {/* Week */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">

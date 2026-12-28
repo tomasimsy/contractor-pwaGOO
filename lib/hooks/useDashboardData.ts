@@ -15,7 +15,7 @@ import { resolveDateRangePreset, type DateRangePreset } from "@/components/dashb
 import type { MonthlyPoint } from "@/components/dashboard/RevenueExpenseChart";
 import type { CompanyFinancials } from "@/lib/services/types";
 import type { Project } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { CompanyEstimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
 
 const MONTHS_IN_CHART = 12;
@@ -28,26 +28,33 @@ export function useDashboardData(companyId: string | undefined, preset: DateRang
   const { financialEngine, projectService, estimateService, invoiceService } = useServices();
   const [financials, setFinancials] = useState<CompanyFinancials | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<CompanyEstimate[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [monthly, setMonthly] = useState<MonthlyPoint[]>([]);
 
   const dateRange = useMemo(() => resolveDateRangePreset(preset), [preset]);
 
-  const { loading, error, refresh } = useRefreshableResource(async () => {
+  // Only the summary figures follow the date filter, so changing it doesn't
+  // read the lists and the chart again.
+  const summary = useRefreshableResource(async () => {
     if (!companyId) return;
+    setFinancials(await financialEngine.getCompanyFinancials({ companyId, dateRange }));
+  }, [financialEngine, companyId, dateRange]);
 
-    const [companyFinancials, projectList, estimateList, invoiceList] = await Promise.all([
-      financialEngine.getCompanyFinancials({ companyId, dateRange }),
+  const lists = useRefreshableResource(async () => {
+    if (!companyId) return;
+    const [projectList, estimateList, invoiceList] = await Promise.all([
       projectService.list({ companyId }),
       estimateService.list({ companyId }),
       invoiceService.listForCompany({ companyId }),
     ]);
-    setFinancials(companyFinancials);
     setProjects(projectList);
     setEstimates(estimateList);
     setInvoices(invoiceList);
+  }, [projectService, estimateService, invoiceService, companyId]);
 
+  const chart = useRefreshableResource(async () => {
+    if (!companyId) return;
     // Monthly chart: same getCompanyFinancials call, one per of the
     // last 12 calendar months, run in parallel — no separate formula,
     // just a different dateRange per bucket (see the file header).
@@ -60,15 +67,26 @@ export function useDashboardData(companyId: string | undefined, preset: DateRang
       months.map((m) => financialEngine.getCompanyFinancials({ companyId, dateRange: { start: m.start, end: m.end } }))
     );
     setMonthly(monthlyResults.map((f, i) => ({ label: months[i].label, revenue: f.totalRevenue, expenses: f.totalExpenses })));
-  }, [financialEngine, projectService, estimateService, invoiceService, companyId, dateRange]);
+  }, [financialEngine, companyId]);
+
+  const { refresh: refreshSummary } = summary;
+  const { refresh: refreshLists } = lists;
+  const { refresh: refreshChart } = chart;
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshSummary(), refreshLists(), refreshChart()]);
+  }, [refreshSummary, refreshLists, refreshChart]);
 
   const pendingEstimatesCount = estimates.filter((e) => e.status === "draft" || e.status === "sent" || e.status === "viewed").length;
   const signedEstimatesCount = estimates.filter((e) => e.status === "approved" || e.status === "converted_to_invoice").length;
   const activeProjectsCount = projects.filter((p) => p.status === "active" || p.status === "in_progress").length;
 
   return {
-    loading,
-    error,
+    /** The figures of the chosen period. */
+    summaryLoading: summary.loading,
+    /** Projects, estimates and invoices. */
+    listsLoading: lists.loading,
+    chartLoading: chart.loading,
+    error: summary.error ?? lists.error ?? chart.error,
     refresh,
     financials,
     projects,

@@ -75,6 +75,7 @@ import {
   needsTotalRecalculation,
   sumApprovedChangeOrderRevenue,
 } from "../financialCalculations";
+import { readAll, readAllByIds } from "./readAll";
 
 interface InvoiceRow {
   id: string;
@@ -111,8 +112,10 @@ interface InvoiceRow {
   closed_out_reason?: string | null;
 }
 
-/** Max ids per `.in(...)` request — keeps the PostgREST URL well under limits. */
-const ID_BATCH_SIZE = 150;
+/** The columns of InvoiceRow. The table also has old signature and image
+ * columns, which no list shows. */
+const LIST_COLUMNS =
+  "id, company_id, project_id, estimate_id, client_id, invoice_number, status, lifecycle_status, subtotal, tax, total, discount, deposit_amount, issue_date, due_date, notes, description, customer_token, profile_id, is_locked, created_by, created_at, updated_by, updated_at, deleted_by, deleted_at, delete_reason, closed_out_at, closed_out_reason";
 
 interface InvoiceItemRow {
   id: string;
@@ -253,20 +256,15 @@ export function createSupabaseInvoiceService(
 
   async function listLineItemsForInvoices(invoiceIds: UUID[]): Promise<Map<UUID, InvoiceLineItem[]>> {
     const byInvoice = new Map<UUID, InvoiceLineItem[]>(invoiceIds.map((id) => [id, []]));
-    // Chunked so a large company never produces an over-long PostgREST URL.
-    // An invoice's lines all sit in one chunk, so per-invoice order holds.
-    for (let i = 0; i < invoiceIds.length; i += ID_BATCH_SIZE) {
-      const { data, error } = await supabase
-        .from("invoice_items")
-        .select("*")
-        .in("invoice_id", invoiceIds.slice(i, i + ID_BATCH_SIZE))
-        .is("deleted_at", null)
-        .order("created_at", { ascending: true });
-      if (error) throw new Error(`Failed to load invoice line items: ${error.message}`);
-      for (const row of data as InvoiceItemRow[]) {
-        byInvoice.get(row.invoice_id as UUID)?.push(itemRowToLineItem(row));
-      }
-    }
+    // An invoice's lines all sit in one batch, so per-invoice order holds.
+    const rows = await readAllByIds<InvoiceItemRow>(
+      invoiceIds,
+      (ids) =>
+        supabase.from("invoice_items").select("*").in("invoice_id", ids).is("deleted_at", null)
+          .order("created_at", { ascending: true }).order("id", { ascending: true }),
+      "Failed to load invoice line items"
+    );
+    for (const row of rows) byInvoice.get(row.invoice_id as UUID)?.push(itemRowToLineItem(row));
     return byInvoice;
   }
 
@@ -317,12 +315,14 @@ export function createSupabaseInvoiceService(
   }
 
   async function getById(invoiceId: UUID): Promise<(Invoice & { lineItems: InvoiceLineItem[]; hasTotalDrift?: boolean }) | null> {
-    const { data: row, error } = await supabase.from("invoices").select("*").eq("id", invoiceId).is("deleted_at", null).maybeSingle();
+    const [{ data: row, error }, lineItems, paid] = await Promise.all([
+      supabase.from("invoices").select("*").eq("id", invoiceId).is("deleted_at", null).maybeSingle(),
+      loadActiveItems(invoiceId),
+      sumActivePayments(invoiceId),
+    ]);
     if (error) throw new Error(`Failed to load invoice: ${error.message}`);
     if (!row) return null;
-
-    const lineItems = await loadActiveItems(invoiceId);
-    let invoice = await rowToInvoice(row as InvoiceRow);
+    let invoice = await rowToInvoice(row as InvoiceRow, paid);
 
     // Self-healing read — but ONLY while the invoice is still a DRAFT.
     //
@@ -367,14 +367,12 @@ export function createSupabaseInvoiceService(
     for (const id of invoiceIds) totals.set(id, 0);
     if (invoiceIds.length === 0) return totals;
 
-    const { data, error } = await supabase
-      .from("invoice_payments")
-      .select("invoice_id, amount")
-      .in("invoice_id", invoiceIds)
-      .is("deleted_at", null);
-    if (error) throw new Error(`Failed to load payments: ${error.message}`);
-
-    for (const p of (data as { invoice_id: string; amount: number | null }[])) {
+    const paid = await readAllByIds<{ invoice_id: string; amount: number | null }>(
+      invoiceIds,
+      (ids) => supabase.from("invoice_payments").select("id, invoice_id, amount").in("invoice_id", ids).is("deleted_at", null).order("id", { ascending: true }),
+      "Failed to load payments"
+    );
+    for (const p of paid) {
       totals.set(p.invoice_id, (totals.get(p.invoice_id) ?? 0) + (p.amount ?? 0));
     }
     return totals;
@@ -497,12 +495,12 @@ export function createSupabaseInvoiceService(
   }
 
   async function listForCompany(scope: QueryScope): Promise<Invoice[]> {
-    let query = supabase.from("invoices").select("*").eq("company_id", scope.companyId);
+    let query = supabase.from("invoices").select(LIST_COLUMNS).eq("company_id", scope.companyId);
     if (!scope.includeDeleted) query = query.is("deleted_at", null);
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to list invoices: ${error.message}`);
-    return rowsToInvoices(data as InvoiceRow[]);
+    return rowsToInvoices(
+      await readAll<InvoiceRow>(query.order("created_at", { ascending: false }).order("id", { ascending: true }), "Failed to list invoices")
+    );
   }
 
   /**

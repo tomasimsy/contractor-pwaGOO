@@ -18,6 +18,7 @@ import type {
 } from "../teamAssignmentService";
 import type { ValidationService } from "../validationService";
 import type { UUID, QueryScope } from "../types";
+import { readAll } from "./readAll";
 
 const SELECT =
   "id, company_id, estimate_id, project_id, user_id, amount, notes, created_at, updated_at, created_by, updated_by, deleted_at, deleted_by, delete_reason";
@@ -103,9 +104,9 @@ export function createSupabaseTeamAssignmentService(
     if (scope.projectId) query = query.eq("project_id", scope.projectId);
     if (scope.projectIds) query = query.in("project_id", scope.projectIds);
 
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) throw new Error(`Failed to load team assignments: ${error.message}`);
-    return withNames((data ?? []) as Row[]);
+    return withNames(
+      await readAll<Row>(query.order("created_at", { ascending: false }).order("id", { ascending: true }), "Failed to load team assignments")
+    );
   }
 
   async function assign(input: {

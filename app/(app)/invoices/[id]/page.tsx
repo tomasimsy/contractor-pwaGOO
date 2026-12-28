@@ -131,32 +131,29 @@ function InvoiceDetailContent() {
         // client context must never disappear just because either was
         // later deleted; financial history is permanent (see
         // ProjectService/ClientService.getById's doc comments).
-        const [p, pay, sum, history] = await Promise.all([
+        const [p, pay, sum, history, billTo, siblings, est, cos] = await Promise.all([
           projectService.getById(inv.projectId, true),
           paymentService.listForInvoice(inv.id),
           paymentService.getSummaryForInvoice(inv.id),
           auditService.getHistory(inv.companyId, "invoices", inv.id),
+          inv.clientId ? clientService.getById(inv.clientId, true) : null,
+          // Contract context — the SAME inputs the Estimate page uses, so
+          // both pages derive Contract Total from one place.
+          invoiceService.listForProject(inv.projectId),
+          // includeDeleted: true — this invoice's own "revised total"
+          // math depends on its source estimate; that must never break
+          // just because the estimate was later deleted.
+          inv.estimateId ? estimateService.getById(inv.estimateId, true) : null,
+          inv.estimateId ? changeOrderService.listForEstimate(inv.estimateId) : [],
         ]);
         setProject(p);
         setPayments(pay);
         setSummary(sum);
         setActivity(history);
-        if (inv.clientId) setClient(await clientService.getById(inv.clientId, true));
-
-        // Contract context — the SAME inputs the Estimate page uses, so
-        // both pages derive Contract Total from one place.
-        setProjectInvoices(await invoiceService.listForProject(inv.projectId));
-        if (inv.estimateId) {
-          // includeDeleted: true — this invoice's own "revised total"
-          // math depends on its source estimate; that must never break
-          // just because the estimate was later deleted.
-          const [est, cos] = await Promise.all([
-            estimateService.getById(inv.estimateId, true),
-            changeOrderService.listForEstimate(inv.estimateId),
-          ]);
-          setEstimate(est);
-          setChangeOrders(cos);
-        }
+        setClient(billTo);
+        setProjectInvoices(siblings);
+        setEstimate(est);
+        setChangeOrders(cos);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load invoice.");

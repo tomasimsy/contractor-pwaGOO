@@ -525,9 +525,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
    * with pay type applied, job pays replaced in where they apply, and which
    * estimates are completed. */
   async function laborPlan(companyId: UUID) {
-    const entries = deps.timeEntryService ? await deps.timeEntryService.listForCompany({ companyId }) : [];
-    const jobPays = deps.employeeService ? await deps.employeeService.listJobPays(companyId) : [];
-    const [estimates, projects] = await Promise.all([
+    const [entries, jobPays, estimates, projects] = await Promise.all([
+      deps.timeEntryService?.listForPay(companyId) ?? [],
+      deps.employeeService?.listJobPays(companyId) ?? [],
       estimateService.list({ companyId }),
       projectService.list({ companyId }),
     ]);
@@ -1668,7 +1668,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
   }
 
   async function getClientFinancials(clientId: UUID, companyId: UUID) {
-    const projects = (await projectService.list({ companyId })).filter((p) => p.clientId === clientId);
+    const projects = await projectService.list({ companyId, clientId });
     const financials = await getFinancialsForProjects(projects.map((p) => p.id));
     const all = Array.from(financials.values());
 

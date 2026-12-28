@@ -1,5 +1,6 @@
 "use client";
 
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -102,16 +103,20 @@ function HistoryContent() {
   const [sortKey, setSortKey] = useState<"paidOn" | "payee" | "amount">("paidOn");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
+  // Employee pay and subcontractors ask for many of the same lists while the page opens.
+  useEffect(() => shareReads(), []);
   useEffect(() => {
     if (!payService || !companyId) return;
     let cancelled = false;
     (async () => {
       try {
-        const rows = await payService.load();
-        const estimates = await services.estimateService.list({ companyId });
+        const [rows, estimates, expenses] = await Promise.all([
+          payService.load(),
+          services.estimateService.list({ companyId }),
+          services.expenseService.listForCompany(companyId),
+        ]);
         const labels = new Map(estimates.map((e) => [e.id, [e.estimateNumber, e.title].filter(Boolean).join(" · ") || "Job"]));
         const contractRows = await loadContractRows(services, companyId, (id) => (id ? labels.get(id) ?? "Job" : "Project"));
-        const expenses = await services.expenseService.listForCompany(companyId);
         if (!cancelled) {
           setPeople(rows);
           setSubs(contractRows);
