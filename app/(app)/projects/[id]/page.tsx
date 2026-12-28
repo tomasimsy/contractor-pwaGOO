@@ -8,6 +8,7 @@ import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
+import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { LaborByPerson } from "@/components/shared/EstimateProfitSummaryCard";
 import { laborBreakdownByEmployee, type LaborLine } from "@/lib/services/laborBreakdown";
@@ -130,42 +131,47 @@ function ProjectDetailContent() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false);
 
-  /** Re-reads the profit picture from FinancialEngine, plus who the labor cost is for. */
-  const loadFinancials = useCallback(async () => {
-    try {
-      setFinancials(await financialEngine.getProjectFinancials(projectId));
-    } catch {
-      // A missing financial figure must not blank out the project page.
-      setFinancials(null);
-    }
-    const companyId = project?.companyId;
-    if (!companyId) return;
-    try {
-      const [estimateList, entries, people, jobPays] = await Promise.all([
-        estimateService.listForProject(projectId),
-        timeEntryService.listForCompany({ companyId }),
-        employeeService.list({ companyId, includeDeleted: true }),
-        employeeService.listJobPays(companyId),
-      ]);
-      const estimateIds = new Set(estimateList.map((e) => e.id));
-      setLaborLines(
+  // The page and the profit figures read many of the same rows. First effect on
+  // the page, so it is on before either starts.
+  useEffect(() => shareReads(), [projectId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    financialEngine
+      .getProjectFinancials(projectId)
+      .catch(() => null) // A missing financial figure must not blank out the project page.
+      .then((f) => !cancelled && setFinancials(f));
+    return () => {
+      cancelled = true;
+    };
+  }, [financialEngine, projectId]);
+
+  // Who the labor cost is for: the hours on this project's estimates, with names.
+  const companyId = project?.companyId;
+  useEffect(() => {
+    if (!companyId || estimates.length === 0) return;
+    let cancelled = false;
+    const estimateIds = estimates.map((e) => e.id);
+    Promise.all([
+      timeEntryService.listToCostEstimates(companyId, estimateIds),
+      employeeService.list({ companyId, includeDeleted: true }),
+      employeeService.listJobPays(companyId, estimateIds),
+    ])
+      .then(([entries, people, jobPays]) =>
         laborBreakdownByEmployee({
           entries,
           nameById: new Map(people.map((p) => [p.id, p.name])),
-          estimateIds,
+          estimateIds: new Set(estimateIds),
           jobPays,
-          completedEstimateIds: new Set(estimateList.filter((e) => isJobComplete(e)).map((e) => e.id)),
+          completedEstimateIds: new Set(estimates.filter((e) => isJobComplete(e)).map((e) => e.id)),
         })
-      );
-    } catch {
-      setLaborLines([]);
-    }
-  }, [financialEngine, estimateService, timeEntryService, employeeService, projectId, project]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadFinancials();
-  }, [loadFinancials]);
+      )
+      .catch(() => [])
+      .then((lines) => !cancelled && setLaborLines(lines));
+    return () => {
+      cancelled = true;
+    };
+  }, [timeEntryService, employeeService, companyId, estimates]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,9 +183,11 @@ function ProjectDetailContent() {
 
       // Everything below depends only on the project, so it loads in parallel.
       const scope = { companyId: p.companyId, projectId: p.id };
-      const [c, companyProjects, history, estimateList, coList, subs, agents, projectInvoices, expenseList] = await Promise.all([
+      const [c, clientProjects, history, estimateList, coList, subs, agents, projectInvoices, expenseList] = await Promise.all([
         p.clientId ? clientService.getById(p.clientId) : Promise.resolve(null),
-        p.clientId ? projectService.list({ companyId: p.companyId }) : Promise.resolve([]),
+        p.clientId
+          ? projectService.listPage({ companyId: p.companyId }, { clientId: p.clientId, search: "", status: "all", sort: "createdAt", page: 1, pageSize: 1 })
+          : null,
         auditService.getHistory(p.companyId, "projects", p.id),
         estimateService.listForProject(p.id),
         changeOrderService.listForProject(p.id),
@@ -189,7 +197,7 @@ function ProjectDetailContent() {
         expenseService.listForProject(p.id),
       ]);
       setClient(c);
-      setClientProjectCount(c ? companyProjects.filter((row) => row.clientId === c.id).length : null);
+      setClientProjectCount(c ? clientProjects?.total ?? null : null);
       setActivity(history);
       setEstimates(estimateList);
       setChangeOrders(coList);

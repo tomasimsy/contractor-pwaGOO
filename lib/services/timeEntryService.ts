@@ -126,6 +126,12 @@ export interface TimeEntryService {
   /** Entries for the whole company, with the same optional range. */
   listForCompany(scope: QueryScope, range?: { from?: ISODate; to?: ISODate }): Promise<TimeEntry[]>;
 
+  /** Everything needed to cost these estimates' labor: their entries, plus what the
+   * same people worked on the same days, because a day rate is shared across
+   * all of a day's entries (entryLaborCosts). Callers must still pick out the
+   * estimates' own entries. */
+  listToCostEstimates(companyId: UUID, estimateIds: UUID[]): Promise<TimeEntry[]>;
+
   /** Edit: change the job, date, notes, or clock times. Hours are recalculated
    * when both clock times are present. Editing an APPROVED entry sends it back
    * to `submitted`, so it needs approval again before it counts toward cost. */

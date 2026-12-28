@@ -20,15 +20,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { Project } from "@/lib/services/projectService";
-import type { Client } from "@/lib/services/clientService";
+import type { ProjectListRow } from "@/lib/services/projectService";
 import { displayDate } from "@/lib/formatDate";
 
 function TrashedProjectsContent() {
-  const { projectService, clientService } = useServices();
+  const { projectService } = useServices();
   const { profile } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [clientsById, setClientsById] = useState<Record<string, Client>>({});
+  const [projects, setProjects] = useState<ProjectListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -38,25 +36,20 @@ function TrashedProjectsContent() {
     setLoading(true);
     setError(null);
     try {
-      const [allProjects, clients] = await Promise.all([
-        projectService.list({ companyId: profile.companyId, includeDeleted: true }),
-        clientService.list({ companyId: profile.companyId }),
-      ]);
-      setProjects(allProjects.filter((p) => p.deletedAt != null));
-      setClientsById(Object.fromEntries(clients.map((c) => [c.id, c])));
+      setProjects(await projectService.listDeleted(profile.companyId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load deleted projects.");
     } finally {
       setLoading(false);
     }
-  }, [projectService, clientService, profile]);
+  }, [projectService, profile]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
-  async function handleRestore(project: Project) {
+  async function handleRestore(project: ProjectListRow) {
     setRestoringId(project.id);
     setError(null);
     try {
@@ -94,7 +87,7 @@ function TrashedProjectsContent() {
               <div>
                 <div className="font-medium text-foreground">{project.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  {project.clientId ? clientsById[project.clientId]?.name ?? "Unknown client" : "No client"}
+                  {project.clientId ? project.clientName ?? "Unknown client" : "No client"}
                   {" · "}Deleted {displayDate(project.deletedAt)}
                 </div>
                 {project.deleteReason && <div className="mt-0.5 text-xs italic text-muted-foreground">&quot;{project.deleteReason}&quot;</div>}

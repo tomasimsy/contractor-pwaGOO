@@ -15,8 +15,8 @@ import { ListPager, usePageSize, useDebouncedValue } from "@/components/ui/ListP
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { Project, ProjectListSort } from "@/lib/services/projectService";
-import type { Estimate } from "@/lib/services/estimateService";
+import type { ProjectListRow, ProjectListSort } from "@/lib/services/projectService";
+import type { ProjectEstimate } from "@/lib/services/estimateService";
 import type { Invoice } from "@/lib/services/invoiceService";
 import type { ProjectStatus } from "@/lib/services";
 import type { UUID } from "@/lib/services/types";
@@ -37,17 +37,16 @@ const STATUS_TONE: Record<ProjectStatus, "neutral" | "success" | "warning" | "da
 const STATUSES: ProjectStatus[] = ["draft", "active", "in_progress", "on_hold", "completed", "cancelled", "archived"];
 
 function ProjectsListContent() {
-  const { projectService, clientService, estimateService, invoiceService, financialEngine } = useServices();
+  const { projectService, estimateService, invoiceService, financialEngine } = useServices();
   const { profile } = useAuth();
   const searchParams = useSearchParams();
   const clientIdFilter = searchParams.get("clientId");
 
   // One page of projects, as the database filtered, sorted and counted it.
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<ProjectListRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [clientNameById, setClientNameById] = useState<Record<string, string>>({});
   // Estimates and invoices of the projects on this page only.
-  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [estimates, setEstimates] = useState<ProjectEstimate[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   // Net profit for this page's projects. null = failed to load.
   const [profitByProject, setProfitByProject] = useState<Record<string, number | null>>({});
@@ -79,17 +78,14 @@ function ProjectsListContent() {
     setError(null);
     try {
       const scope = { companyId: profile.companyId };
-      const [result, clientNames] = await Promise.all([
-        projectService.listPage(scope, {
-          search,
-          status: statusFilter,
-          clientId: clientIdFilter as UUID | null,
-          sort: sortKey,
-          page,
-          pageSize,
-        }),
-        clientService.listNames(scope),
-      ]);
+      const result = await projectService.listPage(scope, {
+        search,
+        status: statusFilter,
+        clientId: clientIdFilter as UUID | null,
+        sort: sortKey,
+        page,
+        pageSize,
+      });
       if (!isCurrent()) return;
       // A page past the end (the list shrank under us) comes back empty:
       // show the first page rather than an empty table.
@@ -99,7 +95,6 @@ function ProjectsListContent() {
       }
       setTotal(result.total);
       setProjects(result.rows);
-      setClientNameById(Object.fromEntries(clientNames.map((c) => [c.id, c.name])));
 
       const ids = result.rows.map((p) => p.id);
       if (ids.length === 0) {
@@ -110,13 +105,14 @@ function ProjectsListContent() {
       }
       setDetailsLoading(true);
       const [estimateRows, invoiceRows, financials] = await Promise.all([
-        estimateService.listForProjects(ids),
+        // Deleted ones too, only so this is the same read the profit figures make.
+        estimateService.listForProjects(ids, true),
         invoiceService.listForProjects(ids),
         // Best-effort: a failed profit lookup shows "—", it does not block the table.
         financialEngine.getFinancialsForProjects(ids).catch(() => null),
       ]);
       if (!isCurrent()) return;
-      setEstimates(estimateRows);
+      setEstimates(estimateRows.filter((e) => !e.deletedAt));
       setInvoices(invoiceRows);
       setProfitByProject(Object.fromEntries(ids.map((id) => [id, financials?.get(id)?.netProfit ?? null])));
       setDetailsLoading(false);
@@ -128,10 +124,10 @@ function ProjectsListContent() {
     // Depends on the whole `profile` object — the React Compiler infers
     // that as the dependency regardless of the narrower `profile?.companyId`
     // written here, so matching it keeps this memoized correctly.
-  }, [projectService, clientService, estimateService, invoiceService, financialEngine, profile, search, statusFilter, sortKey, clientIdFilter, page, pageSize, begin]);
+  }, [projectService, estimateService, invoiceService, financialEngine, profile, search, statusFilter, sortKey, clientIdFilter, page, pageSize, begin]);
 
   const estimatesByProject = useMemo(() => {
-    const map: Record<string, Estimate[]> = {};
+    const map: Record<string, ProjectEstimate[]> = {};
     for (const e of estimates) (map[e.projectId] ??= []).push(e);
     return map;
   }, [estimates]);
@@ -245,7 +241,7 @@ function ProjectsListContent() {
                       </Link>
                       {project.address && <div className="text-xs text-muted-foreground">{project.address}</div>}
                     </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{project.clientId ? clientNameById[project.clientId] ?? "—" : "—"}</td>
+                    <td className="px-3 py-2.5 text-muted-foreground">{project.clientName ?? "—"}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone={STATUS_TONE[project.status]}>{project.status.replace("_", " ")}</Badge>
@@ -300,7 +296,7 @@ function ProjectsListContent() {
                     )}
                   </div>
                 </div>
-                <div className="mt-1 text-xs text-muted-foreground">{project.clientId ? clientNameById[project.clientId] ?? "—" : "No client"}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{project.clientId ? project.clientName ?? "—" : "No client"}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">Updated {displayDate(project.updatedAt)}</div>
               </Link>
             ))}

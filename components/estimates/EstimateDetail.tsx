@@ -46,6 +46,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonLines } from "@/components/ui/Skeleton";
+import { WhenNear } from "@/components/ui/WhenNear";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
@@ -137,11 +138,27 @@ const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
 const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   /** Which panel of the Money card is showing. Panels stay mounted (hidden, not unmounted) so their refs keep working. */
   const [moneyTab, setMoneyTab] = useState<'invoice' | 'expenses' | 'jobcost'>('invoice');
+  // The Expenses and Job cost tabs load their figures the first time they are opened.
+  const [openedTabs, setOpenedTabs] = useState({ expenses: false, jobcost: false });
+  const jobCostOpened = openedTabs.jobcost;
+  function showMoneyTab(tab: typeof moneyTab) {
+    setMoneyTab(tab);
+    if (tab !== "invoice") setOpenedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }
   // Customer card: collapsed by default on phones; always open on desktop (lg+).
   // Open by default: on phones the card starts expanded (lg: always shows it).
   const [customerOpen, setCustomerOpen] = useState(true);
 
   const expensesPanelRef = useRef<ProjectExpensesPanelRef>(null);
+  /** The Expense button was pressed before its panel existed: open the form once it does. */
+  const openExpenseForm = useRef(false);
+  const attachExpensesPanel = useCallback((panel: ProjectExpensesPanelRef | null) => {
+    expensesPanelRef.current = panel;
+    if (panel && openExpenseForm.current) {
+      openExpenseForm.current = false;
+      panel.openNewExpense();
+    }
+  }, []);
   const paymentsPanelRef = useRef<InvoicePaymentsPanelRef>(null);
   const subAgentTabsRef = useRef<SubAgentTabsPanelRef>(null);
   const [estimate, setEstimate] = useState<(Estimate & { lineItems: EstimateLineItem[] }) | null>(null);
@@ -277,11 +294,14 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
    * a hover hint can't be read on a phone. */
   const [blocked, setBlocked] = useState<{ title: string; message: string } | null>(null);
 
+  const [profitLoading, setProfitLoading] = useState(true);
   const loadProfit = useCallback(async () => {
     try {
       setFinancials(await financialEngine.getEstimateFinancials(estimateId));
     } catch {
       setFinancials(null);
+    } finally {
+      setProfitLoading(false);
     }
   }, [financialEngine, estimateId]);
 
@@ -293,9 +313,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     if (!companyId) return;
     try {
       const [entries, people, jobPays] = await Promise.all([
-        timeEntryService.listForCompany({ companyId }),
+        timeEntryService.listToCostEstimates(companyId, [estimateId]),
         employeeService.list({ companyId, includeDeleted: true }),
-        employeeService.listJobPays(companyId),
+        employeeService.listJobPays(companyId, [estimateId]),
       ]);
       setLaborLines(
         laborBreakdownByEmployee({
@@ -311,19 +331,20 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     }
   }, [timeEntryService, employeeService, estimateId, companyId, completed]);
 
+  // Only the Job cost tab shows these, so nothing is read until it is opened.
   // Two loads, so the profit figures are not fetched again once the estimate
   // itself arrives. After a change on the page, both are re-read.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadProfit();
-  }, [loadProfit]);
+    if (jobCostOpened) loadProfit();
+  }, [jobCostOpened, loadProfit]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadLabor();
-  }, [loadLabor]);
+    if (jobCostOpened) loadLabor();
+  }, [jobCostOpened, loadLabor]);
   const loadFinancials = useCallback(async () => {
-    await Promise.all([loadProfit(), loadLabor()]);
-  }, [loadProfit, loadLabor]);
+    if (jobCostOpened) await Promise.all([loadProfit(), loadLabor()]);
+  }, [jobCostOpened, loadProfit, loadLabor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -729,8 +750,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             type="button"
             onClick={() => {
               // The panel lives in the Expenses tab; show it so the dialog is visible.
-              setMoneyTab("expenses");
-              expensesPanelRef.current?.openNewExpense();
+              showMoneyTab("expenses");
+              if (expensesPanelRef.current) expensesPanelRef.current.openNewExpense();
+              else openExpenseForm.current = true;
             }}
             className={`${DOC_BUTTON} ${BAR_BUTTON}`}
             title="Expense"
@@ -1379,6 +1401,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
 <div className="max-lg:order-1">
             <FieldStatusLine tap={fieldTap} />
             {estimate.projectId && (
+              <WhenNear placeholder={<div className={`${CARD} min-h-40`}><SkeletonLines rows={3} /></div>}>
               <SubAgentTabsPanel
                 ref={subAgentTabsRef}
                 companyId={estimate.companyId}
@@ -1391,6 +1414,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   await expensesPanelRef.current?.refresh();
                 }}
               />
+              </WhenNear>
             )}
           </div>
 
@@ -1407,7 +1431,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   type="button"
                   role="tab"
                   aria-selected={moneyTab === key}
-                  onClick={() => setMoneyTab(key)}
+                  onClick={() => showMoneyTab(key)}
                   className={`flex min-h-11 items-center justify-center rounded-md border px-2 py-1 text-center text-xs leading-tight transition-colors lg:min-h-[34px] ${
                     moneyTab === key ? TAB_ACTIVE : TAB_IDLE
                   }`}
@@ -1481,9 +1505,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             {/* Expenses Card */}
             <section className="flex flex-col justify-between">
               <div>
-                {estimate.projectId && (
+                {estimate.projectId && openedTabs.expenses && (
                   <ProjectExpensesPanel
-                    ref={expensesPanelRef}
+                    ref={attachExpensesPanel}
                     companyId={estimate.companyId}
                     projectId={estimate.projectId}
                     estimateId={estimate.id}
@@ -1508,17 +1532,23 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
             </div>
 
             <div className={moneyTab === "jobcost" ? "" : "hidden"}>
-              <EstimateProfitSummaryCard financials={financials} laborLines={laborLines} />
+              {jobCostOpened && profitLoading && !financials ? (
+                <SkeletonLines rows={4} className="py-1" />
+              ) : (
+                <EstimateProfitSummaryCard financials={financials} laborLines={laborLines} />
+              )}
             </div>
           </div>
 
 <div className="max-lg:order-4">
+            <WhenNear placeholder={<div className="min-h-16" />}>
             <EstimateNotesPanel
               companyId={estimate.companyId}
               estimateId={estimate.id}
               currentUserId={profile?.userId ?? null}
               currentUserLabel={profile?.fullName || user?.email || null}
             />
+            </WhenNear>
           </div>
 
 <details className="max-lg:order-5 group rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-5 shadow-sm">

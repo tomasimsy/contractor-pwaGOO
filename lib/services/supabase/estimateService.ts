@@ -63,7 +63,7 @@
  */
 import { lineItemsToScopeLines } from "../estimateService";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle } from "../estimateService";
+import { CLOSABLE_ESTIMATE_STATUSES, UNANSWERED_ESTIMATE_STATUSES, invoicesPaid, quietCutoff, type EstimateFacts, type Estimate, type EstimateLineItem, type EstimateService, type EstimateSummaryQuery, type EstimateSummaryPage, type ScopeLine, type EstimateListLifecycle, type ProjectEstimate } from "../estimateService";
 import type { UUID, EstimateStatus, ProjectStatus, ValidationResult, QueryScope, CloseOutReason } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -460,13 +460,24 @@ export function createSupabaseEstimateService(
     return (data as EstimateRow[]).map(rowToEstimate);
   }
 
-  async function listForProjects(projectIds: UUID[], includeDeleted = false): Promise<Estimate[]> {
+  async function listForProjects(projectIds: UUID[], includeDeleted = false): Promise<ProjectEstimate[]> {
     if (projectIds.length === 0) return [];
-    let query = supabase.from("estimates").select("*").in("project_id", projectIds);
+    let query = supabase
+      .from("estimates")
+      .select("id, company_id, project_id, status, total, deleted_at, job_completed_at")
+      .in("project_id", projectIds);
     if (!includeDeleted) query = query.is("deleted_at", null);
     const { data, error } = await query.order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to list estimates: ${error.message}`);
-    return (data as EstimateRow[]).map(rowToEstimate);
+    return (data as Pick<EstimateRow, "id" | "company_id" | "project_id" | "status" | "total" | "deleted_at" | "job_completed_at">[]).map((row) => ({
+      id: row.id,
+      companyId: row.company_id,
+      projectId: row.project_id,
+      status: row.status as EstimateStatus,
+      total: row.total,
+      deletedAt: row.deleted_at,
+      jobCompletedAt: row.job_completed_at ?? null,
+    }));
   }
 
   async function listByIds(estimateIds: UUID[]): Promise<Estimate[]> {
@@ -1114,6 +1125,10 @@ export function createSupabaseEstimateService(
     estimateNumber: "estimate_number",
   };
 
+  /** The columns of EstimateListRow. */
+  const LIST_ROW_COLUMNS =
+    "id, project_id, client_id, estimate_number, title, status, total, estimate_type, created_at, updated_at, closed_out_at, closed_out_reason, job_completed_at";
+
   /** The estimates in one filter of the list. EstimateService.listPage says
    * what each filter means. The `!estimates_project_id_fkey` hints are needed:
    * projects also points back at estimates (legacy_estimate_id). */
@@ -1121,7 +1136,7 @@ export function createSupabaseEstimateService(
     let query = supabase
       .from("estimates")
       .select(
-        `*, project:projects!estimates_project_id_fkey(id, name, status), archived:projects!estimates_project_id_fkey(id), client:clients(id, name), estimate_emails(id), live_invoices:invoices!invoices_estimate_id_fkey(id, total, invoice_payments(amount, deleted_at))`,
+        `${LIST_ROW_COLUMNS}, project:projects!estimates_project_id_fkey(id, name, status), archived:projects!estimates_project_id_fkey(id), client:clients(id, name), estimate_emails(id), live_invoices:invoices!invoices_estimate_id_fkey(id, total, invoice_payments(amount, deleted_at))`,
         { count: "exact", head }
       )
       .is("live_invoices.deleted_at", null)
@@ -1204,13 +1219,29 @@ export function createSupabaseEstimateService(
     const { data, error, count } = await query;
     if (error) throw new Error(`Failed to list estimates: ${error.message}`);
 
-    type JoinedRow = EstimateRow & {
+    type JoinedRow = Pick<
+      EstimateRow,
+      | "id" | "project_id" | "client_id" | "estimate_number" | "title" | "status" | "total" | "estimate_type"
+      | "created_at" | "updated_at" | "closed_out_at" | "closed_out_reason" | "job_completed_at"
+    > & {
       project: { id: string; name: string; status: string } | null;
       client: { id: string; name: string } | null;
       live_invoices: { total: number | string | null; invoice_payments: { amount: number | string; deleted_at: string | null }[] | null }[] | null;
     } & FactsRow;
     const rows = ((data ?? []) as unknown as JoinedRow[]).map((row) => ({
-      ...rowToEstimate(row),
+      id: row.id,
+      projectId: row.project_id,
+      clientId: row.client_id,
+      estimateNumber: row.estimate_number,
+      title: row.title,
+      status: row.status as EstimateStatus,
+      total: row.total,
+      estimateType: row.estimate_type,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at ?? row.created_at,
+      closedOutAt: row.closed_out_at ?? null,
+      closedOutReason: (row.closed_out_reason as CloseOutReason | null | undefined) ?? null,
+      jobCompletedAt: row.job_completed_at ?? null,
       projectName: row.project?.name ?? null,
       projectStatus: (row.project?.status as ProjectStatus | null) ?? null,
       clientName: row.client?.name ?? null,

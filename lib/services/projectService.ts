@@ -21,8 +21,11 @@ export interface ProjectListQuery {
   pageSize: number;
 }
 
+/** A project with its client's name; null when it has no client, or the client was deleted. */
+export type ProjectListRow = Project & { clientName: string | null };
+
 export interface ProjectListPage {
-  rows: Project[];
+  rows: ProjectListRow[];
   /** Matching projects across every page. */
   total: number;
 }
@@ -90,6 +93,9 @@ export interface ProjectService {
   /** One page of the projects list, filtered, sorted and counted on the
    * server. Search matches the project name or its client's name. */
   listPage(scope: QueryScope, query: ProjectListQuery): Promise<ProjectListPage>;
+
+  /** The company's deleted projects, newest first. */
+  listDeleted(companyId: UUID): Promise<ProjectListRow[]>;
 
   create(input: CreateProjectInput): Promise<Project>;
   update(projectId: UUID, changes: Partial<Omit<Project, keyof AuditedEntity>>): Promise<Project>;

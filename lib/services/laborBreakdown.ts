@@ -20,8 +20,8 @@ export interface LaborLine {
  *
  * Uses the same rules as the engine: hourly entries are replaced by a job pay
  * on the same estimate, and a job pay counts once its project is completed.
- * Takes ALL company entries and job pays, because a day split across jobs must
- * be costed as a whole. */
+ * Takes all company entries and job pays, or TimeEntryService.listToCostEstimates
+ * for these estimates, because a day split across jobs must be costed as a whole. */
 export function laborBreakdownByEmployee(opts: {
   entries: TimeEntry[];
   nameById: Map<UUID, string>;

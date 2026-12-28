@@ -460,7 +460,17 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
     });
     const from = (page - 1) * size;
-    return { rows: sorted.slice(from, from + size), total: sorted.length };
+    return { rows: sorted.slice(from, from + size).map(withClientName), total: sorted.length };
+  }
+  function withClientName(p: Project) {
+    const client = p.clientId ? store.clients.get(p.clientId) : undefined;
+    return { ...p, clientName: client && !client.deletedAt ? client.name : null };
+  }
+  async function listDeleted(companyId: UUID) {
+    return Array.from(store.projects.values())
+      .filter((p) => p.companyId === companyId && !!p.deletedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(withClientName);
   }
   async function create(input: CreateProjectInput): Promise<Project> {
     const project: Project = {
@@ -534,7 +544,7 @@ function createProjectService(store: InMemoryStore, validation: ValidationServic
       changeOrderIds: Array.from(store.changeOrders.values()).filter((c) => c.projectId === projectId).map((c) => c.id),
     };
   }
-  return { getById, listByIds, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, listByIds, list, listForCalendar, listNames, listPage, listDeleted, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }
 
 function createEstimateService(store: InMemoryStore, validation: ValidationService): EstimateService {

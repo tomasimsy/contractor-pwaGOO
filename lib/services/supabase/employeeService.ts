@@ -206,11 +206,13 @@ export function createSupabaseEmployeeService(
     if (error) throw new Error(`Failed to delete employee: ${error.message}`);
   }
 
-  async function listJobPays(companyId: UUID): Promise<Array<{ estimateId: UUID; employeeId: UUID; amount: number; mode: JobPayMode }>> {
-    const { data, error } = await supabase
+  async function listJobPays(companyId: UUID, estimateIds?: UUID[]): Promise<Array<{ estimateId: UUID; employeeId: UUID; amount: number; mode: JobPayMode }>> {
+    let query = supabase
       .from("estimate_job_pay")
       .select("estimate_id, employee_id, amount, mode")
       .eq("company_id", companyId);
+    if (estimateIds) query = query.in("estimate_id", estimateIds);
+    const { data, error } = await query;
     if (error) throw new Error(`Failed to load job pay: ${error.message}`);
     return ((data ?? []) as Array<{ estimate_id: string; employee_id: string; amount: number | string; mode: JobPayMode }>).map((row) => ({
       estimateId: row.estimate_id,

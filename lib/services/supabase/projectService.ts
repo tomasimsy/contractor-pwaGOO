@@ -23,7 +23,7 @@
  * existing doc comment in the interface.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Project, ProjectService, CreateProjectInput, ProjectListQuery, ProjectListPage } from "../projectService";
+import type { Project, ProjectService, CreateProjectInput, ProjectListQuery, ProjectListPage, ProjectListRow } from "../projectService";
 import type { QueryScope, UUID, ProjectStatus, ValidationResult } from "../types";
 import type { ValidationService } from "../validationService";
 import type { AuditService } from "../auditService";
@@ -175,6 +175,13 @@ export function createSupabaseProjectService(
     return (data ?? []) as Array<{ id: UUID; name: string }>;
   }
 
+  const WITH_CLIENT = "*, client:clients!projects_client_id_fkey(name, deleted_at)";
+  type RowWithClient = ProjectRow & { client: { name: string; deleted_at: string | null } | null };
+  const rowWithClient = (row: RowWithClient): ProjectListRow => ({
+    ...rowToProject(row),
+    clientName: row.client && !row.client.deleted_at ? row.client.name : null,
+  });
+
   async function listPage(scope: QueryScope, query: ProjectListQuery): Promise<ProjectListPage> {
     const size = Math.min(Math.max(Math.floor(query.pageSize), 1), 100);
     const page = Math.max(Math.floor(query.page), 1);
@@ -198,7 +205,7 @@ export function createSupabaseProjectService(
       if (clientIds.length > 0) orFilters.push(`client_id.in.(${clientIds.join(",")})`);
     }
 
-    let q = supabase.from("projects").select("*", { count: "exact" }).eq("company_id", scope.companyId);
+    let q = supabase.from("projects").select(WITH_CLIENT, { count: "exact" }).eq("company_id", scope.companyId);
     if (!scope.includeDeleted) q = q.is("deleted_at", null);
     if (scope.locationId) q = q.eq("location_id", scope.locationId);
     if (query.clientId) q = q.eq("client_id", query.clientId);
@@ -212,7 +219,18 @@ export function createSupabaseProjectService(
     const from = (page - 1) * size;
     const { data, error, count } = await q.range(from, from + size - 1);
     if (error) throw new Error(`Failed to list projects: ${error.message}`);
-    return { rows: ((data ?? []) as ProjectRow[]).map(rowToProject), total: count ?? 0 };
+    return { rows: ((data ?? []) as unknown as RowWithClient[]).map(rowWithClient), total: count ?? 0 };
+  }
+
+  async function listDeleted(companyId: UUID): Promise<ProjectListRow[]> {
+    const { data, error } = await supabase
+      .from("projects")
+      .select(WITH_CLIENT)
+      .eq("company_id", companyId)
+      .not("deleted_at", "is", null)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Failed to list deleted projects: ${error.message}`);
+    return ((data ?? []) as unknown as RowWithClient[]).map(rowWithClient);
   }
 
   async function create(input: CreateProjectInput): Promise<Project> {
@@ -370,5 +388,5 @@ export function createSupabaseProjectService(
     };
   }
 
-  return { getById, listByIds, list, listForCalendar, listNames, listPage, create, update, changeStatus, softDelete, restore, getProjectBundle };
+  return { getById, listByIds, list, listForCalendar, listNames, listPage, listDeleted, create, update, changeStatus, softDelete, restore, getProjectBundle };
 }
