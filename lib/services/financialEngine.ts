@@ -132,7 +132,7 @@ import {
 import { billedChangeOrderIds } from "./changeOrderInvoiceSync";
 import { salesTaxByInvoice } from "./salesTax";
 import type { Project, ProjectService } from "./projectService";
-import type { Estimate, EstimateService } from "./estimateService";
+import type { Estimate, ProjectEstimate, EstimateService } from "./estimateService";
 import type { ChangeOrder, ChangeOrderService } from "./changeOrderService";
 import type { Invoice, InvoiceService, InvoiceLineItem } from "./invoiceService";
 import type { PaymentService } from "./paymentService";
@@ -406,6 +406,12 @@ export function isBilledInvoice(invoice: { lifecycleStatus: string; status: stri
   return isRevenueInvoice(invoice) && invoice.status !== "draft";
 }
 
+type LaborEstimate = Pick<Estimate, "id" | "companyId" | "deletedAt" | "jobCompletedAt">;
+
+/** Up to this many projects (a page of the list), labor is read for their own
+ * estimates. Beyond it, one read of the whole company's is cheaper. */
+const OWN_LABOR_MAX_PROJECTS = 25;
+
 /**
  * Concrete implementation. Depends only on Layer 1/2 service
  * interfaces (injected), never on Supabase directly — this file has no
@@ -556,6 +562,29 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     return byEstimate;
   }
 
+  /** The same figures as getApprovedLaborByEstimate for these estimates (one
+   * company's), from their own rows instead of the whole company's. */
+  async function getApprovedLaborForEstimates(estimates: LaborEstimate[]): Promise<Map<UUID, number>> {
+    const byEstimate = new Map<UUID, number>(estimates.map((e) => [e.id, 0]));
+    if (!deps.timeEntryService || estimates.length === 0) return byEstimate;
+    const { companyId } = estimates[0];
+    const ids = [...byEstimate.keys()];
+    const [entries, jobPays] = await Promise.all([
+      deps.timeEntryService.listToCostEstimates(companyId, ids),
+      deps.employeeService?.listJobPays(companyId, ids) ?? [],
+    ]);
+    // A deleted estimate's job pay doesn't count, as in laborPlan, which lists live estimates.
+    const completed = new Set(estimates.filter((e) => !e.deletedAt && isJobComplete(e)).map((e) => e.id));
+    const { entryCost, jobPayCost } = applyJobPay(entries, jobPays, completed);
+    for (const e of entries) {
+      const soFar = e.estimateId ? byEstimate.get(e.estimateId) : undefined;
+      if (soFar !== undefined) byEstimate.set(e.estimateId!, soFar + (entryCost.get(e.id) ?? 0));
+    }
+    for (const [id, amount] of jobPayCost) byEstimate.set(id, (byEstimate.get(id) ?? 0) + amount);
+    for (const [id, amount] of byEstimate) byEstimate.set(id, Math.round(amount * 100) / 100);
+    return byEstimate;
+  }
+
   /** Everything one project's figures are computed from. */
   interface ProjectRows {
     project: Project;
@@ -567,7 +596,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
     expenses: Expense[];
     mileageTrips: MileageTrip[];
     /** Deleted ones included. */
-    estimates: Estimate[];
+    estimates: ProjectEstimate[];
     /** Line items of the revenue invoices; empty when there is no approved change order. */
     revenueLines: InvoiceLineItem[][];
     paymentSummaries: Array<{ totalPaid: number }>;
@@ -600,6 +629,22 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
         )
       ).flat();
 
+    // includeDeleted: true — a quoted amount doesn't stop having been
+    // quoted just because the estimate record was later deleted.
+    const estimatesRead: Promise<ProjectEstimate[]> = only
+      ? estimateService.listForProject(only, true)
+      : estimateService.listForProjects(projectIds, true);
+    const laborRead =
+      projectIds.length <= OWN_LABOR_MAX_PROJECTS
+        ? estimatesRead.then((list) =>
+            Promise.all([...groupBy(list, (e) => e.companyId)].map(async ([id, own]) => [id, await getApprovedLaborForEstimates(own)] as const))
+          )
+        : Promise.all(
+            [...idsByCompany.keys()].map(
+              async (id) => [id, await coalesce(`laborByEstimate:${id}`, () => getApprovedLaborByEstimate(id))] as const
+            )
+          );
+
     const [invoices, changeOrders, subs, agents, team, expenses, mileage, estimates, labor] = await Promise.all([
       only ? invoiceService.listForProject(only) : invoiceService.listForProjects(projectIds),
       only ? changeOrderService.listApprovedChangeOrders(only) : changeOrderService.listForProjects(projectIds),
@@ -610,14 +655,8 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
         ? expenseService.listForProject(only).then((rows) => new Map([[only, rows]]))
         : expenseService.listForProjects(projectIds),
       Promise.all(projectIds.map((id) => expenseService.listMileageForProject(id))),
-      // includeDeleted: true — a quoted amount doesn't stop having been
-      // quoted just because the estimate record was later deleted.
-      only ? estimateService.listForProject(only, true) : estimateService.listForProjects(projectIds, true),
-      Promise.all(
-        [...idsByCompany.keys()].map(
-          async (id) => [id, await coalesce(`laborByEstimate:${id}`, () => getApprovedLaborByEstimate(id))] as const
-        )
-      ),
+      estimatesRead,
+      laborRead,
     ]);
     const invoicesBy = groupBy(invoices, (r) => r.projectId);
     const changeOrdersBy = groupBy(changeOrders.filter((co) => co.status === "approved"), (r) => r.projectId);
@@ -931,26 +970,37 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
    */
   /** Memoized shared reads so a batch of estimates fetches each
    * company/project-wide list once. Same calls, same results. */
-  function makeSharedReads() {
+  function makeSharedReads(estimateIds: UUID[]) {
     const memo = new Map<string, Promise<unknown>>();
     const once = <T,>(key: string, fn: () => Promise<T>): Promise<T> => {
       if (!memo.has(key)) memo.set(key, fn());
       return memo.get(key) as Promise<T>;
     };
+    // includeDeleted: true — same reasoning as getProjectFinancials.
+    const estimate = (id: UUID) => once(`est:${id}`, () => estimateService.getById(id, true));
     return {
+      estimate,
+      /** Approved labor of exactly these estimates, read together. */
+      labor: () =>
+        once("labor", async () => {
+          const found = await Promise.all(estimateIds.map((id) => estimate(id).catch(() => null)));
+          const byCompany = groupBy(found.filter((e) => e !== null), (e) => e.companyId);
+          const maps = await Promise.all([...byCompany.values()].map(getApprovedLaborForEstimates));
+          return new Map(maps.flatMap((m) => [...m]));
+        }),
       invoices: (projectId: UUID) => once(`inv:${projectId}`, () => invoiceService.listForProject(projectId)),
       mileage: (projectId: UUID) => once(`mi:${projectId}`, () => expenseService.listMileageForProject(projectId)),
       subs: (scope: QueryScope) => once(`sub:${scope.companyId}:${scope.projectId}`, () => subcontractorService.listAssignments(scope)),
       agents: (scope: QueryScope) => once(`ag:${scope.companyId}:${scope.projectId}`, () => agentCommissionService.listAssignments(scope)),
-      labor: (companyId: UUID) => once(`lab:${companyId}`, () => getApprovedLaborByEstimate(companyId)),
     };
   }
 
   async function getEstimateFinancialsBatch(estimateIds: UUID[]): Promise<Map<UUID, EstimateFinancials>> {
-    const shared = makeSharedReads();
+    const ids = [...new Set(estimateIds)];
+    const shared = makeSharedReads(ids);
     const out = new Map<UUID, EstimateFinancials>();
     await Promise.all(
-      [...new Set(estimateIds)].map(async (id) => {
+      ids.map(async (id) => {
         try {
           out.set(id, await getEstimateFinancials(id, shared));
         } catch {
@@ -963,10 +1013,9 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
 
   async function getEstimateFinancials(
     estimateId: UUID,
-    shared: ReturnType<typeof makeSharedReads> = makeSharedReads(),
+    shared: ReturnType<typeof makeSharedReads> = makeSharedReads([estimateId]),
   ): Promise<EstimateFinancials> {
-    // includeDeleted: true — same reasoning as getProjectFinancials.
-    const estimate = await estimateService.getById(estimateId, true);
+    const estimate = await shared.estimate(estimateId);
     if (!estimate) throw new Error(`getEstimateFinancials: no estimate found for id ${estimateId}`);
 
     /* Sub/agent assignments are still deliberately NOT fetched: they
@@ -975,7 +1024,7 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
      * exception — `estimate_team_members` carries the estimate id, so
      * the commitment is unambiguously this job's. */
     const estScope: QueryScope = { companyId: estimate.companyId, projectId: estimate.projectId };
-    const [changeOrders, projectInvoices, expenses, mileageTrips, teamAssignments, subAssignments, agentAssignments] =
+    const [changeOrders, projectInvoices, expenses, mileageTrips, teamAssignments, subAssignments, agentAssignments, laborCost] =
       await Promise.all([
         changeOrderService.listForEstimate(estimateId),
         shared.invoices(estimate.projectId),
@@ -984,6 +1033,8 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
         deps.teamAssignmentService?.listForEstimate(estimateId) ?? Promise.resolve([]),
         shared.subs(estScope),
         shared.agents(estScope),
+        // Approved time-entry labor on this estimate.
+        shared.labor().then((labor) => labor.get(estimateId) ?? 0),
       ]);
 
     // Void/cancelled invoices never count as revenue — see isRevenueInvoice.
@@ -1085,9 +1136,6 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       agentAssignments.map((a) => ({ estimateId: a.estimateId, payeeId: a.agentId, contracted: a.assignedAmount })),
       "agent"
     );
-
-    // Approved time-entry labor on this estimate.
-    const laborCost = (await shared.labor(estimate.companyId)).get(estimateId) ?? 0;
 
     // THE shared definition — identical call to the one
     // getProjectFinancials makes. This method previously summed ONLY

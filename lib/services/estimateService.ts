@@ -125,6 +125,17 @@ export function isQuietEstimate(
   return !e.invoiced && UNANSWERED_ESTIMATE_STATUSES.includes(e.status) && new Date(e.updatedAt) < new Date(quietCutoff(now));
 }
 
+/** What a list of projects needs of their estimates: no text, no signature images. */
+export type ProjectEstimate = Pick<Estimate, "id" | "companyId" | "projectId" | "status" | "total" | "deletedAt" | "jobCompletedAt">;
+
+/** What the Estimates list reads of each estimate: only what it shows, so a
+ * page of rows never downloads the customers' signature images. */
+export type EstimateListRow = Pick<
+  Estimate,
+  | "id" | "projectId" | "clientId" | "estimateNumber" | "title" | "status" | "total" | "estimateType"
+  | "createdAt" | "updatedAt" | "closedOutAt" | "closedOutReason" | "jobCompletedAt"
+>;
+
 /** The groups the Estimates list can show. See listPage's doc comment. */
 export type EstimateListLifecycle = "open" | "draft" | "sent" | "signed" | "done" | "inactive" | "all";
 
@@ -320,7 +331,7 @@ export interface EstimateService {
   /** Live estimates of several projects in one read, newest first. Empty
    * input returns [] without a query. For list pages that show each row's
    * estimate count. */
-  listForProjects(projectIds: UUID[], includeDeleted?: boolean): Promise<Estimate[]>;
+  listForProjects(projectIds: UUID[], includeDeleted?: boolean): Promise<ProjectEstimate[]>;
   /** The live estimates with these ids, in one read. Ids that are missing
    * or deleted are left out. */
   listByIds(estimateIds: UUID[]): Promise<Estimate[]>;
@@ -480,7 +491,7 @@ export interface EstimateService {
     page: number;
     pageSize: number;
   }): Promise<{
-    rows: (Estimate & EstimateFacts & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
+    rows: (EstimateListRow & EstimateFacts & { projectName: string | null; projectStatus: ProjectStatus | null; clientName: string | null })[];
     total: number;
   }>;
 

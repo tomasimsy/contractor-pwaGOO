@@ -96,7 +96,7 @@ export interface EmployeeService {
   listMyTeamJobs(): Promise<AssignedJob[]>;
 
   /** Job pay on an estimate: a fixed amount for finishing it, instead of hourly. */
-  listJobPays(companyId: UUID): Promise<Array<{ estimateId: UUID; employeeId: UUID; amount: number; mode: JobPayMode }>>;
+  listJobPays(companyId: UUID, estimateIds?: UUID[]): Promise<Array<{ estimateId: UUID; employeeId: UUID; amount: number; mode: JobPayMode }>>;
   /** Sets (or with null, removes) the job pay for one employee on one estimate. */
   setJobPay(input: { companyId: UUID; estimateId: UUID; employeeId: UUID; amount: number | null; mode?: JobPayMode }): Promise<void>;
   /** For an employee login: its own job pays, by estimate. */

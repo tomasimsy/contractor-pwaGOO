@@ -11,6 +11,8 @@ import { FilterTabs } from "@/components/ui/FilterTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { useServices } from "@/components/providers/ServicesProvider";
+import { usePageSize } from "@/components/ui/ListPager";
+import { forgetKept, keep, readKept } from "@/lib/listCache";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { usePermission } from "@/lib/hooks/usePermission";
 import { RecordPaymentButton } from "@/components/payments/RecordPaymentButton";
@@ -52,6 +54,7 @@ function readView(params: URLSearchParams) {
   };
 }
 type View = ReturnType<typeof readView>;
+type KeptPage = { rows: InvoiceListRow[]; total: number };
 
 /** Whole days between a YYYY-MM-DD due date and today, never negative. */
 function daysLate(dueDate: string): number {
@@ -97,19 +100,6 @@ const STATUS_TEXT: Record<"danger" | "success" | "muted" | "default", string> = 
   default: "text-foreground",
 };
 
-/** Desktop 20 rows, mobile 15 — same rule as the estimates list. */
-function usePageSize(): number {
-  const [size, setSize] = useState(20);
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 640px)");
-    const apply = () => setSize(mql.matches ? 20 : 15);
-    apply();
-    mql.addEventListener("change", apply);
-    return () => mql.removeEventListener("change", apply);
-  }, []);
-  return size;
-}
-
 /** What is still owed on an invoice, or null when it owes nothing yet
  * (drafts) or is no longer collectible (paid, cancelled, void). */
 function balanceOf(invoice: InvoiceListRow): number | null {
@@ -122,12 +112,6 @@ function InvoicesListContent() {
   const { invoiceService } = useServices();
   const { profile } = useAuth();
   const canRecordPayment = usePermission("payment", "create");
-
-  const [rows, setRows] = useState<InvoiceListRow[]>([]);
-  const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState<InvoiceListSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const searchParams = useSearchParams();
   const { tab, sort: sortKey, q: search, page } = useMemo(() => readView(new URLSearchParams(searchParams.toString())), [searchParams]);
@@ -147,6 +131,17 @@ function InvoicesListContent() {
   /** A search under All open looks through everything, paid included. */
   const listTab: TabFilter = tab === "active" && search ? "all" : tab;
 
+  // What this view shows, as the key its last answer is kept under (lib/listCache.ts).
+  const keptFor = profile ? `invoices:${profile.userId}:${profile.companyId}` : null;
+  const pageKey = keptFor && [keptFor, listTab, sortKey, search, page, pageSize].join("|");
+  const summaryKey = keptFor && `${keptFor}|summary`;
+  const [atOpen] = useState(() => readKept<KeptPage>(pageKey));
+  const [rows, setRows] = useState<InvoiceListRow[]>(atOpen?.rows ?? []);
+  const [total, setTotal] = useState(atOpen?.total ?? 0);
+  const [summary, setSummary] = useState<InvoiceListSummary | null>(() => readKept<InvoiceListSummary>(summaryKey) ?? null);
+  const [loading, setLoading] = useState(!atOpen);
+  const [error, setError] = useState<string | null>(null);
+
   // Typing shouldn't query per keystroke; the other controls are discrete clicks.
   useEffect(() => {
     const q = searchInput.trim();
@@ -159,9 +154,15 @@ function InvoicesListContent() {
   /** The newest request. A slower, older answer must not replace it. */
   const latest = useRef(0);
   const load = useCallback(async () => {
-    if (!profile?.companyId) return;
+    if (!profile?.companyId || !pageKey) return;
     const request = ++latest.current;
-    setLoading(true);
+    // Opened before: show that at once, and read it again quietly.
+    const before = readKept<KeptPage>(pageKey);
+    if (before) {
+      setRows(before.rows);
+      setTotal(before.total);
+    }
+    setLoading(!before);
     setError(null);
     try {
       const result = await invoiceService.listPage(
@@ -177,12 +178,13 @@ function InvoicesListContent() {
       }
       setRows(result.rows);
       setTotal(result.total);
+      keep(pageKey, result);
     } catch (err) {
       if (request === latest.current) setError(err instanceof Error ? err.message : "Failed to load invoices.");
     } finally {
       if (request === latest.current) setLoading(false);
     }
-  }, [go, invoiceService, profile, listTab, search, sortKey, page, pageSize]);
+  }, [go, invoiceService, profile, pageKey, listTab, search, sortKey, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -190,13 +192,15 @@ function InvoicesListContent() {
   }, [load]);
 
   const loadSummary = useCallback(async () => {
-    if (!profile?.companyId) return;
+    if (!profile?.companyId || !summaryKey) return;
     try {
-      setSummary(await invoiceService.listSummary(profile.companyId, businessDateString()));
+      const next = await invoiceService.listSummary(profile.companyId, businessDateString());
+      setSummary(next);
+      keep(summaryKey, next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load invoice totals.");
     }
-  }, [invoiceService, profile]);
+  }, [invoiceService, profile, summaryKey]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -207,6 +211,7 @@ function InvoicesListContent() {
    * without blanking the table the way a full load does. */
   const refreshAfterPayment = useCallback(async () => {
     if (!profile?.companyId) return;
+    forgetKept("invoices");
     const today = businessDateString();
     try {
       const [result, next] = await Promise.all([
@@ -320,7 +325,7 @@ function InvoicesListContent() {
         </div>
       </div>
 
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <div className="py-12 text-center text-[13px] text-muted-foreground">Loading…</div>
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
@@ -339,7 +344,8 @@ function InvoicesListContent() {
           />
         </div>
       ) : (
-        <>
+        // While another filter or page loads, the rows already here stay, faded.
+        <div aria-busy={loading} className={loading ? "opacity-60 transition-opacity" : undefined}>
           {/* Desktop table */}
           <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
             <table className="w-full text-left text-[13px]">
@@ -518,7 +524,7 @@ function InvoicesListContent() {
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
     </PageContainer>
   );

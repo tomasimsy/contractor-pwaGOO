@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 /** Desktop 20 rows, mobile 15 — the same rule the invoices list uses. */
 export function usePageSize(): number {
-  const [size, setSize] = useState(20);
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 640px)");
-    const apply = () => setSize(mql.matches ? 20 : 15);
-    apply();
-    mql.addEventListener("change", apply);
-    return () => mql.removeEventListener("change", apply);
-  }, []);
-  return size;
+  // Read before the first load, so a phone doesn't load 20 rows and then again 15.
+  return useSyncExternalStore(
+    (onChange) => {
+      const mql = window.matchMedia("(min-width: 640px)");
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    },
+    () => (window.matchMedia("(min-width: 640px)").matches ? 20 : 15),
+    () => 20
+  );
 }
 
 /** The value after `delayMs` of no change — typing should not query per keystroke. */

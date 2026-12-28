@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 import { ROLES, type Role } from "@/lib/services";
+import { forgetKept } from "@/lib/listCache";
 
 /**
  * The authenticated user's profile — company/role, the scoping
@@ -166,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (!nextUser) {
+        forgetKept();
         loadedForUserId.current = null;
         setUser(null);
         setProfile(null);
@@ -215,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await supabase.auth.signOut();
+    forgetKept();
     loadedForUserId.current = null;
     setUser(null);
     setProfile(null);

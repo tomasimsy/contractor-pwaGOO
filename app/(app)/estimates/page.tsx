@@ -27,6 +27,8 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
 import { inactiveText, needsInvoice, statusNote, statusWord, typeAndAreas } from "@/components/estimates/estimateStatus";
 import { EstimateDrawer } from "@/components/estimates/EstimateDrawer";
+import { usePageSize } from "@/components/ui/ListPager";
+import { forgetKept, keep, readKept } from "@/lib/listCache";
 import { DRAWER_SPACE } from "@/components/ui/Drawer";
 import {
   estimateHref,
@@ -55,6 +57,15 @@ const TABS = [
   { key: "done", label: "Done" },
 ] as const satisfies { key: EstimateTab; label: string }[];
 
+/** One page of the list, as kept for the next visit (lib/listCache.ts). */
+interface KeptPage {
+  rows: Row[];
+  total: number;
+  areas?: Map<string, string[]>;
+  emails?: Record<string, EstimateEmailStatus>;
+}
+type Counts = Awaited<ReturnType<ReturnType<typeof useServices>["estimateService"]["listCounts"]>>;
+
 type EstimateProfit = { netProfit: number; margin: number } | null;
 
 /** Profit and margin for one estimate. undefined = still loading, null = could not load. */
@@ -66,21 +77,6 @@ function ProfitCell({ p }: { p: EstimateProfit | undefined }) {
       {formatMoney(p.netProfit)} <span className="text-[11px] text-muted-foreground">({p.margin.toFixed(1)}%)</span>
     </span>
   );
-}
-
-/** Desktop 20 rows, mobile 15 — matched to viewport, not a fixed
- * constant, since a phone screen still shouldn't try to match desktop
- * exactly even at a larger page size. */
-function usePageSize(): number {
-  const [size, setSize] = useState(20);
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 640px)");
-    const apply = () => setSize(mql.matches ? 20 : 15);
-    apply();
-    mql.addEventListener("change", apply);
-    return () => mql.removeEventListener("change", apply);
-  }, []);
-  return size;
 }
 
 /** A finished job that needs nothing more here. One that needs an invoice says that instead. */
@@ -129,7 +125,13 @@ function EstimatesListContent() {
   }
   const pageSize = usePageSize();
 
-  const [rows, setRows] = useState<Row[]>([]);
+  // What this view shows, as the key its last answer is kept under.
+  const keptFor = profile ? `estimates:${profile.userId}:${profile.companyId}` : null;
+  const pageKey = keptFor && [keptFor, lifecycle, typeFilter, sortKey, search, page, pageSize].join("|");
+  const countsKey = keptFor && `${keptFor}|counts|${typeFilter}`;
+  const [atOpen] = useState(() => readKept<KeptPage>(pageKey));
+
+  const [rows, setRows] = useState<Row[]>(atOpen?.rows ?? []);
   // Profit is shown for roofing estimates only (the roofing view), so
   // standard lists don't make a FinancialEngine call per row.
   const showProfit = typeFilter === "roofing";
@@ -154,9 +156,11 @@ function EstimatesListContent() {
       cancelled = true;
     };
   }, [showProfit, rows, financialEngine, profitById]);
-  const [total, setTotal] = useState(0);
-  const [emailStatusById, setEmailStatusById] = useState<Record<string, EstimateEmailStatus>>({});
-  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(atOpen?.total ?? 0);
+  const [emailStatusById, setEmailStatusById] = useState<Record<string, EstimateEmailStatus>>(atOpen?.emails ?? {});
+  /** Names of the roof areas on this page's roofing estimates. */
+  const [areasById, setAreasById] = useState<Map<string, string[]>>(atOpen?.areas ?? new Map());
+  const [loading, setLoading] = useState(!atOpen);
   const [error, setError] = useState<string | null>(null);
 
   // Debounce the search box — every other filter/sort/page control
@@ -173,30 +177,23 @@ function EstimatesListContent() {
     return () => clearTimeout(t);
   }, [searchInput, search, lifecycle, setFilter]);
 
-  // Names of the roof areas on this page's roofing estimates, one read.
-  const [areasById, setAreasById] = useState<Map<string, string[]>>(new Map());
-  useEffect(() => {
-    const roofing = rows.filter((r) => r.estimateType === "roofing").map((r) => r.id);
-    if (roofing.length === 0) return;
-    let cancelled = false;
-    roofingAreaService
-      .listNamesForEstimates(roofing)
-      .then((names) => !cancelled && setAreasById(names))
-      .catch(() => {}); // the row then says only "Roofing"
-    return () => {
-      cancelled = true;
-    };
-  }, [rows, roofingAreaService]);
-
   /** Set when stepping past the end of a page: which row to open once the next page is in. */
   const stepInto = useRef<"first" | "last" | null>(null);
   /** The newest request. A slower, older answer must not replace it. */
   const latest = useRef(0);
 
   const load = useCallback(async () => {
-    if (!profile?.companyId || lifecycle === "field") return;
+    if (!profile?.companyId || !pageKey || lifecycle === "field") return;
     const request = ++latest.current;
-    setLoading(true);
+    // Opened before: show that at once, and read it again quietly.
+    const before = readKept<KeptPage>(pageKey);
+    if (before) {
+      setRows(before.rows);
+      setTotal(before.total);
+      setAreasById(before.areas ?? new Map());
+      setEmailStatusById(before.emails ?? {});
+    }
+    setLoading(!before);
     setError(null);
     try {
       const result = await estimateService.listPage({
@@ -212,6 +209,13 @@ function EstimatesListContent() {
       if (request !== latest.current) return;
       setRows(result.rows);
       setTotal(result.total);
+      // The names and email marks from last time stand until the new ones are in.
+      let now: KeptPage = { ...before, rows: result.rows, total: result.total };
+      const add = (more: Partial<KeptPage>) => {
+        now = { ...now, ...more };
+        keep(pageKey, now);
+      };
+      add({});
       const edge = stepInto.current;
       stepInto.current = null;
       const target = edge === "last" ? result.rows.at(-1) : result.rows[0];
@@ -219,7 +223,22 @@ function EstimatesListContent() {
       // Scoped to just this page's estimate ids — not the company's
       // whole email history (see getEmailStatusesForEstimates's doc
       // comment).
-      getEmailStatusesForEstimates(supabase, result.rows.map((r) => r.id)).then(setEmailStatusById);
+      getEmailStatusesForEstimates(supabase, result.rows.map((r) => r.id)).then((emails) => {
+        if (request !== latest.current) return;
+        setEmailStatusById(emails);
+        add({ emails });
+      });
+      const roofing = result.rows.filter((r) => r.estimateType === "roofing").map((r) => r.id);
+      if (roofing.length > 0) {
+        roofingAreaService
+          .listNamesForEstimates(roofing)
+          .then((areas) => {
+            if (request !== latest.current) return;
+            setAreasById(areas);
+            add({ areas });
+          })
+          .catch(() => {}); // the row then says only "Roofing"
+      }
     } catch (err) {
       if (request !== latest.current) return;
       stepInto.current = null;
@@ -230,19 +249,21 @@ function EstimatesListContent() {
     } finally {
       if (request === latest.current) setLoading(false);
     }
-  }, [go, estimateService, profile, lifecycle, typeFilter, sortKey, search, page, pageSize]);
+  }, [go, estimateService, roofingAreaService, profile, pageKey, lifecycle, typeFilter, sortKey, search, page, pageSize]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
-  const [counts, setCounts] = useState<Awaited<ReturnType<typeof estimateService.listCounts>> | null>(null);
+  const [counts, setCounts] = useState<Counts | null>(() => readKept<Counts>(countsKey) ?? null);
   const loadCounts = useCallback(async () => {
-    if (!profile?.companyId) return;
+    if (!profile?.companyId || !countsKey) return;
     // Without counts the filters still work, so a failure only hides them.
-    setCounts(await estimateService.listCounts(profile.companyId, typeFilter).catch(() => null));
-  }, [estimateService, profile, typeFilter]);
+    const next = await estimateService.listCounts(profile.companyId, typeFilter).catch(() => null);
+    setCounts(next);
+    if (next) keep(countsKey, next);
+  }, [estimateService, profile, typeFilter, countsKey]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadCounts();
@@ -250,6 +271,7 @@ function EstimatesListContent() {
 
   /** Re-reads one row after the drawer invoiced it, without reloading the list. */
   async function refreshRow(id: string) {
+    forgetKept("estimates");
     loadCounts();
     const [e] = await estimateService.listByIds([id]).catch(() => []);
     if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total, invoiced: true } : r)));
@@ -422,7 +444,7 @@ function EstimatesListContent() {
 
   {lifecycle === "field" ? (
     <FieldReportsList search={search} />
-  ) : loading ? (
+  ) : loading && rows.length === 0 ? (
     <div className="py-12 text-center text-[13px] text-muted-foreground">Loading…</div>
   ) : rows.length === 0 ? (
     <EmptyState
@@ -431,7 +453,8 @@ function EstimatesListContent() {
       description={total === 0 && !search && lifecycle === "open" && !counts?.done ? "Create your first estimate from a project." : search ? "Try another search." : "Nothing is waiting here."}
     />
   ) : (
-    <>
+    // While another filter or page loads, the rows already here stay, faded.
+    <div aria-busy={loading} className={loading ? "opacity-60 transition-opacity" : undefined}>
       {/* Key to the email status colors, only when something on this page has one. */}
       {Object.keys(emailStatusById).length > 0 && <EmailStatusLegend className="mb-2" />}
       {/* Table: the invoice list's look, so the two lists read the same. Its
@@ -606,7 +629,7 @@ function EstimatesListContent() {
           </button>
         </div>
       </div>
-    </>
+    </div>
   )}
 </PageContainer>
 {openId && (

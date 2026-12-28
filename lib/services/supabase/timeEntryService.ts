@@ -199,6 +199,30 @@ export function createSupabaseTimeEntryService(
     return (data as TimeEntryRow[]).map(rowToTimeEntry);
   }
 
+  async function listToCostEstimates(companyId: UUID, estimateIds: UUID[]): Promise<TimeEntry[]> {
+    const live = () => supabase.from("time_entries").select("*").eq("company_id", companyId).is("deleted_at", null);
+    const read = async (query: ReturnType<typeof live>): Promise<TimeEntry[]> => {
+      // Same order as listForCompany, so people with equal pay list in the same order.
+      const { data, error } = await query.order("work_date", { ascending: false }).order("created_at", { ascending: false });
+      if (error) throw new Error(`Failed to load time entries: ${error.message}`);
+      return (data as TimeEntryRow[]).map(rowToTimeEntry);
+    };
+    // In groups, so a long list never makes an over-long URL.
+    const groups = (values: string[]) =>
+      Array.from({ length: Math.ceil(values.length / 100) }, (_, i) => values.slice(i * 100, (i + 1) * 100));
+
+    const own = (await Promise.all(groups([...new Set(estimateIds)]).map((ids) => read(live().in("estimate_id", ids))))).flat();
+    // Only a day rate depends on the rest of the day.
+    const daily = own.filter((e) => e.payType === "daily" && e.status === "approved");
+    if (daily.length === 0) return own;
+    const people = [...new Set(daily.map((e) => e.employeeId))];
+    const days = [...new Set(daily.map((e) => e.workDate))].sort();
+    const sameDays = await Promise.all(
+      groups(people).flatMap((who) => groups(days).map((when) => read(live().in("employee_id", who).in("work_date", when))))
+    );
+    return [...new Map([...own, ...sameDays.flat()].map((e) => [e.id, e])).values()];
+  }
+
   async function updateEntry(
     entryId: UUID,
     changes: Partial<Pick<TimeEntry, "estimateId" | "workDate" | "notes" | "hours" | "startedAt" | "endedAt">>
@@ -263,6 +287,7 @@ export function createSupabaseTimeEntryService(
     addManualEntry,
     listForEmployee,
     listForCompany,
+    listToCostEstimates,
     updateEntry,
     approve,
     softDelete,

@@ -46,8 +46,8 @@ export const EstimateEmployeesPanel = forwardRef<ClearableRef, {
       const [mine, all, entries, pays] = await Promise.all([
         employeeService.listForEstimate(estimateId),
         employeeService.list({ companyId }),
-        timeEntryService.listForCompany({ companyId }),
-        employeeService.listJobPays(companyId),
+        timeEntryService.listToCostEstimates(companyId, [estimateId]),
+        employeeService.listJobPays(companyId, [estimateId]),
       ]);
       setJobPayState(new Map(pays.filter((p) => p.estimateId === estimateId).map((p) => [p.employeeId, { amount: p.amount, mode: p.mode }])));
       setAssigned(mine);
