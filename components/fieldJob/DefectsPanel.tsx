@@ -9,6 +9,7 @@
  */
 import { useRef, useState } from "react";
 import type { FieldDefect, FieldPhoto, PhotoTag } from "@/lib/fieldJob";
+import { SAVED_WORDING, matchSavedWording, type SavedWording } from "@/lib/fieldShorthand";
 
 const INPUT =
   "w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 py-2.5 text-[15px] text-[var(--doc-ink)] focus:border-[var(--doc-accent)] focus:outline-none";
@@ -100,11 +101,23 @@ export function DefectScreen({
     corrected: defect?.corrected ?? "",
   });
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const tag = useRef<PhotoTag>("before");
   const mine = defect ? photos.filter((p) => p.defectId === defect.id) : [];
   const dirty =
     !defect || draft.title !== defect.title || draft.found !== (defect.found ?? "") || draft.corrected !== (defect.corrected ?? "");
+
+  // Saved wording only ever goes into empty boxes, never over what the agent typed.
+  const isService = actionLabel === "Corrected";
+  const offers = draft.found.trim() ? [] : showSaved ? SAVED_WORDING : matchSavedWording(draft.title);
+  // On a Service job "Corrected" says the work is done, so the agent adds that line with its own tap.
+  const savedFix = isService && !draft.corrected.trim() ? SAVED_WORDING.find((w) => w.found === draft.found.trim())?.corrected : undefined;
+
+  function applySaved(w: SavedWording) {
+    setShowSaved(false);
+    setDraft((d) => ({ ...d, title: w.title, found: w.found, corrected: isService || d.corrected.trim() ? d.corrected : w.recommended }));
+  }
 
   async function pick(t: PhotoTag) {
     // A new defect needs an id before photos can hang off it: save it first.
@@ -154,6 +167,25 @@ export function DefectScreen({
           onChange={(e) => setDraft({ ...draft, title: e.target.value })}
         />
       </label>
+      {!draft.found.trim() && (
+        <div className="!mt-1">
+          {offers.length > 0 && (
+            <ul aria-label="Saved wording" className="border-b border-[var(--doc-line)]">
+              {offers.map((w) => (
+                <li key={w.title} className="border-t border-[var(--doc-line)] first:border-t-0">
+                  <button type="button" onClick={() => applySaved(w)} className="block min-h-12 w-full px-1 py-2 text-left hover:bg-[var(--doc-tint)]">
+                    <span className="block text-[14.5px] font-semibold text-[var(--doc-ink)]">{w.title}</span>
+                    <span className="block text-[13px] leading-snug text-[var(--doc-muted)]">{w.found}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" aria-expanded={showSaved} onClick={() => setShowSaved((v) => !v)} className="min-h-11 text-[14px] font-semibold text-[var(--doc-accent-strong)]">
+            {showSaved ? "Hide saved wording" : offers.length ? "All saved wording" : "Use saved wording"}
+          </button>
+        </div>
+      )}
       <label className={LABEL}>
         Found
         <textarea rows={2} className={`${INPUT} mt-1 normal-case tracking-normal`} value={draft.found} onChange={(e) => setDraft({ ...draft, found: e.target.value })} />
@@ -168,6 +200,11 @@ export function DefectScreen({
           onChange={(e) => setDraft({ ...draft, corrected: e.target.value })}
         />
       </label>
+      {savedFix && (
+        <button type="button" onClick={() => setDraft((d) => ({ ...d, corrected: savedFix }))} className="!mt-1 block min-h-11 w-full py-1.5 text-left text-[13px] leading-snug text-[var(--doc-muted)]">
+          <b className="font-semibold text-[var(--doc-accent-strong)]">Repair done? Tap to add:</b> {savedFix}
+        </button>
+      )}
 
       <div>
         <div className={LABEL}>Photos</div>

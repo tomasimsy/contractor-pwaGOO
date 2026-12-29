@@ -67,16 +67,52 @@ export interface Tally {
   total: number;
 }
 
-/** The owner's defect / fix pairs. Edit here to change the + Defect list. */
-export const DEFECT_PAIRS: Array<{ label: string; defect: string; fix: string }> = [
-  { label: "Pipe boot defect", defect: "Defect: Cracked or missing pipe boot flashing.", fix: "Fix: Installed new pipe boot flashing and sealed collar." },
-  { label: "Exposed fasteners", defect: "Defect: Backing-out / exposed ridge cap fasteners.", fix: "Fix: Reseated fasteners and sealed heads with elastomeric sealant." },
-  { label: "Soft decking", defect: "Defect: Localized soft/damaged roof decking.", fix: "Fix: Cut out compromised section, installed new sheathing, and tied in underlayment." },
-  { label: "Membrane puncture", defect: "Defect: Physical puncture/tear in roofing membrane.", fix: "Fix: Applied appropriate membrane patch set in approved adhesive and sealed edges." },
-  { label: "Seam separation", defect: "Defect: Failed or unsealed lap seams allowing moisture entry.", fix: "Fix: Cleaned seam area, applied fresh membrane primer, and heat-welded new seam seal." },
-  { label: "Clogged roof drain", defect: "Defect: Debris blocking roof drain strainer and restricting drainage.", fix: "Fix: Cleared debris from drain basket, flushed downspout, and verified free flow." },
-  { label: "Standing water", defect: "Defect: Ponding water due to localized low spots or poor drainage.", fix: "Fix: Installed tapered insulation crickets to redirect water flow toward active drains." },
+/**
+ * The owner's saved wording. Edit here to change what the defect screen offers.
+ * `fix` is for work already done (Service: "Corrected"); `recommend` is the
+ * same repair not done yet (Field bid / Inspection: "Recommended repair").
+ * `words` are extra things an agent might type that aren't in the text.
+ */
+export const DEFECT_PAIRS: Array<{ label: string; defect: string; fix: string; recommend: string; words: string }> = [
+  { label: "Pipe boot defect", defect: "Defect: Cracked or missing pipe boot flashing.", fix: "Fix: Installed new pipe boot flashing and sealed collar.", recommend: "Install new pipe boot flashing and seal collar.", words: "vent jack" },
+  { label: "Exposed fasteners", defect: "Defect: Backing-out / exposed ridge cap fasteners.", fix: "Fix: Reseated fasteners and sealed heads with elastomeric sealant.", recommend: "Reseat fasteners and seal heads with elastomeric sealant.", words: "nail nails screw screws pop" },
+  { label: "Soft decking", defect: "Defect: Localized soft/damaged roof decking.", fix: "Fix: Cut out compromised section, installed new sheathing, and tied in underlayment.", recommend: "Cut out compromised section, install new sheathing, and tie in underlayment.", words: "rot rotted rotten plywood osb wood spongy" },
+  { label: "Membrane puncture", defect: "Defect: Physical puncture/tear in roofing membrane.", fix: "Fix: Applied appropriate membrane patch set in approved adhesive and sealed edges.", recommend: "Apply appropriate membrane patch set in approved adhesive and seal edges.", words: "hole tpo epdm" },
+  { label: "Seam separation", defect: "Defect: Failed or unsealed lap seams allowing moisture entry.", fix: "Fix: Cleaned seam area, applied fresh membrane primer, and heat-welded new seam seal.", recommend: "Clean seam area, apply fresh membrane primer, and heat-weld new seam seal.", words: "open tpo" },
+  { label: "Clogged roof drain", defect: "Defect: Debris blocking roof drain strainer and restricting drainage.", fix: "Fix: Cleared debris from drain basket, flushed downspout, and verified free flow.", recommend: "Clear debris from drain basket, flush downspout, and verify free flow.", words: "blocked leaves" },
+  { label: "Standing water", defect: "Defect: Ponding water due to localized low spots or poor drainage.", fix: "Fix: Installed tapered insulation crickets to redirect water flow toward active drains.", recommend: "Install tapered insulation crickets to redirect water flow toward active drains.", words: "puddle pond" },
 ];
+
+export interface SavedWording {
+  title: string;
+  found: string;
+  corrected: string;
+  recommended: string;
+}
+
+/** The saved wording as the defect screen's boxes hold it (no "Defect:" / "Fix:" prefix). Ships in the app, so it needs no signal. */
+export const SAVED_WORDING: SavedWording[] = DEFECT_PAIRS.map((p) => ({
+  title: p.label,
+  found: p.defect.replace(/^Defect:\s*/, ""),
+  corrected: p.fix.replace(/^Fix:\s*/, ""),
+  recommended: p.recommend,
+}));
+
+const SEARCH = DEFECT_PAIRS.map((p) => `${p.label} ${p.defect.slice(8)} ${p.words}`.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+
+/** Best matches first. A typed word counts when a word in the wording starts with it ("boot", "fasten"). */
+export function matchSavedWording(typed: string, limit = 3): SavedWording[] {
+  const words = typed.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !COMMON.has(w));
+  if (!words.length) return [];
+  return SAVED_WORDING.map((w, i) => ({ w, score: words.filter((t) => SEARCH[i].some((s) => s.startsWith(t))).length }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.w);
+}
+
+/** Words that sit in most roof notes, so they say nothing about which defect it is. */
+const COMMON = new Set(["the", "and", "roof", "roofing", "defect", "with", "from", "due", "for"]);
 
 const NUM = String.raw`\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
 const RE_MAT = new RegExp(String.raw`^m\s+${NUM}$`, "i");
