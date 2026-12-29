@@ -46,7 +46,7 @@ export default function SettingsPage() {
             <div>
               <div className="font-medium text-foreground">Notifications</div>
               <div className="mt-0.5 text-sm text-muted-foreground">
-                Get a push notification on this device when a customer signs an estimate.
+                Customer approvals, field reports, new jobs and the weekly summary, on this device.
               </div>
             </div>
           </Link>

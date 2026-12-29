@@ -688,7 +688,7 @@ export const HOW_IT_WORKS = {
       {
         label: "Notifications",
         steps: [
-          { title: "Push notifications", detail: "Get a push on this device the moment a customer signs an estimate." },
+          { title: "Push notifications", detail: "Customer approvals, field reports, new jobs and the weekly summary, on this device." },
         ],
       },
     ],
@@ -760,7 +760,7 @@ export const HOW_IT_WORKS = {
         label: "Notifications",
         steps: [
           { title: "Turn it on", detail: "Allow notifications on this phone or computer." },
-          { title: "Get alerted", detail: "When John signs his estimate, you get a push right away." },
+          { title: "Get alerted", detail: "When John signs his estimate or a field report comes in, you get a push right away." },
           { title: "Each device on its own", detail: "Turn it on on every device you want alerts on." },
         ],
       },
