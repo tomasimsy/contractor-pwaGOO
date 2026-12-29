@@ -198,7 +198,7 @@ export function DefectScreen({
                 <li key={w.title} className="border-t border-[var(--doc-line)] first:border-t-0">
                   <button type="button" onClick={() => applySaved(w)} className="block min-h-12 w-full px-1 py-2 text-left hover:bg-[var(--doc-tint)]">
                     <span className="block text-[14.5px] font-semibold text-[var(--doc-ink)]">{w.title}</span>
-                    <span className="block text-[13px] leading-snug text-[var(--doc-muted)]">{w.found}</span>
+                    <span className="line-clamp-2 text-[13px] leading-snug text-[var(--doc-muted)]">{w.found}</span>
                   </button>
                 </li>
               ))}
