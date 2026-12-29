@@ -30,16 +30,16 @@ describe("write it up", () => {
       sent = String(init.body);
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: "Aging BUR roof", found: "Existing BUR roof is aging.", corrected: "Apply Karnak 229." }) } }] }));
     }) as unknown as typeof fetch;
-    const r = await writeUp({ title: "aging bur gravel", found: "", corrected: "" }, false, "k", f);
+    const r = await writeUp({ title: "aging bur gravel", found: "", corrected: "" }, false, "k", undefined, f);
     expect(sent).toContain("Aging BUR roof");
     expect(r.ok).toBe(true);
   });
   it("reports the free limit, bad answers and network failures without throwing", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await writeUp(input, true, "k", reply("", 429))).toEqual({ ok: false, reason: "limit" });
-    expect(await writeUp(input, true, "k", reply("not json"))).toEqual({ ok: false, reason: "failed" });
-    expect(await writeUp(input, true, "k", reply("", 500))).toEqual({ ok: false, reason: "failed" });
-    expect((await writeUp(input, true, "k", reply(JSON.stringify({ title: "Cracked boots", found: "2 boots cracked.", corrected: "" })))).ok).toBe(true);
+    expect(await writeUp(input, true, "k", undefined, reply("", 429))).toEqual({ ok: false, reason: "limit" });
+    expect(await writeUp(input, true, "k", undefined, reply("not json"))).toEqual({ ok: false, reason: "failed" });
+    expect(await writeUp(input, true, "k", undefined, reply("", 500))).toEqual({ ok: false, reason: "failed" });
+    expect((await writeUp(input, true, "k", undefined, reply(JSON.stringify({ title: "Cracked boots", found: "2 boots cracked.", corrected: "" })))).ok).toBe(true);
     quiet.mockRestore();
   });
 });
