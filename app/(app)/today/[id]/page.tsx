@@ -228,7 +228,7 @@ export default function FieldJobPage() {
       await refresh(["defects"]);
       return id;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That didn't save. Try again.");
+      setError(!navigator.onLine ? "No signal. Keep this screen open and tap Save when you're back online." : err instanceof Error ? err.message : "That didn't save. Try again.");
       return null;
     } finally {
       setBusy(null);

@@ -168,7 +168,7 @@ export function DefectScreen({
         />
       </label>
       {!draft.found.trim() && (
-        <div className="!mt-1">
+        <div className="-mt-3">
           {offers.length > 0 && (
             <ul aria-label="Saved wording" className="border-b border-[var(--doc-line)]">
               {offers.map((w) => (
@@ -201,7 +201,7 @@ export function DefectScreen({
         />
       </label>
       {savedFix && (
-        <button type="button" onClick={() => setDraft((d) => ({ ...d, corrected: savedFix }))} className="!mt-1 block min-h-11 w-full py-1.5 text-left text-[13px] leading-snug text-[var(--doc-muted)]">
+        <button type="button" onClick={() => setDraft((d) => ({ ...d, corrected: savedFix }))} className="-mt-3 block min-h-11 w-full py-1.5 text-left text-[13px] leading-snug text-[var(--doc-muted)]">
           <b className="font-semibold text-[var(--doc-accent-strong)]">Repair done? Tap to add:</b> {savedFix}
         </button>
       )}
