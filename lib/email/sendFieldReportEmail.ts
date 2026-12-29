@@ -29,12 +29,16 @@ export async function sendFieldReportEmail(input: {
   actorUserId: string;
 }): Promise<{ ok: true; emailId: string | null } | { ok: false; error: string }> {
   const { supabase, estimateId } = input;
-  const { data: e } = await supabase
+  const { data: e, error: eErr } = await supabase
     .from("estimates")
-    .select("id, company_id, estimate_number, field_ticket_type, clients(name, email), properties(street, city, state, zip), projects(address)")
+    .select("id, company_id, estimate_number, field_ticket_type, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address)")
     .eq("id", estimateId)
     .is("deleted_at", null)
     .maybeSingle();
+  if (eErr) {
+    console.error("field report email load failed", eErr);
+    return { ok: false, error: "The report could not be loaded. Please try again." };
+  }
   if (!e) return { ok: false, error: "Estimate not found." };
   const est = e as unknown as {
     company_id: string; estimate_number: string | null; field_ticket_type: string | null;
