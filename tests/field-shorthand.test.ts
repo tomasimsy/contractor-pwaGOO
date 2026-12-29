@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAVED_WORDING, matchSavedWording, insertPair, parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
+import { parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 
 describe("field shorthand", () => {
@@ -37,12 +37,6 @@ describe("field shorthand", () => {
     expect(summaryText(p, r, t)).toContain("Total: $540.00");
   });
 
-  it("inserts a pair at the end of the cursor's line", () => {
-    const r = insertPair("a\nb", 0, { defect: "D", fix: "F" });
-    expect(r.text).toBe("a\nD\nF\nb");
-    expect(insertPair("", 0, { defect: "D", fix: "F" }).text).toBe("D\nF\n");
-  });
-
   it("reads saved rates with defaults", () => {
     expect(parseRates(null, 3).techs).toBe(3);
     expect(parseRates({ laborHours: 4 }, 0)).toMatchObject({ techs: 1, laborHours: 4, laborRate: 55 });
@@ -69,24 +63,5 @@ describe("labor / travel lines", () => {
   it("leave Rates & hours alone when no lines", () => {
     const base = { ...defaultRates(1), laborHours: 3 };
     expect(sheetRates(parseSheet("m 10", catalogItem), base)).toEqual(base);
-  });
-});
-
-describe("saved wording", () => {
-  it("finds a defect from a short description, best match first", () => {
-    expect(matchSavedWording("boot cracked")[0].title).toBe("Pipe boot defect");
-    expect(matchSavedWording("lifted shingles")[0].title).toBe("Lifted shingles");
-    expect(matchSavedWording("ponding")[0].title).toBe("Standing water");
-    expect(matchSavedWording("rotted plywood")[0].title).toBe("Soft decking");
-    expect(matchSavedWording("nail pops")[0].title).toBe("Exposed fasteners");
-  });
-  it("offers nothing for blank, generic or unknown text", () => {
-    for (const t of ["", "ro", "roof defect", "skylight"]) expect(matchSavedWording(t)).toEqual([]);
-  });
-  it("has both done and recommended wording, without prefixes", () => {
-    for (const w of SAVED_WORDING) {
-      expect(w.found + w.corrected + w.recommended).not.toMatch(/Defect:|Fix:/);
-      expect(w.recommended).not.toMatch(/\b(installed|sealed|applied|cleaned|cleared|reseated)\b/i);
-    }
   });
 });

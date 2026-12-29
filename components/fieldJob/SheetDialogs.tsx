@@ -1,9 +1,9 @@
 "use client";
 
-/** The field sheet's two dialogs: Rates & Hours, and + Defect. Both use the shared Modal. */
+/** The field sheet's Rates & Hours dialog. Uses the shared Modal. */
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { DEFECT_PAIRS, num, type Rates } from "@/lib/fieldShorthand";
+import { num, type Rates } from "@/lib/fieldShorthand";
 
 const FIELDS: Array<{ key: keyof Rates; label: string; step: string; suffix?: string }> = [
   { key: "techs", label: "Techs on the job", step: "1" },
@@ -73,22 +73,4 @@ function toText(r: Rates): Record<keyof Rates, string> {
     travelRate: String(r.travelRate),
     travelHours: String(r.travelHours),
   };
-}
-
-export function DefectDialog({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (p: (typeof DEFECT_PAIRS)[number]) => void }) {
-  return (
-    <Modal open={open} onClose={onClose} title="Add a defect and fix">
-      <ul className="divide-y divide-[var(--doc-line)]">
-        {DEFECT_PAIRS.map((p) => (
-          <li key={p.label}>
-            <button type="button" onClick={() => onPick(p)} className="w-full py-2.5 text-left hover:bg-[var(--doc-tint)] sm:px-2">
-              <span className="block text-[14px] font-semibold text-[var(--doc-ink)]">{p.label}</span>
-              <span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--doc-muted)]">{p.fix.replace(/^Fix:\s*/, "")}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-[12px] text-[var(--doc-muted)]">Goes in after the line your cursor is on.</p>
-    </Modal>
-  );
 }

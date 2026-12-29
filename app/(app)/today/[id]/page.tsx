@@ -228,7 +228,7 @@ export default function FieldJobPage() {
       await refresh(["defects"]);
       return id;
     } catch (err) {
-      setError(!navigator.onLine ? "No signal. Keep this screen open and tap Save when you're back online." : err instanceof Error ? err.message : "That didn't save. Try again.");
+      setError(!navigator.onLine ? "No signal. Your text is kept on this phone. Tap Save when you're back online." : err instanceof Error ? err.message : "That didn't save. Try again.");
       return null;
     } finally {
       setBusy(null);
@@ -492,7 +492,6 @@ export default function FieldJobPage() {
             <h1 className="truncate text-[17px] font-bold">{defectOpen ? defectOpen.title : "New defect"}</h1>
           </div>
         </div>
-        {error && <div role="alert" className="mx-auto mb-3 max-w-[760px] rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
         <div className="mx-auto max-w-[760px]">
           <DefectScreen
             key={defectParam}
@@ -500,6 +499,8 @@ export default function FieldJobPage() {
             photos={photos}
             canEdit={canEdit}
             busy={busy !== null}
+            error={error}
+            unsavedKey={`field-defect:${estimateId}:${defectParam}`}
             actionLabel={actionLabel}
             srcFor={srcFor}
             onOpenPhoto={openPhoto}

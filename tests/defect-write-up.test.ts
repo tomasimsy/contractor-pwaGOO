@@ -21,8 +21,18 @@ describe("write it up", () => {
     expect(d?.corrected).toBe("Install new pipe boots.");
   });
   it("asks for a recommendation, not finished work, off a Service job", () => {
-    expect(systemPrompt(true)).toContain("already done");
-    expect(systemPrompt(false)).toContain("not done yet");
+    expect(systemPrompt(true, [])).toContain("already done");
+    expect(systemPrompt(false, [])).toContain("not done yet");
+  });
+  it("gives the AI the owner's closest wording and allows its product names", async () => {
+    let sent = "";
+    const f = (async (_: unknown, init: RequestInit) => {
+      sent = String(init.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: "Aging BUR roof", found: "Existing BUR roof is aging.", corrected: "Apply Karnak 229." }) } }] }));
+    }) as unknown as typeof fetch;
+    const r = await writeUp({ title: "aging bur gravel", found: "", corrected: "" }, false, "k", f);
+    expect(sent).toContain("Aging BUR roof");
+    expect(r.ok).toBe(true);
   });
   it("reports the free limit, bad answers and network failures without throwing", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
