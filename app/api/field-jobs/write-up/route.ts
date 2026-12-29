@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { toLocalDate } from "@/lib/fieldDay";
+import { parseContext } from "@/lib/fieldReports/jobContext";
 import { MAX_FIELD, writeUp } from "@/lib/fieldReports/writeUp";
 
 /** Drafts customer wording for one defect. Saves nothing: the agent accepts the
@@ -20,12 +21,12 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // The job RPC only answers for people on the job, and says whether they can edit it.
-  const { data: job, error } = await supabase.rpc("field_job", { p_estimate_id: estimateId, p_day: toLocalDate(new Date()) });
-  if (error || !(job as Array<{ can_add_expense: boolean }> | null)?.[0]?.can_add_expense) {
-    return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-  }
+  const { data, error } = await supabase.rpc("field_job", { p_estimate_id: estimateId, p_day: toLocalDate(new Date()) });
+  const job = (data as Array<{ can_add_expense: boolean; client_name: string | null; address: string | null; crew: string[] | null }> | null)?.[0];
+  if (error || !job?.can_add_expense) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
 
-  const result = await writeUp(input, body.service === true, key);
+  const context = parseContext(body.context, [job.client_name, job.address, ...(job.crew ?? [])]);
+  const result = await writeUp(input, body.service === true, key, context);
   if (result.ok) return NextResponse.json(result.text);
   return result.reason === "limit"
     ? NextResponse.json({ error: "The free AI limit is used up for now. Try later, or type it in." }, { status: 429 })

@@ -10,6 +10,7 @@
 import { useRef, useState } from "react";
 import type { FieldDefect, FieldPhoto, PhotoTag } from "@/lib/fieldJob";
 import { SAVED_WORDING, matchSavedWording, recommendedText, type SavedWording } from "@/lib/savedWording";
+import { roofTypeOf, type RoofType } from "@/lib/fieldReports/jobContext";
 
 const INPUT =
   "w-full rounded-lg border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 py-2.5 text-[15px] font-normal text-[var(--doc-ink)] focus:border-[var(--doc-accent)] focus:outline-none";
@@ -109,6 +110,7 @@ export function DefectScreen({
   onOpenPhoto,
   onSave,
   onWriteUp,
+  jobRoof,
   onDelete,
   onAddPhotos,
   onClose,
@@ -128,7 +130,9 @@ export function DefectScreen({
   /** Resolves with the saved defect's id. */
   onSave: (d: DefectDraft) => Promise<string | null>;
   /** Drafts better wording from what's typed. Missing = not set up. */
-  onWriteUp?: (d: DefectDraft) => Promise<DefectWording>;
+  onWriteUp?: (d: DefectDraft, roof: RoofType | null) => Promise<DefectWording>;
+  /** The kind of roof the rest of the job points to, if any. */
+  jobRoof: RoofType | null;
   onDelete: (id: string) => Promise<void>;
   onAddPhotos: (defectId: string, tag: PhotoTag, files: File[]) => Promise<void>;
   onClose: () => void;
@@ -165,7 +169,9 @@ export function DefectScreen({
 
   // Saved wording only ever goes into empty boxes, never over what the agent typed.
   const isService = actionLabel === "Corrected";
-  const offers = showSaved ? SAVED_WORDING : matchSavedWording(draft.title);
+  // What the agent typed here beats what the rest of the job says.
+  const roof = roofTypeOf([`${draft.title}\n${draft.found}`]) ?? jobRoof;
+  const offers = showSaved ? SAVED_WORDING : matchSavedWording(draft.title, 3, roof?.group);
   // On a Service job "Corrected" says the work is done, so the agent adds that line with its own tap.
   const savedFix = isService && !draft.corrected.trim() ? SAVED_WORDING.find((w) => w.found === draft.found.trim())?.corrected : undefined;
 
@@ -179,7 +185,7 @@ export function DefectScreen({
     setWriting(true);
     setWriteError(null);
     try {
-      const w = await onWriteUp(draft);
+      const w = await onWriteUp(draft, roof);
       setBefore(draft);
       // A saved defect keeps its name: Submit matches estimate areas by it, so a new name would add the defect twice.
       edit({ ...w, title: draft.id ? draft.title : w.title });
@@ -321,7 +327,7 @@ export function DefectScreen({
             {writeError && <p className="mt-1.5 text-[13px] text-[var(--doc-danger)]">{writeError}</p>}
             {before && !writeError && !writing && (
               <p className="mt-1 flex items-center gap-3 text-[13px] text-[var(--doc-muted)]">
-                Written by AI. Check it&apos;s true, then Save.
+                {roof ? `Written by AI for a ${roof.label} roof.` : "Written by AI."} Check it&apos;s true, then Save.
                 <button
                   type="button"
                   onClick={() => {

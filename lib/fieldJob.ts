@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { compressImageForUpload } from "@/lib/imageResize";
+import type { WriteUpContext } from "@/lib/fieldReports/jobContext";
 
 export type FieldStatus = "on_the_way" | "started" | "done";
 
@@ -264,12 +265,12 @@ export function fieldJobApi(supabase: SupabaseClient) {
     },
 
     /** An AI draft of the defect's wording (lib/fieldReports/writeUp.ts). Saves nothing. */
-    async writeUpDefect(estimateId: string, d: { title: string; found: string; corrected: string }, service: boolean): Promise<{ title: string; found: string; corrected: string }> {
+    async writeUpDefect(estimateId: string, d: { title: string; found: string; corrected: string }, service: boolean, context: WriteUpContext): Promise<{ title: string; found: string; corrected: string }> {
       if (!navigator.onLine) throw new Error("No signal. Use saved wording, or write it up later.");
       const res = await fetch("/api/field-jobs/write-up", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estimateId, title: d.title, found: d.found, corrected: d.corrected, service }),
+        body: JSON.stringify({ estimateId, title: d.title, found: d.found, corrected: d.corrected, service, context }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? "Couldn't write that up. Try again, or type it in.");

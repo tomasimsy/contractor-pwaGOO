@@ -25,6 +25,7 @@ import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
 import { ReportPreview } from "@/components/fieldJob/ReportPreview";
+import { roofTypeOf } from "@/lib/fieldReports/jobContext";
 import { notifyFieldReport } from "@/lib/fieldReports/notify";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
@@ -482,6 +483,9 @@ export default function FieldJobPage() {
   // A defect opened from the list (or "new"): its own screen, everything for that defect.
   const defectOpen = defectParam ? (defectParam === "new" ? null : defects.find((d) => d.id === defectParam) ?? undefined) : undefined;
   if (defectParam && (defectParam === "new" ? canEdit : defectOpen)) {
+    // What this page already knows about the roof. The office's title and details are only read here for the roof type, never sent to the AI.
+    const others = defects.filter((d) => d.id !== defectParam).map((d) => [d.title, d.found].filter(Boolean).join(": "));
+    const jobRoof = roofTypeOf([others.join("\n"), parsed.notes.join("\n"), job.title, job.details]);
     return (
       <div className="text-[var(--doc-ink)]">
         <div className="-mx-4 -mt-6 mb-4 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
@@ -505,7 +509,8 @@ export default function FieldJobPage() {
             srcFor={srcFor}
             onOpenPhoto={openPhoto}
             onSave={saveDefect}
-            onWriteUp={process.env.WRITE_UP_ON ? (d) => api.writeUpDefect(estimateId, d, actionLabel === "Corrected") : undefined}
+            onWriteUp={process.env.WRITE_UP_ON ? (d, roof) => api.writeUpDefect(estimateId, d, actionLabel === "Corrected", { roof, otherDefects: others, scope: parsed.notes }) : undefined}
+            jobRoof={jobRoof}
             onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id), ["defects", "photos"])}
             onAddPhotos={(defectId, tag, files) =>
               run("photo", async () => {

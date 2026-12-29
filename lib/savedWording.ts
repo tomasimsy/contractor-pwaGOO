@@ -90,11 +90,19 @@ const SEARCH = SAVED_WORDING.map((w) => split(`${w.title} ${w.words}`).filter((x
 /** "boot" finds "boots" and the other way round. */
 const same = (typed: string, word: string) => word.startsWith(typed) || (word.length > 3 && typed.startsWith(word));
 
-/** Best matches first; a tie keeps the list's order. */
-export function matchSavedWording(typed: string, limit = 3): SavedWording[] {
+/** Groups that only fit one kind of roof. Gutters, walls and edge metal fit any. */
+const ROOF_GROUPS = new Set(["Shingle roof and decking", "Metal roof", "Single-ply (TPO / PVC)", "Built-up roof (BUR)"]);
+
+/**
+ * Best matches first; a tie keeps the list's order. With a known roof
+ * (`roofGroup`), wording for this roof goes first and wording for other kinds
+ * last, so "hole" on a TPO job offers the membrane patch, not the metal one.
+ */
+export function matchSavedWording(typed: string, limit = 3, roofGroup?: string | null): SavedWording[] {
   const words = split(typed).filter((w) => !COMMON.has(w));
   return SAVED_WORDING.map((w, i) => ({ w, score: words.filter((t) => SEARCH[i].some((s) => same(t, s))).length }))
     .filter((x) => x.score > 0)
+    .map((x) => ({ ...x, score: x.score + (!roofGroup || !ROOF_GROUPS.has(x.w.group) ? 0 : x.w.group === roofGroup ? 1.5 : -1.5) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.w);
