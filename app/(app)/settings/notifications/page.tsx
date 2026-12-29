@@ -19,16 +19,16 @@ export default function NotificationSettingsPage() {
     <PageContainer>
       <PageHeader howItWorks={HOW_IT_WORKS.notifications}
         title="Notifications"
-        description="Get a push notification on this device the moment a customer signs an estimate."
+        description="Get alerts from the app on this device."
       />
 
       <div className="max-w-md rounded-xl border border-border bg-card p-4">
         <div className="flex items-start gap-3">
           <BellRing className="mt-0.5 size-5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
-            <div className="font-medium text-foreground">Estimate signed alerts</div>
+            <div className="font-medium text-foreground">Alerts on this device</div>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Notifies every staff member on their own device when a customer signs an estimate — no need to keep checking back.
+              Customer approvals, field reports, new jobs and the weekly summary.
             </p>
 
             <div className="mt-3">
@@ -39,7 +39,7 @@ export default function NotificationSettingsPage() {
                 </p>
               )}
               {state === "denied" && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger">
                   Notifications are blocked for this site in your browser settings. Enable them there, then reload this page.
                 </p>
               )}
@@ -62,7 +62,7 @@ export default function NotificationSettingsPage() {
                   </button>
                 </div>
               )}
-              {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+              {error && <p className="mt-2 text-sm text-danger">{error}</p>}
             </div>
           </div>
         </div>

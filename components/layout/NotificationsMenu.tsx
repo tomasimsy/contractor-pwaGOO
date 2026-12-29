@@ -1,20 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, BellRing, BellOff } from "lucide-react";
 import { usePushNotifications } from "@/lib/hooks/usePushNotifications";
 
 /** No in-app notification feed exists yet (still true — this dropdown
  * has no unread list, on purpose, rather than fake items). What it DOES
- * do now: double as the quick-access control for the one real
- * notification source this app has — Web Push for "a customer signed
- * an estimate" (lib/push/sendPush.ts). Same enable/disable logic as
+ * do now: double as the quick-access control for Web Push on this
+ * device. One switch covers every alert the app sends
+ * (lib/push/sendPush.ts callers). Same enable/disable logic as
  * Settings > Notifications (usePushNotifications), just reachable from
  * the header without navigating away. */
 export function NotificationsMenu() {
   const [open, setOpen] = useState(false);
   const { state, error, enable, disable } = usePushNotifications();
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const badge =
     state === "enabled" ? { Icon: BellRing, label: "On" } : state === "denied" ? { Icon: BellOff, label: "Blocked" } : null;
@@ -22,6 +35,7 @@ export function NotificationsMenu() {
   return (
     <div className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="true"
@@ -32,7 +46,7 @@ export function NotificationsMenu() {
         <Bell className="size-4" aria-hidden="true" />
         {badge && (
           <span
-            className={`absolute right-1 top-1 size-1.5 rounded-full ${state === "enabled" ? "bg-primary" : "bg-destructive"}`}
+            className={`absolute right-1 top-1 size-1.5 rounded-full ${state === "enabled" ? "bg-primary" : "bg-danger"}`}
             aria-hidden="true"
           />
         )}
@@ -45,8 +59,8 @@ export function NotificationsMenu() {
             <div className="border-b border-border px-4 py-3 text-xs font-semibold text-popover-foreground">Notifications</div>
 
             <div className="px-4 py-3">
-              <p className="text-xs font-medium text-popover-foreground">Estimate signed alerts</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Get notified on this device the moment a customer signs an estimate.</p>
+              <p className="text-xs font-medium text-popover-foreground">Alerts on this device</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Customer approvals, field reports, new jobs and the weekly summary.</p>
 
               <div className="mt-2.5">
                 {state === "loading" && <p className="text-[11px] text-muted-foreground">Checking this device…</p>}
@@ -54,7 +68,7 @@ export function NotificationsMenu() {
                   <p className="text-[11px] text-muted-foreground">This browser doesn&apos;t support push notifications.</p>
                 )}
                 {state === "denied" && (
-                  <p className="text-[11px] text-destructive">
+                  <p className="text-[11px] text-danger">
                     Blocked in your browser settings. Enable notifications for this site there, then reload.
                   </p>
                 )}
@@ -77,7 +91,7 @@ export function NotificationsMenu() {
                     </button>
                   </div>
                 )}
-                {error && <p className="mt-1.5 text-[11px] text-destructive">{error}</p>}
+                {error && <p className="mt-1.5 text-[11px] text-danger">{error}</p>}
               </div>
             </div>
 
