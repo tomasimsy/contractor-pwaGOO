@@ -49,12 +49,17 @@ export default function FieldReportPage() {
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
+    // Name the key on every join: estimates and projects point at each other
+    // (project_id, legacy_estimate_id), and estimate_team_members points at
+    // profiles four times. An unnamed join is refused by the database API.
     const { data: e, error: eErr } = await supabase
       .from("estimates")
-      .select("id, company_id, estimate_number, title, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects(address, start_date)")
+      .select("id, company_id, estimate_number, title, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address, start_date)")
       .eq("id", id)
       .maybeSingle();
-    if (eErr || !e) { setError(eErr?.message ?? "Estimate not found."); return; }
+    if (eErr) console.error("field report load failed", eErr);
+    if (eErr || !e) { setError(eErr ? "This report could not be loaded. Check your connection and try again." : "This estimate was deleted or is not in your company."); return; }
+    setError(null);
     setEst(e as Record<string, unknown>);
     const companyId = (e as { company_id: string }).company_id;
     const [settings, cs, d, p, t] = await Promise.all([
@@ -62,7 +67,7 @@ export default function FieldReportPage() {
       supabase.from("company_settings").select("inspection_disclaimer").eq("company_id", companyId).maybeSingle(),
       supabase.from("field_job_defects").select("id, title, found, corrected, created_at").eq("estimate_id", id).is("deleted_at", null).order("created_at"),
       supabase.from("estimate_photos").select("id, storage_path, photo_type, defect_id").eq("estimate_id", id).is("deleted_at", null).order("created_at"),
-      supabase.from("estimate_team_members").select("user_id, profiles(full_name)").eq("estimate_id", id).is("deleted_at", null).limit(1),
+      supabase.from("estimate_team_members").select("user_id, profiles!estimate_team_members_user_id_fkey(full_name)").eq("estimate_id", id).is("deleted_at", null).limit(1),
     ]);
     if (settings) setCompany({ name: settings.company_name, phone: settings.company_phone, email: settings.company_email });
     setDisclaimer(((cs.data as { inspection_disclaimer?: string | null } | null)?.inspection_disclaimer ?? "").trim() || null);
@@ -128,7 +133,15 @@ export default function FieldReportPage() {
     else setMailNote(res.error ?? "Could not send.");
   }
 
-  if (error && !est) return <p className="p-6 text-sm text-danger">{error}</p>;
+  if (error && !est) return (
+    <div className="p-6 text-sm">
+      <p role="alert" className="text-danger">{error}</p>
+      <div className="mt-3 flex items-center gap-4">
+        <button type="button" onClick={() => void load()} className="h-9 rounded-md border border-border bg-card px-3 font-medium hover:bg-muted">Try again</button>
+        <Link href="/estimates" className="tap-area font-medium text-muted-foreground hover:text-foreground">All estimates</Link>
+      </div>
+    </div>
+  );
   if (!est) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
 
   const photoGrid = (list: Photo[]) => {
