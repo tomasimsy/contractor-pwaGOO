@@ -504,6 +504,7 @@ export default function FieldJobPage() {
             srcFor={srcFor}
             onOpenPhoto={openPhoto}
             onSave={saveDefect}
+            onWriteUp={process.env.WRITE_UP_ON ? (d) => api.writeUpDefect(estimateId, d, actionLabel === "Corrected") : undefined}
             onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id), ["defects", "photos"])}
             onAddPhotos={(defectId, tag, files) =>
               run("photo", async () => {
