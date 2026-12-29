@@ -36,8 +36,9 @@ import {
 /** The property the estimate is for, as one line: the estimate's own
  * property (estimates.property_id), else its job's. Null when neither has
  * one, or when the caller cannot read properties (e.g. the customer
- * portal's anonymous link), in which case the PDF simply omits the line. */
-async function loadJobPropertyAddress(
+ * portal's anonymous link), in which case the PDF simply omits the line.
+ * Also used by the invoice PDF (staff path). */
+export async function loadJobPropertyAddress(
   supabase: SupabaseClient,
   projectId: string | null | undefined,
   estimatePropertyId?: string | null
@@ -429,7 +430,7 @@ export function renderEstimateProposalHtml(
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
         <div style="font-weight: 700; color: #111827; font-size: 12.5px;">${escapeHtml(client?.name || "No client")}</div>
         <div>${escapeHtml(client?.phone)}</div>
-        <div style="white-space: pre-line;">${escapeHtml(propertyAddress)}</div>
+        ${propertyAddress ? `<div style="margin-top: 4px; white-space: pre-line;"><span style="font-weight: 600; color: #111827;">Property:</span> ${escapeHtml(propertyAddress)}</div>` : ""}
       </div>
     </div>`;
 

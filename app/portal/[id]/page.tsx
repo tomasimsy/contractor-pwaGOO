@@ -363,7 +363,9 @@ export default async function CustomerPortalPage({
                 <p className={sectionTitle}>Prepared For</p>
                 <p className="mb-0.5 text-[12.5px] font-bold text-[#1f2429]">{client?.name || "—"}</p>
                 {client?.phone && <p>{client.phone}</p>}
-                {payload?.property_address && <p className="whitespace-pre-line">{payload.property_address}</p>}
+                {payload?.property_address && (
+                  <p className="mt-1 whitespace-pre-line"><span className="font-semibold text-[#1f2429]">Property:</span> {payload.property_address}</p>
+                )}
               </div>
             </div>
           )}
@@ -436,6 +438,9 @@ export default async function CustomerPortalPage({
               {client?.phone && <p>{client.phone}</p>}
               {client?.email && <p>{client.email}</p>}
               {client?.address && <p>{client.address}</p>}
+              {payload?.property_address && (
+                <p className="mt-1.5 whitespace-pre-line"><span className="font-semibold text-[#1f2429]">Property:</span> {payload.property_address}</p>
+              )}
             </div>
             )}
             <div className="flex-1">
