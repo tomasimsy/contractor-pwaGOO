@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertPair, parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
+import { SAVED_WORDING, matchSavedWording, insertPair, parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 
 describe("field shorthand", () => {
@@ -69,5 +69,23 @@ describe("labor / travel lines", () => {
   it("leave Rates & hours alone when no lines", () => {
     const base = { ...defaultRates(1), laborHours: 3 };
     expect(sheetRates(parseSheet("m 10", catalogItem), base)).toEqual(base);
+  });
+});
+
+describe("saved wording", () => {
+  it("finds a defect from a short description, best match first", () => {
+    expect(matchSavedWording("boot cracked")[0].title).toBe("Pipe boot defect");
+    expect(matchSavedWording("ponding")[0].title).toBe("Standing water");
+    expect(matchSavedWording("rotted plywood")[0].title).toBe("Soft decking");
+    expect(matchSavedWording("nail pops")[0].title).toBe("Exposed fasteners");
+  });
+  it("offers nothing for blank, generic or unknown text", () => {
+    for (const t of ["", "ro", "roof defect", "skylight"]) expect(matchSavedWording(t)).toEqual([]);
+  });
+  it("has both done and recommended wording, without prefixes", () => {
+    for (const w of SAVED_WORDING) {
+      expect(w.found + w.corrected + w.recommended).not.toMatch(/Defect:|Fix:/);
+      expect(w.recommended).not.toMatch(/\b(installed|sealed|applied|cleaned|cleared|reseated)\b/i);
+    }
   });
 });

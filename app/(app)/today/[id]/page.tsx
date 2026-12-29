@@ -228,7 +228,7 @@ export default function FieldJobPage() {
       await refresh(["defects"]);
       return id;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That didn't save. Try again.");
+      setError(!navigator.onLine ? "No signal. Keep this screen open and tap Save when you're back online." : err instanceof Error ? err.message : "That didn't save. Try again.");
       return null;
     } finally {
       setBusy(null);
@@ -504,6 +504,7 @@ export default function FieldJobPage() {
             srcFor={srcFor}
             onOpenPhoto={openPhoto}
             onSave={saveDefect}
+            onWriteUp={process.env.WRITE_UP_ON ? (d) => api.writeUpDefect(estimateId, d, actionLabel === "Corrected") : undefined}
             onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id), ["defects", "photos"])}
             onAddPhotos={(defectId, tag, files) =>
               run("photo", async () => {

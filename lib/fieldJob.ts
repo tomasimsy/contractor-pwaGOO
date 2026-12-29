@@ -263,6 +263,19 @@ export function fieldJobApi(supabase: SupabaseClient) {
       return data as string;
     },
 
+    /** An AI draft of the defect's wording (lib/fieldReports/writeUp.ts). Saves nothing. */
+    async writeUpDefect(estimateId: string, d: { title: string; found: string; corrected: string }, service: boolean): Promise<{ title: string; found: string; corrected: string }> {
+      if (!navigator.onLine) throw new Error("No signal. Use saved wording, or write it up later.");
+      const res = await fetch("/api/field-jobs/write-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estimateId, title: d.title, found: d.found, corrected: d.corrected, service }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Couldn't write that up. Try again, or type it in.");
+      return body;
+    },
+
     async deleteDefect(estimateId: string, id: string): Promise<void> {
       const { error } = await supabase.rpc("field_job_delete_defect", { p_estimate_id: estimateId, p_id: id });
       if (error) fail(error.message);

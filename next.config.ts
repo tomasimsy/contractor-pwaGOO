@@ -57,6 +57,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // On/off only, never the key: shows the "Write it up" button once
+  // GROQ_API_KEY is set. Read at build time, so adding the key needs a redeploy.
+  env: { WRITE_UP_ON: process.env.GROQ_API_KEY ? "1" : "" },
   // @sparticuz/chromium's own code locates its bin/ folder via a path
   // relative to ITS OWN file location inside node_modules. If Next's
   // compiler bundles/relocates that code into a shared chunk (which
