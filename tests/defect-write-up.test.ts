@@ -7,14 +7,18 @@ const reply = (content: string, status = 200) =>
 
 describe("write it up", () => {
   it("never claims a repair the agent didn't write", () => {
-    const d = checkDraft(input, { title: "Cracked pipe boots", found: "2 pipe boots are cracked.", corrected: "Replaced both boots." });
+    const d = checkDraft(input, { title: "Cracked pipe boots", found: "2 pipe boots are cracked.", corrected: "Replaced both boots." }, true);
     expect(d).toEqual({ title: "Cracked pipe boots", found: "2 pipe boots are cracked.", corrected: "" });
   });
   it("rejects numbers the agent never typed, and incomplete drafts", () => {
-    expect(checkDraft(input, { title: "Boots", found: "3 pipe boots are cracked.", corrected: "" })).toBeNull();
-    expect(checkDraft(input, { title: "Boots", found: "", corrected: "" })).toBeNull();
-    expect(checkDraft({ ...input, corrected: "replaced" }, { title: "Boots", found: "Cracked.", corrected: " " })).toBeNull();
-    expect(checkDraft(input, null)).toBeNull();
+    expect(checkDraft(input, { title: "Boots", found: "3 pipe boots are cracked.", corrected: "" }, true)).toBeNull();
+    expect(checkDraft(input, { title: "Boots", found: "", corrected: "" }, true)).toBeNull();
+    expect(checkDraft({ ...input, corrected: "replaced" }, { title: "Boots", found: "Cracked.", corrected: " " }, true)).toBeNull();
+    expect(checkDraft(input, null, true)).toBeNull();
+  });
+  it("allows a suggested repair on bids and inspections", () => {
+    const d = checkDraft(input, { title: "Cracked pipe boots", found: "2 pipe boots are cracked.", corrected: "Install new pipe boots." }, false);
+    expect(d?.corrected).toBe("Install new pipe boots.");
   });
   it("asks for a recommendation, not finished work, off a Service job", () => {
     expect(systemPrompt(true)).toContain("already done");

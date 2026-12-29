@@ -75,6 +75,7 @@ describe("labor / travel lines", () => {
 describe("saved wording", () => {
   it("finds a defect from a short description, best match first", () => {
     expect(matchSavedWording("boot cracked")[0].title).toBe("Pipe boot defect");
+    expect(matchSavedWording("lifted shingles")[0].title).toBe("Lifted shingles");
     expect(matchSavedWording("ponding")[0].title).toBe("Standing water");
     expect(matchSavedWording("rotted plywood")[0].title).toBe("Soft decking");
     expect(matchSavedWording("nail pops")[0].title).toBe("Exposed fasteners");
