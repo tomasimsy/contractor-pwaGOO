@@ -248,3 +248,8 @@ body {
     font-size: 16px;
   }
 }
+
+/* Hint text in empty fields is italic everywhere, so it never reads as something already filled in. */
+::placeholder {
+  font-style: italic;
+}
