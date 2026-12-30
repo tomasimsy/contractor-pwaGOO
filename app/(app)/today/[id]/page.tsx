@@ -30,6 +30,7 @@ import { notifyFieldReport } from "@/lib/fieldReports/notify";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
+import { plainError } from "@/lib/plainError";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
 import { hoursLine, parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
@@ -49,6 +50,16 @@ import { dayOfLabel, toLocalDate, withLabel } from "@/lib/fieldDay";
 const EYEBROW = "text-[12px] font-bold uppercase tracking-[0.07em] text-[var(--doc-muted)]";
 const PRIMARY =
   "inline-flex min-h-12 items-center justify-center rounded-[10px] bg-[var(--doc-accent)] px-5 text-[16px] font-bold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-60";
+/** An unposted note stays on this phone, so a lost signal or leaving the page doesn't lose it. */
+const noteKey = (estimateId: string) => `field-note:${estimateId}`;
+function readNote(estimateId: string): string {
+  try {
+    return localStorage.getItem(noteKey(estimateId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 const ROW = "flex min-h-[52px] w-full items-center gap-3 border-b border-[var(--doc-line)] py-2 text-left";
 
 type Section = "photos" | "notes" | "expenses";
@@ -134,7 +145,17 @@ export default function FieldJobPage() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNoteText] = useState(() => (typeof window === "undefined" ? "" : readNote(estimateId)));
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const setNote = (text: string) => {
+    setNoteText(text);
+    try {
+      if (text) localStorage.setItem(noteKey(estimateId), text);
+      else localStorage.removeItem(noteKey(estimateId));
+    } catch {
+      // Private mode or full storage: typing still works, it just isn't kept.
+    }
+  };
   const [viewer, setViewer] = useState<number | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<FieldExpense | null>(null);
@@ -283,6 +304,8 @@ export default function FieldJobPage() {
   // Rates & hours stay editable for the field agent even while the tally is hidden (owner, Dec 21).
   const canEditRates = job.canAddExpense && sheet.canEdit;
   const canEdit = job.canAddExpense;
+  // Crew never see costs: the report summary (scope + dollars) is for the agent and the office.
+  const shownNotes = canEdit ? notes : notes.filter((n) => !/^Total: \$/m.test(n.body));
   const crewLine = others.length ? withLabel(job.crew, [myName ?? ""]) : null;
   const clientFirst = job.clientName?.trim().split(/\s+/)[0] || null;
   const reportState = report && sheet.canEdit ? reportStatus(report, job.status) : null;
@@ -473,7 +496,7 @@ export default function FieldJobPage() {
             </div>
           </>
         )}
-        {canEditRates && <RatesDialog open={ratesOpen} rates={sheet.rates} onClose={() => setRatesOpen(false)} onSave={(r) => { sheet.setRates(r); setRatesOpen(false); }} />}
+        {canEditRates && <RatesDialog open={ratesOpen} rates={sheet.rates} fromScope={parsed} onClose={() => setRatesOpen(false)} onSave={(r) => { sheet.setRates(r); setRatesOpen(false); }} />}
         <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
         {toast}
       </div>
@@ -681,15 +704,25 @@ export default function FieldJobPage() {
           e.preventDefault();
           const body = note.trim();
           if (!body) return;
+          setNoteError(null);
           void run("note", async () => {
-            await api.addNote(estimateId, body);
+            try {
+              await api.addNote(estimateId, body);
+            } catch (err) {
+              // Shown under the box, not at the top of the page where the agent can't see it.
+              setNoteError(navigator.onLine ? `Not posted. ${plainError(err, "Your note is kept on this phone. Tap Post to try again.")}` : "No signal. Your note is kept on this phone. Tap Post when you're back online.");
+              return;
+            }
             setNote("");
           }, ["notes"]);
         }}
       >
         <input
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setNoteError(null);
+          }}
           placeholder="Add a note…"
           aria-label="New note"
           className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[15px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
@@ -698,7 +731,8 @@ export default function FieldJobPage() {
           {busy === "note" ? "…" : "Post"}
         </button>
       </form>
-      {notes.map((n) => (
+      {noteError && <p role="alert" className="mt-1.5 text-[13px] text-[var(--doc-danger)]">{noteError}</p>}
+      {shownNotes.map((n) => (
         <div key={n.id} className="mt-2 border-t border-[var(--doc-line)] pt-2">
           <div className="text-[12.5px] text-[var(--doc-muted)]">
             <b className="font-semibold text-[var(--doc-ink)]">{n.mine ? "You" : n.author}</b> · {when(n.createdAt)}
@@ -751,7 +785,7 @@ export default function FieldJobPage() {
   const folds = (
     <div className={phase === "before" ? "" : `mt-5 border-t border-[var(--doc-line)] ${brief ? "lg:mt-0 lg:border-t-0" : ""}`}>
       {phase !== "before" && fold("photos", "Photos", jobPhotos.length ? String(jobPhotos.length) : "", photosBody)}
-      {fold("notes", "Notes", notes.length ? String(notes.length) : "", notesBody)}
+      {fold("notes", "Notes", shownNotes.length ? String(shownNotes.length) : "", notesBody)}
       {canEdit && fold("expenses", "Expenses", expenses.length ? money(expenseTotal) : "", expensesBody)}
       {canEditRates && phase !== "before" && !showMoney && (
         <button type="button" onClick={() => setRatesOpen(true)} className={ROW}>
@@ -904,7 +938,7 @@ export default function FieldJobPage() {
       {canEditRates && (
         <RatesDialog
           open={ratesOpen}
-          rates={sheet.rates}
+          rates={sheet.rates} fromScope={parsed}
           onClose={() => setRatesOpen(false)}
           onSave={(r) => {
             sheet.setRates(r);
