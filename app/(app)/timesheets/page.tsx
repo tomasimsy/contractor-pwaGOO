@@ -270,7 +270,9 @@ function TimesheetsContent() {
         } else {
           const active = list.filter((e) => e.isActive);
           setEmployees(active);
-          setEmployeeId((prev) => prev || active[0]?.id || "");
+          // Someone on payroll starts on their own record; everyone else on the first in the list.
+          const own = isOffice ? undefined : active.find((e) => e.profileId === profile.userId);
+          setEmployeeId((prev) => prev || own?.id || active[0]?.id || "");
         }
       } catch (err) {
         if (!cancelled) setError(plainError(err, "Couldn't load timesheets. Check your connection and refresh the page."));

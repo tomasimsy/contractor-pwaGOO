@@ -167,6 +167,12 @@ export function tally(p: ParsedSheet, r: Rates): Tally {
   return { materials, labor, travel, total: round2(materials + labor + travel) };
 }
 
+/** Puts one more line at the end of the sheet, so the agent doesn't have to remember the shorthand. */
+export function addSheetLine(body: string, line: string): string {
+  const text = body.trimEnd();
+  return text ? `${text}\n${line}` : line;
+}
+
 export function money(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }

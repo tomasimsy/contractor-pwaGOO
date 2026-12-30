@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
+import { addSheetLine, parseSheet, sheetRates, summaryText, tally, defaultRates, parseRates } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 
 describe("field shorthand", () => {
@@ -63,5 +63,15 @@ describe("labor / travel lines", () => {
   it("leave Rates & hours alone when no lines", () => {
     const base = { ...defaultRates(1), laborHours: 3 };
     expect(sheetRates(parseSheet("m 10", catalogItem), base)).toEqual(base);
+  });
+});
+
+describe("addSheetLine", () => {
+  it("puts a button's line on its own row, and the parser reads it", () => {
+    const body = addSheetLine(addSheetLine("Replaced boot\n\n", "m 86.40"), "labor 3");
+    expect(body).toBe("Replaced boot\nm 86.40\nlabor 3");
+    const p = parseSheet(body, catalogItem);
+    expect([p.materials, p.laborHours, p.notes]).toEqual([86.4, 3, ["Replaced boot"]]);
+    expect(addSheetLine("", "travel 1.5")).toBe("travel 1.5");
   });
 });

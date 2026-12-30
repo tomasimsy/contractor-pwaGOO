@@ -4,6 +4,7 @@
  * Clock in and out on this job from the job page's action bar, using the
  * existing timesheet (TimeEntryService). Renders inline (status over a link). Shown only to
  * a login with its own employee record (crew, or a field agent who is also on payroll).
+ * The state lives in useFieldClock, so the page can ask about the clock on Mark done.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -18,7 +19,7 @@ function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-export function FieldClockBar({ estimateId }: { estimateId: string }) {
+export function useFieldClock(estimateId: string) {
   const { profile } = useAuth();
   const { employeeService, timeEntryService } = useServices();
   const [employee, setEmployee] = useState<Employee | null>(null);
@@ -43,8 +44,7 @@ export function FieldClockBar({ estimateId }: { estimateId: string }) {
     void load();
   }, [load]);
 
-  if (!employee || !profile?.companyId) return null;
-  const elsewhere = shift && shift.estimateId !== estimateId;
+  const elsewhere = !!shift && shift.estimateId !== estimateId;
 
   async function act() {
     if (!employee || !profile?.companyId) return;
@@ -74,6 +74,11 @@ export function FieldClockBar({ estimateId }: { estimateId: string }) {
     }
   }
 
+  return { onPayroll: !!employee && !!profile?.companyId, shift, elsewhere, busy, error, act };
+}
+
+export function FieldClockBar({ clock: { onPayroll, shift, elsewhere, busy, error, act } }: { clock: ReturnType<typeof useFieldClock> }) {
+  if (!onPayroll) return null;
   const label = error ?? (elsewhere ? "On another job" : shift?.startedAt ? `In ${clock(shift.startedAt)}` : null);
   const action = elsewhere ? "Timesheet" : busy ? "…" : shift ? "Clock out" : "Clock in";
   const inner = (

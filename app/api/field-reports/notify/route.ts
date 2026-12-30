@@ -70,12 +70,28 @@ export async function POST(request: NextRequest) {
     if (event === "submitted") {
       if (!teamIds.includes(user.id)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
       // The note first: the report must not read as submitted while something is missing.
+      let oldSummaries: string[] = [];
       if (typeof body.summary === "string" && body.summary.trim()) {
+        // Summaries from earlier submits, replaced below. One the office edited (updated_at set) stays.
+        const { data: old } = await admin
+          .from("estimate_notes")
+          .select("id")
+          .eq("estimate_id", estimateId)
+          .in("created_by", teamIds)
+          .like("body", "Report summary\n%Total: $%")
+          .is("updated_at", null)
+          .is("deleted_at", null);
+        oldSummaries = (old ?? []).map((n: { id: string }) => n.id);
         const { error } = await supabase.rpc("field_job_add_note", { p_estimate_id: estimateId, p_body: body.summary });
         if (error) throw new Error(error.message);
       }
       const { error: subErr } = await supabase.rpc("field_job_submit_report", { p_estimate_id: estimateId });
       if (subErr) throw new Error(subErr.message);
+      // Only now that the new one is in. A leftover copy is harmless, so a failure here doesn't fail the submit.
+      if (oldSummaries.length) {
+        const { error: oldErr } = await admin.from("estimate_notes").update({ deleted_at: new Date().toISOString(), deleted_by: user.id }).in("id", oldSummaries);
+        if (oldErr) console.error("old report summary not removed", oldErr);
+      }
       const fill = await fillEstimateFromReport(admin, estimateId, me.company_id).catch((e) => { console.error("field report fill failed", e); return null; });
       const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", me.company_id);
       targets = (people ?? [])
