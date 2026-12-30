@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSheet, sheetRates, defaultRates, tally } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 import { reportQuoteLines } from "@/lib/quickQuote";
-import { defectAreaRows, planAreaUpdates, type AreaText, type Written } from "@/lib/fieldReports/defectAreas";
+import { defectAreaRows, planAreaUpdates, planReportNotes, reportNotes, type AreaText, type Written } from "@/lib/fieldReports/defectAreas";
 
 describe("submit fills the estimate", () => {
   it("turns the Scope sheet into one line per entry plus labor and travel, matching the office summary total", () => {
@@ -71,5 +71,53 @@ describe("submitting again", () => {
   it("never clears a location the office typed, and does nothing when nothing changed", () => {
     expect(planAreaUpdates([defect], [area({ location: "NE corner" })], log).updates[0].changes).not.toHaveProperty("location");
     expect(planAreaUpdates([{ id: "d1", title: "Cracked boot", found: "split", corrected: "Replace it" }], [area()], log).updates).toEqual([]);
+  });
+});
+
+describe("removed defects and areas", () => {
+  const area = { id: "a1", area_name: "Boot", defect: "Boot", location: null, corrective_action: null, sequence_number: 1, updated_by: null, area_total: 0 };
+  const log = new Map([["a1", { defect_id: "d1", area_name: "Boot", defect: "Boot", corrective_action: null }]]);
+  const d = { id: "d1", title: "Boot", found: null, corrected: null };
+
+  it("takes an area off when the agent removed its defect, unless the office priced or reworded it", () => {
+    expect(planAreaUpdates([], [area], log).stale).toEqual(["a1"]);
+    expect(planAreaUpdates([d], [area], log).stale).toEqual([]);
+    expect(planAreaUpdates([], [{ ...area, area_total: 50 }], log).stale).toEqual([]);
+    expect(planAreaUpdates([], [{ ...area, defect: "Office words" }], log).stale).toEqual([]);
+    expect(planAreaUpdates([], [area], new Map()).stale).toEqual([]);
+  });
+  it("does not bring back an area the office removed", () => {
+    expect(planAreaUpdates([d], [{ ...area, deleted_at: "2026-12-30" }], log)).toMatchObject({ updates: [], fresh: [], matched: [], stale: [] });
+  });
+});
+
+describe("defects on a standard estimate", () => {
+  const defect = { id: "d1", title: "Open seam", found: "Seam split.", corrected: "Resealed." };
+  const notes = reportNotes([defect], "Clean gutters", "Corrected");
+  const seam = notes[1];
+  const line = (o: Record<string, unknown> = {}) => ({ name: seam.name, description: seam.description, category: "other", unitPrice: 0, groupName: "From field report", ...o });
+
+  it("labels what was found and the repair, and leaves blanks out", () => {
+    expect(notes.map((n) => [n.name, n.description])).toEqual([["Scope of work", "Clean gutters"], ["Open seam", "Found: Seam split.\nCorrected: Resealed."]]);
+    expect(reportNotes([{ title: "Rust", found: null, corrected: null }], " ", "Corrected")).toEqual([{ id: "", name: "Rust", description: null }]);
+  });
+  it("adds each once and replaces only Submit's own price lines", () => {
+    const labor = line({ name: "Labor", description: null, category: "labor", unitPrice: 55 });
+    const own = line({ name: "Siding", category: "material", groupName: null });
+    const { kept, fresh } = planReportNotes([seam], [labor, own], []);
+    expect([kept, fresh]).toEqual([[own], [seam]]);
+    expect(planReportNotes([seam], [line()], [seam])).toMatchObject({ kept: [line()], fresh: [] });
+  });
+  it("updates wording, keeps the office's price and words", () => {
+    const next = { ...seam, name: "Split seam", description: "Found: Worse." };
+    expect(planReportNotes([next], [line({ unitPrice: 300, category: "material" })], [seam]).kept).toEqual([line({ unitPrice: 300, category: "material", name: "Split seam", description: "Found: Worse." })]);
+    const edited = planReportNotes([next], [line({ description: "Office words" })], [seam]);
+    expect(edited.kept[0]).toMatchObject({ name: "Split seam", description: "Office words" });
+    expect(planReportNotes([seam], edited.kept, edited.record).kept[0]).toMatchObject({ name: "Open seam", description: "Office words" });
+  });
+  it("does not bring back a line the office removed, and drops one the agent removed", () => {
+    expect(planReportNotes([seam], [], [seam])).toMatchObject({ kept: [], fresh: [] });
+    expect(planReportNotes([], [line()], [seam]).kept).toEqual([]);
+    expect(planReportNotes([], [line({ unitPrice: 300 })], [seam]).kept).toHaveLength(1);
   });
 });

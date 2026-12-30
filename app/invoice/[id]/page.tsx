@@ -6,7 +6,7 @@ import { calculateSubtotal, calculateInvoiceTotal, calculateRemainingBalance, de
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { displayDate } from "@/lib/formatDate";
-import { customerCompany, joinFilled } from "@/lib/customerView";
+import { customerCompany, isNoteLine, joinFilled } from "@/lib/customerView";
 
 /**
  * PUBLIC customer invoice page — deliberately OUTSIDE the app/(app)
@@ -196,15 +196,17 @@ export default async function PublicInvoicePage({
               ) : (
                 lineItems.map((item) => (
                   <tr key={item.id} className="align-top">
-                    <td className="px-2 py-1.5">
+                    <td className="px-2 py-1.5" colSpan={isNoteLine(item) ? 4 : undefined}>
                       <div className="font-semibold">{item.name}</div>
                       {item.description && !item.description.startsWith("change-order:") && (
-                        <div className="text-[11px] leading-snug text-[var(--inv-muted)]">{item.description}</div>
+                        <div className="whitespace-pre-line text-[11px] leading-snug text-[var(--inv-muted)]">{item.description}</div>
                       )}
                     </td>
+                    {!isNoteLine(item) && <>
                     <td className="px-2 py-1.5 text-right tabular-nums text-[var(--inv-muted)]">{item.quantity ?? 0}</td>
                     <td className="px-2 py-1.5 text-right tabular-nums text-[var(--inv-muted)]">{money(item.unit_price ?? 0)}</td>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(item.total ?? 0)}</td>
+                    </>}
                   </tr>
                 ))
               )}

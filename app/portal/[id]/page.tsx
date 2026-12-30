@@ -10,7 +10,7 @@ import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/servic
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { displayDate } from "@/lib/formatDate";
-import { areaQuantity, customerCompany, customerGroupName, isOtherAddress, joinFilled, photosNotInAreas } from "@/lib/customerView";
+import { areaQuantity, customerCompany, customerGroupName, isNoteLine, isOtherAddress, joinFilled, photosNotInAreas } from "@/lib/customerView";
 import { portalPhotoUrl } from "@/lib/portalImages";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
 import { TotalApprovalCard } from "@/components/portal/TotalApprovalCard";
@@ -325,17 +325,19 @@ export default async function CustomerPortalPage({
   // its category and description), qty, unit, price, total.
   const lineRow = (item: { id: string; name?: string; category?: string | null; description?: string; quantity?: number; unit?: string | null; unit_price?: number; total?: number }) => (
     <tr key={item.id} className="align-top">
-      <td className="px-2 py-1.5">
+      <td className="px-2 py-1.5" colSpan={isNoteLine(item) ? 5 : undefined}>
         <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#1f2429]">
           {item.name}
-          {item.category && <span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span>}
+          {item.category && !isNoteLine(item) && <span className="rounded-full bg-[#EEF0EC] px-1.5 py-px text-[10px] font-medium capitalize text-[#5B6675]">{item.category}</span>}
         </div>
-        {item.description && <div className="text-[10.5px] text-[#5B6675]">{item.description}</div>}
+        {item.description && <div className="whitespace-pre-line text-[10.5px] text-[#5B6675]">{item.description}</div>}
       </td>
+      {!isNoteLine(item) && <>
       <td className="px-2 py-1.5 text-center text-[#1f2429]">{item.quantity ?? 0}</td>
       <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">{item.unit}</td>
       <td className="hidden px-2 py-1.5 text-right text-[#1f2429] sm:table-cell">{money(item.unit_price ?? 0)}</td>
       <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap text-[#1f2429]">{money(item.total ?? 0)}</td>
+      </>}
     </tr>
   );
 

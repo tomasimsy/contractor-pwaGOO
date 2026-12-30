@@ -25,6 +25,13 @@ export function customerGroupName(name: string | null | undefined): string | nul
   return name && name !== REPORT_AREA ? name : null;
 }
 
+/** A line that is only text (a defect or the scope from the field report): shown without quantity or $0.00. */
+export function isNoteLine(line: { category?: string | null; description?: string | null; unit_price?: number | null }): boolean {
+  if (line.unit_price) return false;
+  // The invoice page's data has no category.
+  return line.category === "other" || (!line.category && !!line.description?.trim());
+}
+
 /** True when two addresses differ by more than commas, spaces or capitals. */
 export function isOtherAddress(address: string | null | undefined, than: string | null | undefined): boolean {
   const plain = (a: string | null | undefined) => (a ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");

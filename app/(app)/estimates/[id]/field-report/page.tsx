@@ -7,8 +7,8 @@
  * the app chrome). No prices on this page.
  *
  * Field bid: "Copy defects into estimate" adds one roof area per defect
- * (defect -> Defect, recommended repair -> Corrective action), $0, for
- * the office to price. Defects already copied (same title in an area's
+ * (defect -> Defect, recommended repair -> Corrective action), or one line
+ * on a standard estimate, $0, for the office to price. Defects already copied (same title in an area's
  * Defect) are skipped, so a second tap does not duplicate.
  */
 
@@ -18,7 +18,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getCompanySettingsByCompanyId } from "@/lib/company";
-import { defectAreaRows } from "@/lib/fieldReports/defectAreas";
+import { REPORT_AREA, defectAreaRows, planReportNotes, reportNotes } from "@/lib/fieldReports/defectAreas";
 import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, defectActionLabel, ticketTypeOf } from "@/lib/fieldTicket";
 import { displayDate } from "@/lib/formatDate";
 import { customerCompany } from "@/lib/customerView";
@@ -55,7 +55,7 @@ export default function FieldReportPage() {
     // profiles four times. An unnamed join is refused by the database API.
     const { data: e, error: eErr } = await supabase
       .from("estimates")
-      .select("id, company_id, estimate_number, title, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address, start_date)")
+      .select("id, company_id, estimate_number, title, estimate_type, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address, start_date)")
       .eq("id", id)
       .maybeSingle();
     if (eErr) console.error("field report load failed", eErr);
@@ -102,6 +102,19 @@ export default function FieldReportPage() {
     if (!est || !profile?.companyId) return;
     setCopying(true);
     setCopyNote(null);
+    if (est.estimate_type !== "roofing") {
+      // The estimate's scope is its lines; a roof area would never show on it.
+      const { data: items, error: lErr } = await supabase
+        .from("estimate_items").select("name, description, category, unitPrice:unit_price").eq("estimate_id", id).is("deleted_at", null);
+      const { fresh } = planReportNotes(reportNotes(defects, "", actionLabel), items ?? [], []);
+      const { error: iErr } = lErr || !fresh.length ? { error: lErr } : await supabase.from("estimate_items").insert(fresh.map((n) => ({
+        estimate_id: id, company_id: est.company_id as string, category: "other", name: n.name, description: n.description,
+        quantity: 1, unit_price: 0, unit: null, total: 0, taxable: false, group_name: REPORT_AREA,
+      })));
+      setCopyNote(iErr ? iErr.message : fresh.length ? `Added ${fresh.length} line${fresh.length === 1 ? "" : "s"} at $0. Price them on the estimate.` : "Every defect is already on the estimate.");
+      setCopying(false);
+      return;
+    }
     const { data: areas, error: aErr } = await supabase
       .from("estimate_areas").select("defect, sequence_number").eq("estimate_id", id).is("deleted_at", null);
     if (aErr) { setCopyNote(aErr.message); setCopying(false); return; }

@@ -11,7 +11,7 @@ import {
 import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
 import { escapeHtml } from "@/lib/html";
-import { areaQuantity, customerCompany, customerGroupName, isOtherAddress, photosNotInAreas } from "@/lib/customerView";
+import { areaQuantity, customerCompany, customerGroupName, isNoteLine, isOtherAddress, photosNotInAreas } from "@/lib/customerView";
 import { portalLogoUrl, portalPhotoUrl } from "@/lib/portalImages";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
@@ -612,8 +612,12 @@ export function renderEstimateProposalHtml(
             ${(() => {
               type Item = { name?: string; description?: string; category?: string | null; quantity?: number; unit?: string | null; unit_price?: number; total?: number; group_name?: string | null };
               const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");
-              const hasDescriptions = (estimateItems as Item[]).some((i) => i.description?.trim());
-              const itemRow = (item: Item) => `
+              const hasDescriptions = (estimateItems as Item[]).some((i) => i.description?.trim() && !isNoteLine(i));
+              const itemRow = (item: Item) => isNoteLine(item) ? `
+                <tr>
+                  <td colspan="${hasDescriptions ? 6 : 5}"><strong>${escapeHtml(item.name)}</strong>${item.description?.trim() ? `<div style="white-space: pre-line; color: #4b5563;">${escapeHtml(item.description.trim())}</div>` : ""}</td>
+                </tr>
+              ` : `
                 <tr>
                   <td>${escapeHtml(categoryLabel(item.category))}</td>
                   <td>${escapeHtml(item.name)}</td>

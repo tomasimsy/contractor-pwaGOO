@@ -3,7 +3,7 @@ import { escapeHtml } from "@/lib/html";
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
-import { customerCompany } from "@/lib/customerView";
+import { isNoteLine, customerCompany } from "@/lib/customerView";
 import { portalLogoUrl } from "@/lib/portalImages";
 import {
   formatCurrency,
@@ -157,7 +157,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // "change-order:<id>" is the app's own marker, not a description.
     // invoices.description defaults to "0" in the database; that is blank too.
     const itemDescription = (i: { description?: string }) => (i.description?.startsWith("change-order:") ? "" : i.description?.trim() ?? "");
-    const hasDescriptions = lineItems.some((i) => itemDescription(i));
+    const hasDescriptions = lineItems.some((i) => itemDescription(i) && !isNoteLine(i));
     const billTo = [["Name", client?.name], ["Phone", client?.phone], ["Email", client?.email], ["Address", client?.address]].filter(([, v]) => v?.trim());
 
     const html = pdfDocument({
@@ -203,7 +203,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 </tr>
               </thead>
               <tbody>
-                ${lineItems.map((item) => `
+                ${lineItems.map((item) => isNoteLine(item) ? `
+                  <tr>
+                    <td colspan="${hasDescriptions ? 6 : 5}"><strong>${escapeHtml(item.name)}</strong>${itemDescription(item) ? `<div style="white-space: pre-line; color: #4b5563;">${escapeHtml(itemDescription(item))}</div>` : ""}</td>
+                  </tr>` : `
                   <tr>
                     <td>${escapeHtml(item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : "")}</td>
                     <td>${escapeHtml(item.name)}</td>
