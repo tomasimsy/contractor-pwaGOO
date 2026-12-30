@@ -106,9 +106,15 @@ export function fieldReportsApi(supabase: SupabaseClient) {
       const r = ((data ?? []) as Array<Record<string, unknown>>)[0];
       return r ? dates(r) : { submittedAt: null, returnedAt: null, returnNote: null, sentAt: null };
     },
-    async submit(estimateId: string) {
-      const { error } = await supabase.rpc("field_job_submit_report", { p_estimate_id: estimateId });
-      if (error) throw new Error(error.message);
+    /** One request submits, fills the estimate and alerts the office. Throws unless all of it reached the server. */
+    async submit(estimateId: string, summary: string | null) {
+      const res = await fetch("/api/field-reports/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estimateId, event: "submitted", summary }),
+        signal: AbortSignal.timeout(45_000),
+      }).catch(() => null);
+      if (!res?.ok) throw new Error("The report didn't go through. Check your signal, then tap Submit again.");
     },
   };
 }

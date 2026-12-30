@@ -26,7 +26,6 @@ import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJ
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
 import { ReportPreview } from "@/components/fieldJob/ReportPreview";
 import { roofTypeOf } from "@/lib/fieldReports/jobContext";
-import { notifyFieldReport } from "@/lib/fieldReports/notify";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
 import { useFieldSheet, type SaveState } from "@/components/fieldJob/useFieldSheet";
 import { useToast } from "@/components/field/Toast";
@@ -390,9 +389,9 @@ export default function FieldJobPage() {
   const officeSummary = canEditRates && (parsed.notes.length > 0 || totals.total > 0) ? summaryText(parsed, rates, totals) : null;
   const submit = () =>
     run("submit", async () => {
-      await reports.submit(estimateId);
-      if (officeSummary) await api.addNote(estimateId, `Report summary\n\n${officeSummary}`);
-      notifyFieldReport(estimateId, "submitted");
+      // The estimate is filled from the saved Scope, so typing not sent yet goes first.
+      if (!(await sheet.flush())) throw new Error("Your Scope isn't saved yet. Check it, then tap Submit again.");
+      await reports.submit(estimateId, officeSummary && `Report summary\n\n${officeSummary}`);
       showToast("Report submitted");
     });
   const statusBusy = busy?.startsWith("status:") ?? false;

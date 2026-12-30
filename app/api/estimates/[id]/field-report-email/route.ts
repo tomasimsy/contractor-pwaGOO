@@ -51,7 +51,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!result.ok) {
       return NextResponse.json({ ok: false, error: result.error }, { status: 422 });
     }
-    return NextResponse.json({ ok: true, emailId: result.emailId });
+    // The email is out, so a failure here must not read as "not sent".
+    const { error: markError } = await supabase.rpc("field_report_mark_sent", { p_estimate_id: id });
+    if (markError) console.error("field report not marked sent:", markError);
+    return NextResponse.json({ ok: true, emailId: result.emailId, marked: !markError });
   } catch (error) {
     console.error("send-email route failed:", error);
     return NextResponse.json({ ok: false, error: "Unexpected server error while sending the email." }, { status: 500 });

@@ -4,27 +4,36 @@ import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToUsers } from "@/lib/push/sendPush";
 import { hasPermission, ROLES, type Role } from "@/lib/services/permissions";
-import { fillEstimateFromReport } from "@/lib/fieldReports/fill";
+import { fillEstimateFromReport, type FillResult } from "@/lib/fieldReports/fill";
 
 /**
- * Phone alerts for field reports. Best effort: never fails the action.
+ * Submits a field report, and phone alerts for field reports.
  *
- * - "submitted": a field agent on the job submitted the report. Every
- *   office login that can edit estimates (not field agents, crew, subs
- *   or sales agents) gets "Field report submitted".
+ * - "submitted": a field agent on the job taps Submit. This one request saves
+ *   the cost summary note, marks the report submitted, fills the estimate and
+ *   alerts every office login that can edit estimates (not field agents, crew,
+ *   subs or sales agents). One request, so a lost signal can't leave the report
+ *   submitted with the estimate empty: the agent sees an error and taps again.
  * - "sent_back": the office sent the report back. The field agents on
  *   the job get "Report sent back" with the office note.
  *
  * Alerts carry only the job name, who, and the note. Never prices.
  *
- * "submitted" also fills a draft estimate from the report
- * (lib/fieldReports/fill.ts) before the office is alerted.
+ * Only a draft estimate is filled (lib/fieldReports/fill.ts). The alert says
+ * what happened to it.
  */
 type Event = "submitted" | "sent_back";
 
+/** What the office alert says about the estimate. */
+function fillText(fill: FillResult | null): string {
+  if (!fill) return "Estimate NOT filled, add it by hand";
+  if (fill.filled) return "Estimate filled, please check it";
+  return fill.reason === "not_draft" ? "Estimate already sent, not changed" : "";
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => ({}))) as { estimateId?: string; event?: string; note?: string };
+    const body = (await request.json().catch(() => ({}))) as { estimateId?: string; event?: string; note?: string; summary?: string };
     const estimateId = typeof body.estimateId === "string" ? body.estimateId : "";
     const event = body.event as Event;
     if (!estimateId || (event !== "submitted" && event !== "sent_back")) {
@@ -39,7 +48,7 @@ export async function POST(request: NextRequest) {
     // Field agents cannot read estimates or other profiles under RLS, so
     // lookups run with the service role after the caller is checked here.
     const admin = createServiceRoleClient();
-    if (!admin) return NextResponse.json({ sent: 0 });
+    if (!admin) return NextResponse.json({ error: "Server setup is incomplete" }, { status: 503 });
 
     const { data: me } = await admin.from("profiles").select("company_id, role, full_name").eq("id", user.id).single();
     const myRole = me?.role as Role | undefined;
@@ -55,25 +64,26 @@ export async function POST(request: NextRequest) {
     const teamIds = (team ?? []).map((t: { user_id: string }) => t.user_id);
 
     let targets: string[] = [];
-    let filled = false;
     let payload: { title: string; body: string; url: string };
     const job = estimate.title || "a job";
 
     if (event === "submitted") {
       if (!teamIds.includes(user.id)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-      // Only a submitted report fills the estimate.
-      const { data: report } = await admin.from("field_reports").select("submitted_at").eq("estimate_id", estimateId).maybeSingle();
-      const fill = report?.submitted_at
-        ? await fillEstimateFromReport(admin, estimateId, me.company_id).catch((e) => { console.error("field report fill failed", e); return null; })
-        : null;
-      filled = !!fill?.filled;
+      // The note first: the report must not read as submitted while something is missing.
+      if (typeof body.summary === "string" && body.summary.trim()) {
+        const { error } = await supabase.rpc("field_job_add_note", { p_estimate_id: estimateId, p_body: body.summary });
+        if (error) throw new Error(error.message);
+      }
+      const { error: subErr } = await supabase.rpc("field_job_submit_report", { p_estimate_id: estimateId });
+      if (subErr) throw new Error(subErr.message);
+      const fill = await fillEstimateFromReport(admin, estimateId, me.company_id).catch((e) => { console.error("field report fill failed", e); return null; });
       const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", me.company_id);
       targets = (people ?? [])
         .filter((p: { role: string }) => (ROLES as string[]).includes(p.role) && hasPermission(p.role as Role, "estimate", "update"))
         .map((p: { id: string }) => p.id);
       payload = {
         title: "Field report submitted",
-        body: [job, me.full_name ? `by ${me.full_name}` : "", filled ? "Estimate filled, please check it" : ""].filter(Boolean).join(" · "),
+        body: [job, me.full_name ? `by ${me.full_name}` : "", fillText(fill)].filter(Boolean).join(" · "),
         url: `/estimates/${estimateId}/field-report`,
       };
     } else {

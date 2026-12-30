@@ -6,9 +6,10 @@
  * Print / Save as PDF uses the browser's print dialog (print styles hide
  * the app chrome). No prices on this page.
  *
- * Field bid: "Copy defects into estimate" adds one roof area per defect
- * (defect -> Defect, recommended repair -> Corrective action), or one line
- * on a standard estimate, $0, for the office to price. Defects already copied (same title in an area's
+ * Submit already puts the defects on a draft estimate. Once a field bid's
+ * estimate is sent, "Copy defects" adds one roof area per
+ * defect (defect -> Defect, recommended repair -> Corrective action), or one
+ * line on a standard estimate, $0, for the office to price. Defects already copied (same title in an area's
  * Defect) are skipped, so a second tap does not duplicate.
  */
 
@@ -55,7 +56,7 @@ export default function FieldReportPage() {
     // profiles four times. An unnamed join is refused by the database API.
     const { data: e, error: eErr } = await supabase
       .from("estimates")
-      .select("id, company_id, estimate_number, title, estimate_type, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address, start_date)")
+      .select("id, company_id, estimate_number, title, status, estimate_type, field_ticket_type, project_id, clients(name, email), properties(street, city, state, zip), projects!estimates_project_id_fkey(address, start_date)")
       .eq("id", id)
       .maybeSingle();
     if (eErr) console.error("field report load failed", eErr);
@@ -91,6 +92,7 @@ export default function FieldReportPage() {
 
   const type = ticketTypeOf(est?.field_ticket_type) ?? "service";
   const actionLabel = defectActionLabel(type);
+  const isDraft = est?.status === "draft";
   const prop = est?.properties as { street?: string; city?: string; state?: string; zip?: string } | null;
   const address = prop
     ? [prop.street, prop.city, [prop.state, prop.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")
@@ -146,7 +148,7 @@ export default function FieldReportPage() {
       body: JSON.stringify(mail),
     }).then((r) => r.json()).catch(() => ({ ok: false, error: "Network error." }));
     setSending(false);
-    if (res.ok) { setMail(null); setMailNote(`Report emailed to ${mail.to || "the client"}.`); }
+    if (res.ok) { setMail(null); setMailNote(`Report emailed to ${mail.to || "the client"}.${res.marked ? "" : " Tap Mark sent in the Field reports list."}`); }
     else setMailNote(res.error ?? "Could not send.");
   }
 
@@ -189,18 +191,22 @@ export default function FieldReportPage() {
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <Link href={`/estimates/${id}`} className="tap-area text-sm font-medium text-muted-foreground hover:text-foreground">‹ Estimate</Link>
         <span className="flex-1" />
-        {type === "field_bid" && (
+        {type === "field_bid" && !isDraft && (
           <button type="button" onClick={copyIntoEstimate} disabled={copying || !defects.length} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted disabled:opacity-50">
-            {copying ? "Copying…" : "Copy defects into estimate"}
+            {copying ? "Copying…" : "Copy defects"}
           </button>
         )}
-        <button type="button" onClick={openMail} className="h-9 rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
+        <button type="button" onClick={openMail} className="order-1 h-9 sm:order-none rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
           Email to customer
         </button>
-        <button type="button" onClick={() => window.print()} className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+        <button type="button" onClick={() => window.print()} className="order-1 h-9 sm:order-none rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted">
           Print / Save PDF
         </button>
+        <Link href={`/${est.estimate_type === "roofing" ? "estimates-roof" : "estimates"}/${id}/edit?step=scope`} className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          Price it
+        </Link>
       </div>
+      {!isDraft && <p className="no-print mb-3 text-sm text-muted-foreground">This estimate is no longer a draft, so a submitted report doesn&apos;t change it. Add anything new by hand.</p>}
       {copyNote && <p className="no-print mb-3 text-sm text-muted-foreground">{copyNote}</p>}
       {mailNote && <p className="no-print mb-3 text-sm text-muted-foreground">{mailNote}</p>}
       {mail && (
