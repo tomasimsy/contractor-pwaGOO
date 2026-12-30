@@ -11,6 +11,8 @@ import {
 import { calculateDocumentTotal, sumApprovedChangeOrderRevenue } from "@/lib/services/financialCalculations";
 import { formatPropertyAddress } from "@/lib/services/propertyService";
 import { escapeHtml } from "@/lib/html";
+import { areaQuantity, customerCompany, customerGroupName, isOtherAddress, photosNotInAreas } from "@/lib/customerView";
+import { portalLogoUrl, portalPhotoUrl } from "@/lib/portalImages";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
 import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/services/areaSubtotals";
 import {
@@ -68,7 +70,7 @@ async function loadJobProjectName(supabase: SupabaseClient, projectId: string | 
  * none, so an area without filled rows renders exactly as it did before. */
 function areaLineItemsTableHtml(rows: Array<Record<string, any>>): string {
   if (rows.length === 0) return "";
-  const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "-");
+  const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");
   const cell = "padding:4px 6px; border-bottom:1px solid #eef0f2; font-size:11px; color:#374151;";
   const head = "text-align:left; font-size:10px; color:#6b7280; text-transform:uppercase; padding:4px 6px; border-bottom:1px solid #d1d5db;";
   const body = rows
@@ -76,7 +78,7 @@ function areaLineItemsTableHtml(rows: Array<Record<string, any>>): string {
       (li) => `
         <tr>
           <td style="${cell}">${escapeHtml(categoryLabel(li.category))}</td>
-          <td style="${cell}">${escapeHtml(li.name || "-")}</td>
+          <td style="${cell}">${escapeHtml(li.name)}</td>
           <td style="${cell}">${escapeHtml(li.quantity || 0)} ${escapeHtml(li.unit || "")}</td>
           <td style="${cell}">${formatCurrency(li.unit_price || 0)}</td>
           <td style="${cell} text-align:right; font-weight:600;">${formatCurrency(li.total || 0)}</td>
@@ -154,7 +156,9 @@ export interface EstimateProposalData {
 export async function loadEstimateProposalData(
   supabase: SupabaseClient,
   id: string,
-  options: { customerToken?: string | null; origin: string }
+  // forEmail: the PDF is printed on the server with no login, so pictures go
+  // through the customer link even though staff read the data.
+  options: { customerToken?: string | null; origin: string; forEmail?: boolean }
 ): Promise<EstimateProposalData | null> {
   // customerToken -> anon client with NO session, so every plain table
   // select below (RLS is company-scoped, and an anon client has no
@@ -270,13 +274,26 @@ export async function loadEstimateProposalData(
 
   const roofingAreas = rawRoofingAreas;
   const roofingAreaPhotos = rawRoofingAreaPhotos;
+
+  const imageToken: string | null = options.customerToken || (options.forEmail ? estimate.customer_token : null) || null;
+  const photoUrl = (storagePath: string) =>
+    imageToken
+      ? portalPhotoUrl(imageToken, storagePath, options.origin)
+      : `${options.origin}/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
+  company = customerCompany(company);
+  if (imageToken) company.logo_url = portalLogoUrl(imageToken, company.logo_url, options.origin);
+
+  // Rows arrive in no set order; show them in the order they were entered.
+  const byEntry = (a: Record<string, any>, b: Record<string, any>) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""));
+  estimateItems = [...estimateItems].sort(byEntry);
+  rawAreaLineItems = [...rawAreaLineItems].sort((a, b) => (Number(a.sequence_number) || 0) - (Number(b.sequence_number) || 0));
+
   const roofingAreaLineItems = rawAreaLineItems;
 
-  const photoUrl = (storagePath: string) => `${options.origin}/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
-
+  const loosePhotos = photosNotInAreas(rawEstimatePhotos, rawRoofingAreaPhotos);
   const estimatePhotosByType = {
-    before: rawEstimatePhotos.filter((p) => p.photo_type === "before"),
-    after: rawEstimatePhotos.filter((p) => p.photo_type === "after"),
+    before: loosePhotos.filter((p) => p.photo_type === "before"),
+    after: loosePhotos.filter((p) => p.photo_type === "after"),
   };
 
   // Roofing: roof-area line items + each area's estimated repair cost (the
@@ -425,33 +442,40 @@ export function renderEstimateProposalHtml(
           <span style="font-weight: 700; color: #111827;">PROPOSAL #${proposalNumber}</span>${estimate.title ? ` · ${escapeHtml(estimate.title)}` : ""} · Issued ${issuedDate}
         </div>
       </div>
+      ${client?.name || client?.phone || propertyAddress ? `
       <div style="max-width: 260px; text-align: right; font-size: 11.5px; color: #374151;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
-        <div style="font-weight: 700; color: #111827; font-size: 12.5px;">${escapeHtml(client?.name || "No client")}</div>
+        <div style="font-weight: 700; color: #111827; font-size: 12.5px;">${escapeHtml(client?.name)}</div>
         <div>${escapeHtml(client?.phone)}</div>
         <div style="white-space: pre-line;">${escapeHtml(propertyAddress)}</div>
-      </div>
+      </div>` : ""}
     </div>`;
+
+  // Roofing only: standard estimates name the client in the header.
+  const showClientBlock = estimate.estimate_type === "roofing" &&
+    !!(client?.name || client?.phone || client?.email || client?.address || projectName || propertyAddress);
 
   const bodyHtml = `${headerHtml}
 
     <!-- Client & Project Details. Standard: the client block is in the header, so only Project Scope shows. -->
+    ${showClientBlock || estimate.description?.trim() ? `
     <div style="display: flex; gap: 24px; margin-bottom: 24px; font-size: 11.5px; color: #374151;">
-      ${estimate.estimate_type === "roofing" ? `
+      ${showClientBlock ? `
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Prepared For</div>
-        <div style="font-weight: 700; color: #111827; font-size: 12.5px; margin-bottom: 2px;">${escapeHtml(client?.name || "No client")}</div>
+        <div style="font-weight: 700; color: #111827; font-size: 12.5px; margin-bottom: 2px;">${escapeHtml(client?.name)}</div>
         <div>${escapeHtml(client?.phone)}</div>
         <div>${escapeHtml(client?.email)}</div>
         <div>${escapeHtml(client?.address)}</div>
         ${projectName ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Project:</span> ${escapeHtml(projectName)}</div>` : ""}
-        ${propertyAddress ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Property:</span> ${escapeHtml(propertyAddress)}</div>` : ""}
+        ${propertyAddress && isOtherAddress(propertyAddress, client?.address) ? `<div style="margin-top: 6px;"><span style="font-weight: 600; color: #111827;">Property:</span> ${escapeHtml(propertyAddress)}</div>` : ""}
       </div>` : ""}
+      ${estimate.description?.trim() ? `
       <div style="flex: 1;">
         <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-bottom: 4px;">Project Scope</div>
-        <div style="line-height: 1.5; color: #4b5563; white-space: pre-wrap;">${escapeHtml(estimate.description || "No project overview provided.")}</div>
-      </div>
-    </div>
+        <div style="line-height: 1.5; color: #4b5563; white-space: pre-wrap;">${escapeHtml(estimate.description.trim())}</div>
+      </div>` : ""}
+    </div>` : ""}
 
     <!-- No summary bar up here: the contract total, deposit and payment
          terms each appear once, in the Summary section near the end,
@@ -472,8 +496,8 @@ export function renderEstimateProposalHtml(
     ${
       estimate.estimate_type === "roofing" && roofingAreas.length > 0
         ? `
-          <div class="section" style="page-break-inside: avoid;">
-            <div style="font-size: 14px; font-weight: 800; color: #111827; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; border-bottom: 2px solid #111827; padding-bottom: 6px;">
+          <div class="section">
+            <div style="break-after: avoid; font-size: 14px; font-weight: 800; color: #111827; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; border-bottom: 2px solid #111827; padding-bottom: 6px;">
               Deficiency
             </div>
             ${(() => {
@@ -490,25 +514,22 @@ export function renderEstimateProposalHtml(
                 const areaPhotos = roofingAreaPhotos.filter((p) => p.estimate_area_id === area.id);
                 const beforePhotos = areaPhotos.filter((p) => p.photo_type === "before");
                 const afterPhotos = areaPhotos.filter((p) => p.photo_type === "after");
+                const quantity = areaQuantity(area.quantity, area.quantity_unit);
+                const hasText = !!(quantity || area.measurements || area.location || area.scope_items || area.defect || area.corrective_action || area.materials_included || area.notes);
                 const bgColors = ["#fcfcfc", "#f7f9fa", "#f5f7f8"];
                 const cardBg = bgColors[idx % bgColors.length];
                 return `
                   <div style="background-color:${cardBg}; border:1px solid #e5e7eb; border-radius:8px; padding:20px; margin-bottom:28px; page-break-inside:avoid;">
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e5e7eb; padding-bottom:12px; margin-bottom:16px;">
                       <div style="font-size:13.5px; font-weight:800; color:#111827; letter-spacing:0.02em;">
-                        ${idx + 1}
+                        ${idx + 1}${!hasText && customerGroupName(area.area_name) ? `. ${escapeHtml(area.area_name)}` : ""}
                       </div>
                     </div>
                     <div style="display:flex; gap:20px; align-items:flex-start; margin-bottom:16px;">
-                      <div style="width:46%; flex-shrink:0;">
-                        ${
-                          beforePhotos.length > 0 || afterPhotos.length > 0
-                            ? beforeAfterPhotos(beforePhotos, afterPhotos, photoUrl, { tileWidth: 132, tileHeight: 96, stacked: true })
-                            : `<div style="width:100%; height:140px; background:#f3f4f6; border:1px dashed #d1d5db; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#9ca3af; font-size:11px; font-weight:600;">No Photo Available</div>`
-                        }
-                      </div>
-                      <div style="width:54%; flex-grow:1; font-size:11.5px; color:#374151; line-height:1.5;">
-                        ${area.quantity ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Quantity:</strong> ${escapeHtml(area.quantity)}${area.quantity_unit ? ` ${escapeHtml(area.quantity_unit)}` : ""}</div>` : ""}
+                      ${areaPhotos.length > 0 && hasText ? `<div style="width:46%; flex-shrink:0;">${beforeAfterPhotos(beforePhotos, afterPhotos, photoUrl, { tileWidth: 132, tileHeight: 96, stacked: true })}</div>` : ""}
+                      ${areaPhotos.length > 0 && !hasText ? beforeAfterPhotos(beforePhotos, afterPhotos, photoUrl) : ""}
+                      <div style="${areaPhotos.length > 0 && !hasText ? "display:none;" : ""} flex:1; min-width:0; font-size:11.5px; color:#374151; line-height:1.5;">
+                        ${quantity ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Quantity:</strong> ${escapeHtml(quantity)}</div>` : ""}
                         ${area.measurements ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Measurements:</strong> ${escapeHtml(area.measurements)}</div>` : ""}
                         ${area.location ? `<div style="margin-bottom:6px;"><strong style="color:#1f2937;">Location:</strong> ${escapeHtml(area.location)}</div>` : ""}
                         ${
@@ -590,12 +611,13 @@ export function renderEstimateProposalHtml(
             <div class="section-title">Additional Items</div>
             ${(() => {
               type Item = { name?: string; description?: string; category?: string | null; quantity?: number; unit?: string | null; unit_price?: number; total?: number; group_name?: string | null };
-              const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "-");
+              const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");
+              const hasDescriptions = (estimateItems as Item[]).some((i) => i.description?.trim());
               const itemRow = (item: Item) => `
                 <tr>
                   <td>${escapeHtml(categoryLabel(item.category))}</td>
-                  <td>${escapeHtml(item.name || "-")}</td>
-                  <td>${escapeHtml(item.description || "-")}</td>
+                  <td>${escapeHtml(item.name)}</td>
+                  ${hasDescriptions ? `<td>${escapeHtml(item.description)}</td>` : ""}
                   <td>${escapeHtml(item.quantity || 0)} ${escapeHtml(item.unit)}</td>
                   <td>${formatCurrency(item.unit_price || 0)}</td>
                   <td><strong>${formatCurrency(item.total || 0)}</strong></td>
@@ -606,8 +628,8 @@ export function renderEstimateProposalHtml(
                   <thead>
                     <tr>
                       <th style="width:12%">Category</th>
-                      <th style="width:20%">Item</th>
-                      <th style="width:30%">Description</th>
+                      <th style="width:${hasDescriptions ? 20 : 50}%">Item</th>
+                      ${hasDescriptions ? `<th style="width:30%">Description</th>` : ""}
                       <th style="width:10%">Qty</th>
                       <th style="width:14%">Unit Price</th>
                       <th style="width:14%">Total</th>
@@ -617,10 +639,11 @@ export function renderEstimateProposalHtml(
               `;
               const tableClose = `</tbody></table>`;
 
-              const ungrouped = (estimateItems as Item[]).filter((i) => !i.group_name);
+              const ungrouped = (estimateItems as Item[]).filter((i) => !customerGroupName(i.group_name));
               const groupOrder: string[] = [];
               for (const i of estimateItems as Item[]) {
-                if (i.group_name && !groupOrder.includes(i.group_name)) groupOrder.push(i.group_name);
+                const name = customerGroupName(i.group_name);
+                if (name && !groupOrder.includes(name)) groupOrder.push(name);
               }
 
               const ungroupedHtml = ungrouped.length > 0 ? `${tableOpen}${ungrouped.map(itemRow).join("")}${tableClose}` : "";
@@ -687,19 +710,20 @@ export function renderEstimateProposalHtml(
          not the hardcoded part. -->
     <div class="section">
       <div class="section-title">Payment</div>
-      <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; font-size: 11px; line-height: 1.6; color: #374151;">
+      <div style="break-inside: avoid; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 16px; font-size: 11px; line-height: 1.6; color: #374151;">
         ${
           options.editableCopy
             ? `<div style="color:#6b7280; font-style:italic;">[Payment details]</div>`
             : `${
                 company.payment_instructions
                   ? `<div style="white-space:pre-wrap;">${escapeHtml(company.payment_instructions)}</div>`
-                  : `<div style="color:#6b7280; font-style:italic;">No payment instructions configured — add them in Settings &rarr; Company.</div>`
+                  : ""
               }
-        <div style="border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; font-size: 10px; color: #6b7280;">
-          Make checks payable to: <strong style="color: #111827;">${escapeHtml(company.company_name)}</strong><br>
-          Mailing address: <span style="color: #111827;">${escapeHtml(company.company_address)}</span>
-        </div>`
+        ${company.company_name || company.company_address ? `
+        <div style="${company.payment_instructions ? "border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px;" : ""} font-size: 10px; color: #6b7280;">
+          ${company.company_name ? `Make checks payable to: <strong style="color: #111827;">${escapeHtml(company.company_name)}</strong><br>` : ""}
+          ${company.company_address ? `Mailing address: <span style="color: #111827;">${escapeHtml(company.company_address)}</span>` : ""}
+        </div>` : ""}`
         }
       </div>
     </div>

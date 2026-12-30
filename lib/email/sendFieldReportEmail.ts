@@ -83,13 +83,15 @@ export async function sendFieldReportEmail(input: {
       })
       .join("");
 
+  // One label and value line; nothing when the value is blank.
+  const row = (label: string, value: string | null | undefined) =>
+    value?.trim() ? `<tr><td style="color:#737373;padding:2px 16px 2px 0;vertical-align:top;white-space:nowrap">${esc(label)}</td><td style="word-break:break-word">${nl(value.trim())}</td></tr>` : "";
   const defectHtml = defects.length
     ? defects.map((df, i) => `<div style="border-top:1px solid #e5e5e5;padding:14px 0">
 <div style="font-size:15px;font-weight:600"><span style="color:#a3a3a3">${i + 1}.</span> ${esc(df.title)}</div>
-<table style="font-size:13px;margin-top:6px;border-collapse:collapse"><tr><td style="color:#737373;padding:2px 16px 2px 0;vertical-align:top">Found</td><td>${df.found ? nl(df.found) : "—"}</td></tr>
-<tr><td style="color:#737373;padding:2px 16px 2px 0;vertical-align:top">${esc(action)}</td><td>${df.corrected ? nl(df.corrected) : type === "service" ? "Not fixed" : "—"}</td></tr></table>
+<table style="font-size:13px;margin-top:6px;border-collapse:collapse">${row("Found", df.found)}${row(action, df.corrected || (type === "service" ? "Not fixed" : null))}</table>
 ${grid(photos.filter((x) => x.defect_id === df.id))}</div>`).join("")
-    : `<p style="font-size:13px;color:#737373">No defects recorded.</p>`;
+    : photos.length ? "" : `<p style="font-size:13px;color:#737373">No defects recorded.</p>`;
   const loose = photos.filter((x) => !x.defect_id || !defects.some((df) => df.id === x.defect_id));
   const looseHtml = loose.length ? `<div style="border-top:1px solid #e5e5e5;padding:14px 0"><div style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#737373">Job photos</div>${grid(loose)}</div>` : "";
   let disclaimer = "";
@@ -105,9 +107,9 @@ ${grid(photos.filter((x) => x.defect_id === df.id))}</div>`).join("")
 <div style="font-size:15px;font-weight:700">${esc(company.company_name)}</div>
 <div style="font-size:12px;color:#737373">${esc([companyPhone, companyEmail].filter(Boolean).join(" · "))}</div>
 <div style="font-size:20px;font-weight:700;margin-top:8px">${TITLE[type]}${est.estimate_number ? ` <span style="font-size:12px;font-weight:400;color:#737373">Ref #${esc(String(est.estimate_number))}</span>` : ""}</div></div>
-<table style="font-size:13px;margin:10px 0"><tr><td style="color:#737373;padding-right:16px">Client</td><td>${esc(est.clients?.name || "—")}</td></tr><tr><td style="color:#737373;padding-right:16px">Property</td><td>${esc(address || "—")}</td></tr></table>
+<table style="font-size:13px;margin:10px 0">${row("Client", est.clients?.name)}${row("Property", address)}</table>
 ${defectHtml}${looseHtml}${disclaimer}
-<p style="font-size:11px;color:#a3a3a3;margin-top:16px">Tap a photo to open it full size. Photo links work for 30 days.</p>
+${urls.size ? `<p style="font-size:11px;color:#a3a3a3;margin-top:16px">Tap a photo to open it full size. Photo links work for 30 days.</p>` : ""}
 </div></body></html>`;
 
   const fromEmail = getFromAddress(companyEmail);
