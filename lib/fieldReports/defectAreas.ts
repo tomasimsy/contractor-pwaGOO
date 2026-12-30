@@ -1,4 +1,4 @@
-/** Defects as $0 roof areas: used by Submit (fill.ts) and the report page copy button. */
+/** Defects as $0 roof areas, or $0 lines on standard estimates: used by Submit (fill.ts) and the report page copy button. */
 
 /** Name of the area / line group Submit fills. For the office only (see customerGroupName). */
 export const REPORT_AREA = "From field report";
@@ -14,6 +14,9 @@ export interface AreaText {
   sequence_number: number;
   /** Who saved the area last. Null = only Submit has written it (it runs without a user). */
   updated_by: string | null;
+  area_total?: number | null;
+  /** Set when the office removed the area. */
+  deleted_at?: string | null;
 }
 
 /** What Submit last wrote into an area, kept in audit_logs. */
@@ -65,6 +68,8 @@ export interface AreaTextUpdate {
  * office changed by hand is kept, box by box; prices are never touched.
  * `written` is what Submit last put in each area. An area without it (made
  * before this was recorded) is only rewritten if no person has saved it since.
+ * An area the office removed is not added again. `stale` are areas whose defect
+ * the agent removed, with no price and no office wording to lose.
  */
 export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: Map<string, Written>) {
   const taken = new Set<string>();
@@ -73,12 +78,19 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
   const matched: Array<{ areaId: string; defectId: string }> = [];
   const fresh: Defect[] = [];
   const pairs = defects.map((d) => {
-    const area = areas.find((a) => d.id && written.get(a.id)?.defect_id === d.id);
+    const own = areas.filter((a) => d.id && written.get(a.id)?.defect_id === d.id);
+    const area = own.find((a) => !a.deleted_at) ?? own[0];
     if (area) taken.add(area.id);
     return { d, area };
   });
+  const stale = areas.filter((a) => {
+    const last = written.get(a.id);
+    return !!last?.defect_id && !a.deleted_at && !Number(a.area_total) && !defects.some((d) => d.id === last.defect_id)
+      && (["area_name", "defect", "corrective_action"] as const).every((col) => same(a[col], last[col]));
+  }).map((a) => a.id);
   for (const { d, area: byId } of pairs) {
-    const area = byId ?? areas.find((a) => !taken.has(a.id) && !written.has(a.id) && titleOf(a.defect) === key(d.title));
+    if (byId?.deleted_at) continue;
+    const area = byId ?? areas.find((a) => !a.deleted_at && !taken.has(a.id) && !written.has(a.id) && titleOf(a.defect) === key(d.title));
     if (!area) { fresh.push(d); continue; }
     taken.add(area.id);
     const last = written.get(area.id);
@@ -95,7 +107,7 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
     if (!last && area.location) changes.location = null;
     if (Object.keys(changes).length) updates.push({ areaId: area.id, changes, written: now });
   }
-  return { updates, fresh, matched };
+  return { updates, fresh, matched, stale };
 }
 
 interface DefectPhoto { defect_id: string | null; storage_path: string; photo_type: string; display_order: number | null }
@@ -116,4 +128,61 @@ export function planAreaPhotos(
     else if (have.photo_type !== p.photo_type) retag.push({ id: have.id, photo_type: p.photo_type });
   }
   return { add, retag };
+}
+
+/** Text the report puts on a standard (not roof) estimate as a $0 line: the scope, or one defect. */
+export interface ReportNote { id: string; name: string; description: string | null }
+
+/** The scope first, then each defect with what was found and the repair, named as on the customer report. */
+export function reportNotes(defects: Defect[], scope: string, actionLabel: string): ReportNote[] {
+  return [
+    ...(scope.trim() ? [{ id: "scope", name: "Scope of work", description: scope.trim() }] : []),
+    ...defects.map((d) => ({
+      id: d.id ?? "",
+      name: d.title.trim(),
+      description: [d.found?.trim() && `Found: ${d.found.trim()}`, d.corrected?.trim() && `${actionLabel}: ${d.corrected.trim()}`].filter(Boolean).join("\n") || null,
+    })),
+  ];
+}
+
+type NoteLine = { name: string; description: string | null; category: string; unitPrice: number; groupName?: string | null };
+
+/**
+ * Which lines a standard estimate keeps, and which notes are new. Same promise
+ * as planAreaUpdates: text the office changed stays, prices are never touched.
+ * `written` is what the last Submit wrote; a note in it with no line left was
+ * removed by the office and is not added again.
+ */
+export function planReportNotes<T extends NoteLine>(notes: ReportNote[], lines: T[], written: ReportNote[]) {
+  const lineOf = new Map<T, ReportNote>();
+  const fresh: ReportNote[] = [];
+  const record: ReportNote[] = [];
+  const free = (test: (l: T) => boolean) => lines.find((l) => !lineOf.has(l) && test(l));
+  for (const note of notes) {
+    const last = written.find((w) => w.id === note.id);
+    if (!last) {
+      const line = free((l) => key(l.name) === key(note.name));
+      if (line) lineOf.set(line, { id: note.id, name: line.name, description: line.description });
+      else fresh.push(note);
+      if (!line || same(line.description, note.description)) record.push(note);
+      continue;
+    }
+    const line = free((l) => same(l.name, last.name) && same(l.description, last.description))
+      ?? free((l) => same(l.name, last.name))
+      ?? free((l) => !!last.description && same(l.description, last.description));
+    if (!line) { record.push(last); continue; }
+    const pick = (col: "name" | "description") => (same(line[col], last[col]) ? note[col] : line[col]);
+    lineOf.set(line, { id: note.id, name: pick("name") ?? "", description: pick("description") });
+    // Where the office's own words stay, keep the old record so they still read as changed.
+    record.push({ id: note.id, name: same(line.name, last.name) ? note.name : last.name, description: same(line.description, last.description) ? note.description : last.description });
+  }
+  const kept = lines.flatMap((l) => {
+    const text = lineOf.get(l);
+    if (text) return [{ ...l, name: text.name, description: text.description }];
+    if (l.groupName !== REPORT_AREA) return [l];
+    // Labor and material lines are written fresh by the caller. A text line stays if the office priced or changed it.
+    const untouched = !l.unitPrice && written.some((w) => same(w.name, l.name) && same(w.description, l.description));
+    return l.category === "other" && !untouched ? [l] : [];
+  });
+  return { kept, fresh, record };
 }

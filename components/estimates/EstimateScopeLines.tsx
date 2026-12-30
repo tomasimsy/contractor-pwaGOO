@@ -48,7 +48,7 @@ export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lin
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                       {item.description && (
-                        <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
+                        <div className="mt-0.5 whitespace-pre-line text-xs text-[var(--doc-muted)]">
                           {item.description}
                         </div>
                       )}
@@ -71,7 +71,7 @@ export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lin
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                   {item.description && (
-                    <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
+                    <div className="mt-0.5 whitespace-pre-line text-xs text-[var(--doc-muted)]">
                       {item.description}
                     </div>
                   )}
@@ -113,7 +113,7 @@ export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lin
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                         {item.description && (
                           <div
-                            className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
+                            className={`${item.category === "other" ? "max-w-[60ch] whitespace-pre-line" : "max-w-[180px] truncate"} text-xs text-[var(--doc-muted)]`}
                             title={item.description}
                           >
                             {item.description}
@@ -134,7 +134,7 @@ export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lin
                     <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
                     {item.description && (
                       <div
-                        className="max-w-[180px] truncate text-xs text-[var(--doc-muted)]"
+                        className={`${item.category === "other" ? "max-w-[60ch] whitespace-pre-line" : "max-w-[180px] truncate"} text-xs text-[var(--doc-muted)]`}
                         title={item.description}
                       >
                         {item.description}

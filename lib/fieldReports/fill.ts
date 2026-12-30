@@ -7,7 +7,8 @@
  *   text and one line per money entry, labor and travel. Each defect's
  *   photos are filed under its area.
  * - Standard estimates: the same lines as line items grouped
- *   "From field report".
+ *   "From field report", after one $0 line for the Scope text and one per
+ *   defect (found, corrected or recommended repair).
  * Submitting again replaces the "From field report" lines, never doubles them,
  * and updates the defect wording the office has not changed (defectAreas.ts).
  * Sent / signed estimates are left alone (a new total would reach the customer
@@ -23,13 +24,14 @@ import { reportQuoteLines } from "@/lib/quickQuote";
 import { createServerAppServices } from "@/lib/services/server";
 import { createSupabaseEstimateAreaLineItemService } from "@/lib/services/supabase/estimateAreaLineItemService";
 import { createValidationService } from "@/lib/services/validationService";
-import { REPORT_AREA, defectAreaRows, defectText, planAreaPhotos, planAreaUpdates, type AreaText, type Defect, type Written } from "./defectAreas";
+import { defectActionLabel } from "@/lib/fieldTicket";
+import { REPORT_AREA, defectAreaRows, defectText, planAreaPhotos, planAreaUpdates, planReportNotes, reportNotes, type AreaText, type Defect, type ReportNote, type Written } from "./defectAreas";
 
 export type FillResult = { filled: false; reason: "not_draft" | "nothing" } | { filled: true; lines: number; areas: number };
 
 export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: string, companyId: string): Promise<FillResult> {
   const { data: est, error } = await admin
-    .from("estimates").select("id, company_id, estimate_type, status").eq("id", estimateId).eq("company_id", companyId).maybeSingle();
+    .from("estimates").select("id, company_id, estimate_type, field_ticket_type, status").eq("id", estimateId).eq("company_id", companyId).maybeSingle();
   if (error || !est) throw new Error(error?.message ?? "Estimate not found");
   if (est.status !== "draft") return { filled: false, reason: "not_draft" };
 
@@ -47,27 +49,37 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
   const services = createServerAppServices(admin);
 
   if (est.estimate_type !== "roofing") {
-    if (!lines.length) return { filled: false, reason: "nothing" };
-    const current = await services.estimateService.getById(estimateId);
-    const keep = (current?.lineItems ?? []).filter((li) => li.groupName !== REPORT_AREA);
+    const notes = reportNotes((defects.data ?? []) as Defect[], scope, defectActionLabel(est.field_ticket_type));
+    if (!lines.length && !notes.length) return { filled: false, reason: "nothing" };
+    const [current, written] = await Promise.all([services.estimateService.getById(estimateId), lastNotes(admin, companyId, estimateId)]);
+    const { kept: keep, fresh, record } = planReportNotes(notes, current?.lineItems ?? [], written);
     await services.estimateService.updateLineItems(estimateId, [
       ...keep.map((li) => ({ category: li.category, name: li.name, description: li.description, quantity: li.quantity, unitPrice: li.unitPrice, unit: li.unit ?? null, taxable: li.taxable, groupName: li.groupName ?? null })),
+      ...fresh.map((n) => ({ category: "other" as const, name: n.name, description: n.description, quantity: 1, unitPrice: 0, unit: null, taxable: false, groupName: REPORT_AREA })),
       ...lines.map((l) => ({ ...l, groupName: REPORT_AREA })),
     ]);
-    return { filled: true, lines: lines.length, areas: 0 };
+    const { error: rErr } = await admin.from("audit_logs").insert({
+      company_id: companyId, action: "update", entity_table: "estimate_items", entity_id: estimateId, new_values: { source: SOURCE, notes: record },
+    });
+    if (rErr) console.error("field report wording record failed", rErr);
+    return { filled: true, lines: lines.length + fresh.length, areas: 0 };
   }
 
-  const { data: areas, error: aErr } = await admin
-    .from("estimate_areas").select("id, area_name, defect, location, corrective_action, sequence_number, updated_by").eq("estimate_id", estimateId).is("deleted_at", null);
+  const { data: allAreas, error: aErr } = await admin
+    .from("estimate_areas").select("id, area_name, defect, location, corrective_action, sequence_number, updated_by, area_total, deleted_at").eq("estimate_id", estimateId);
   if (aErr) throw new Error(aErr.message);
-  const defectAreas = ((areas ?? []) as AreaText[]).filter((a) => a.area_name !== REPORT_AREA);
-  const { updates, fresh, matched } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
-  const rows = defectAreaRows(fresh, areas ?? [], estimateId, companyId);
+  const areas = (allAreas ?? []).filter((a) => !a.deleted_at);
+  const defectAreas = ((allAreas ?? []) as AreaText[]).filter((a) => a.area_name !== REPORT_AREA);
+  const { updates, fresh, matched, stale } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
+  const rows = defectAreaRows(fresh, areas, estimateId, companyId);
   if (rows.length) {
     const { error: iErr } = await admin.from("estimate_areas").insert(rows);
     if (iErr) throw new Error(iErr.message);
   }
-  const changed = await Promise.all(updates.map((u) => admin.from("estimate_areas").update(u.changes).eq("id", u.areaId)));
+  const changed = await Promise.all([
+    ...updates.map((u) => admin.from("estimate_areas").update(u.changes).eq("id", u.areaId)),
+    ...(stale.length ? [admin.from("estimate_areas").update({ deleted_at: new Date().toISOString() }).in("id", stale)] : []),
+  ]);
   const uFail = changed.find((c) => c.error)?.error;
   if (uFail) throw new Error(uFail.message);
   await recordWritten(admin, companyId, [
@@ -86,13 +98,13 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
   let added = 0;
   if (lines.length || scope) {
     const total = Math.round(lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0) * 100) / 100;
-    let areaId = (areas ?? []).find((a) => a.area_name === REPORT_AREA)?.id as string | undefined;
+    let areaId = areas.find((a) => a.area_name === REPORT_AREA)?.id as string | undefined;
     if (areaId) {
       const { error: uErr } = await admin.from("estimate_areas").update({ scope_items: scope || null, area_total: total }).eq("id", areaId);
       if (uErr) throw new Error(uErr.message);
     } else {
       areaId = crypto.randomUUID();
-      const seq = Math.max(0, ...[...(areas ?? []), ...rows].map((a) => Number(a.sequence_number) || 0)) + 1;
+      const seq = Math.max(0, ...[...areas, ...rows].map((a) => Number(a.sequence_number) || 0)) + 1;
       const { error: cErr } = await admin.from("estimate_areas").insert({
         id: areaId, estimate_id: estimateId, company_id: companyId, area_name: REPORT_AREA, sequence_number: seq,
         scope_items: scope || null, area_total: total, quantity: 1,
@@ -105,7 +117,7 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
       areaId, companyId, lines.map((l, i) => ({ ...l, areaId: areaId!, companyId, sequenceNumber: i })),
     );
   }
-  if (!rows.length && !updates.length && !lines.length && !scope) return { filled: false, reason: "nothing" };
+  if (!rows.length && !updates.length && !stale.length && !lines.length && !scope) return { filled: false, reason: "nothing" };
   await services.estimateService.recalculateTotal(estimateId);
   return { filled: true, lines: lines.length, areas: rows.length + added };
 }
@@ -145,6 +157,16 @@ async function lastWritten(admin: SupabaseClient, companyId: string, areaIds: st
     if (!out.has(row.entity_id)) out.set(row.entity_id, row.new_values);
   }
   return out;
+}
+
+/** The text lines Submit last wrote on a standard estimate. */
+async function lastNotes(admin: SupabaseClient, companyId: string, estimateId: string): Promise<ReportNote[]> {
+  const { data, error } = await admin
+    .from("audit_logs").select("new_values")
+    .eq("company_id", companyId).eq("entity_table", "estimate_items").eq("entity_id", estimateId)
+    .eq("new_values->>source", SOURCE).order("occurred_at", { ascending: false }).limit(1);
+  if (error) throw new Error(error.message);
+  return (data?.[0]?.new_values as { notes?: ReportNote[] } | undefined)?.notes ?? [];
 }
 
 async function recordWritten(admin: SupabaseClient, companyId: string, entries: Array<{ action: string; areaId: string; written: Written }>) {

@@ -1,7 +1,7 @@
 /** Customer pages and PDFs adjust to whatever data exists (lib/customerView.ts, portalImages.ts, Submit's photos). */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COMPANY_SETTINGS } from "../lib/company";
-import { areaQuantity, customerCompany, customerGroupName, isOtherAddress, joinFilled, photosNotInAreas } from "../lib/customerView";
+import { areaQuantity, customerCompany, customerGroupName, isNoteLine, isOtherAddress, joinFilled, photosNotInAreas } from "../lib/customerView";
 import { REPORT_AREA, planAreaPhotos } from "../lib/fieldReports/defectAreas";
 import { renderEstimateProposalHtml, type EstimateProposalData } from "../lib/pdf/estimateProposal";
 import { logoStoragePath, portalLogoUrl } from "../lib/portalImages";
@@ -73,5 +73,15 @@ describe("Submit files defect photos under their area", () => {
     );
     expect(plan.add.map((p) => p.storage_path)).toEqual(["new"]);
     expect(plan.retag).toEqual([{ id: "p2", photo_type: "after" }]);
+  });
+});
+
+describe("text lines", () => {
+  it("show without quantity or $0.00, until the office prices them", () => {
+    const note = { name: "Open seam", description: "Found: Split.\nCorrected: Resealed.", category: "other", quantity: 1, unit_price: 0, total: 0 };
+    const out = html(data({ estimateItems: [note] }, { estimate_type: "standard" }));
+    expect(out).toContain("Corrected: Resealed.");
+    expect(out.slice(out.indexOf("Open seam"), out.indexOf("Summary"))).not.toContain("$0.00");
+    expect([isNoteLine(note), isNoteLine({ ...note, unit_price: 5 }), isNoteLine({ ...note, category: "labor" })]).toEqual([true, false, false]);
   });
 });

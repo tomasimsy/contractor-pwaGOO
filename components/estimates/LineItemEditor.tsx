@@ -7,6 +7,7 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { Plus, Trash2, ChevronDown, FolderPlus, Pencil } from "lucide-react";
 import type { EstimateLineItem } from "@/lib/services/estimateService";
 import { calculateLineItemTotal, calculateSubtotal } from "@/lib/services/financialCalculations";
+import { autoResizeTextarea } from "@/lib/autoResizeTextarea";
 import { DEFAULT_LINE_ITEM_NAME } from "@/lib/services/lineItemDefaults";
 
 export type DraftLineItem = Omit<EstimateLineItem, "id" | "total">;
@@ -211,6 +212,21 @@ export function LineItemEditor({ items, onChange, cards = false, light = false }
   );
 }
 
+/** Text lines from the field report run over several lines. A one-line box would join them. */
+function NoteField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  return (
+    <textarea
+      ref={autoResizeTextarea}
+      rows={2}
+      value={value ?? ""}
+      onChange={(e) => { onChange(e.target.value || null); autoResizeTextarea(e.target); }}
+      placeholder="Shown on the PDF"
+      aria-label="Description"
+      className="w-full min-w-[180px] resize-none overflow-hidden rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+    />
+  );
+}
+
 /** Renders one flat set of line-item rows (mobile cards + desktop
  * table) — shared by the ungrouped list and every project group, so
  * grouping never duplicates this markup. `entries` carry each item's
@@ -291,6 +307,11 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
               className="order-5 col-span-2 h-11 w-full min-w-0 rounded-md sm:h-auto border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 sm:order-none sm:col-span-1"
             />
             <span className="order-2 col-span-2 self-center py-1.5 text-right text-xs font-semibold tabular-nums text-foreground sm:order-none sm:col-span-1">{formatMoney(calculateLineItemTotal(item))}</span>
+            {item.category === "other" && (
+              <div className="order-4 col-span-6 sm:order-last sm:col-span-7">
+                <NoteField value={item.description} onChange={(description) => onUpdate(index, { description })} />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -334,13 +355,15 @@ function ItemRows({ entries, onUpdate, onRemove, cards = false }: { entries: Ent
                   />
                 </td>
                 <td className="px-2 py-2">
-                  <input
+                  {item.category === "other" ? (
+                    <NoteField value={item.description} onChange={(description) => onUpdate(index, { description })} />
+                  ) : <input
                     value={item.description ?? ""}
                     onChange={(e) => onUpdate(index, { description: e.target.value || null })}
                     placeholder="Shown on the PDF"
                     aria-label="Description"
                     className="w-full min-w-[124px] rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
-                  />
+                  />}
                 </td>
                 <td className="px-2 py-2">
                   <NumberField
