@@ -46,6 +46,15 @@ export function reportStatus(d: ReportDates, lastTap: string | null): ReportStat
   return "scheduled";
 }
 
+export type ReportNeed = "not_submitted" | "needs_changes";
+
+/** What the agent still owes the office on a job marked done. Null = nothing, or unknown. */
+export function reportNeeded(d: ReportDates | null): ReportNeed | null {
+  if (!d) return null;
+  const s = reportStatus(d, null);
+  return s === "needs_changes" ? s : s === "scheduled" ? "not_submitted" : null;
+}
+
 function dates(r: Record<string, unknown>): ReportDates {
   return {
     submittedAt: (r.submitted_at as string) ?? null,

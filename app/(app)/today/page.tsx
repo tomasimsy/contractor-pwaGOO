@@ -27,6 +27,9 @@ import {
   type FieldItemRow,
 } from "@/lib/fieldDay";
 import { FIELD_STATUS_LABEL, fieldJobApi, type FieldStatus } from "@/lib/fieldJob";
+import { fieldReportsApi, reportNeeded, type ReportNeed } from "@/lib/fieldReports";
+
+const OWES_LABEL: Record<ReportNeed, string> = { not_submitted: "Not submitted", needs_changes: "Sent back" };
 
 function directionsUrl(address: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
@@ -52,6 +55,10 @@ export default function TodayPage() {
   const [error, setError] = useState<string | null>(null);
   const [tickets, setTickets] = useState<Map<string, string | null>>(new Map());
 
+  // Done jobs whose report the agent still owes the office, by estimate id.
+  const [owed, setOwed] = useState<Map<string, ReportNeed>>(new Map());
+  const isAgent = profile?.role === "field_lead";
+
   const load = useCallback(async (from: string, to: string) => {
     setError(null);
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -68,12 +75,19 @@ export default function TodayPage() {
       setItems(rows);
       const api = fieldJobApi(supabase);
       const ids = [...new Set(rows.map((r) => r.estimateId).filter((x): x is string => !!x))];
-      const [st, tk] = await Promise.all([api.dayStatuses(from, to), api.tickets(ids)]);
+      const statusesAndReports = api.dayStatuses(from, to).then(async (st) => {
+        const doneIds = isAgent ? [...new Set([...st].filter(([, s]) => s === "done").map(([k]) => k.split(":")[0]))] : [];
+        const reports = fieldReportsApi(supabase);
+        const needs = await Promise.all(doneIds.map(async (id) => [id, reportNeeded(await reports.mine(id))] as const));
+        return { st, needs };
+      });
+      const [{ st, needs }, tk] = await Promise.all([statusesAndReports, api.tickets(ids)]);
+      setOwed(new Map(needs.filter((n): n is readonly [string, ReportNeed] => n[1] !== null)));
       setStatuses(st);
       setTickets(new Map([...tk].map(([k, v]) => [k, v.type])));
     }
     setLoadedWeek(from);
-  }, []);
+  }, [isAgent]);
 
   useEffect(() => {
     if (!profile) return;
@@ -84,8 +98,11 @@ export default function TodayPage() {
   const myNames = [profile?.fullName ?? "", user?.email?.split("@")[0] ?? ""];
   const statusOf = (item: FieldItem): FieldStatus | null =>
     item.kind === "job" && item.estimateId ? statuses.get(`${item.estimateId}:${day}`) ?? null : null;
+  /** Done on site, but the report is not with the office: stays in the open list. */
+  const owes = (item: FieldItem): ReportNeed | null =>
+    statusOf(item) === "done" && !item.completed && item.estimateId ? owed.get(item.estimateId) ?? null : null;
   const { open, done } = itemsForDay(
-    items.map((i) => (statusOf(i) === "done" ? { ...i, completed: true } : i)),
+    items.map((i) => (statusOf(i) === "done" && !owes(i) ? { ...i, completed: true } : i)),
     day
   );
   const loading = loadedWeek !== week[0];
@@ -154,7 +171,7 @@ export default function TodayPage() {
       ) : (
         <>
           {open.map((item) => (
-            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} ticket={item.estimateId ? ticketShort(tickets.get(item.estimateId)) : null} />
+            <JobCard key={`${item.kind}:${item.id}`} item={item} day={day} myNames={myNames} status={statusOf(item)} owes={owes(item)} ticket={item.estimateId ? ticketShort(tickets.get(item.estimateId)) : null} />
           ))}
           {done.length > 0 && (
             <>
@@ -170,7 +187,7 @@ export default function TodayPage() {
   );
 }
 
-function JobCard({ item, day, myNames, dim, status, ticket }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean; status: FieldStatus | null; ticket?: string | null }) {
+function JobCard({ item, day, myNames, dim, status, ticket, owes = null }: { item: FieldItem; day: string; myNames: string[]; dim?: boolean; status: FieldStatus | null; ticket?: string | null; owes?: ReportNeed | null }) {
   const when =
     item.kind === "event"
       ? item.allDay || !item.startsAt
@@ -180,9 +197,10 @@ function JobCard({ item, day, myNames, dim, status, ticket }: { item: FieldItem;
   const who = withLabel(item.crew, myNames);
   const meta = [when, who].filter(Boolean).join(" · ");
   const place = item.address || item.clientName;
-  const tag = dim ? "Done" : status ? FIELD_STATUS_LABEL[status] : item.kind === "event" ? "Visit" : "Scheduled";
-  const tagStyle =
-    status === "started" || status === "on_the_way"
+  const tag = dim ? "Done" : owes ? OWES_LABEL[owes] : status ? FIELD_STATUS_LABEL[status] : item.kind === "event" ? "Visit" : "Scheduled";
+  const tagStyle = owes
+    ? "bg-[var(--doc-notice)] text-[var(--doc-notice-text)]"
+    : status === "started" || status === "on_the_way"
       ? "bg-[var(--doc-accent-tint)] text-[var(--doc-accent-strong)]"
       : "bg-[var(--doc-tint)] text-[var(--doc-label)]";
   const href = item.kind === "job" && item.estimateId ? `/today/${item.estimateId}?day=${day}` : null;
