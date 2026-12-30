@@ -12,6 +12,7 @@ export function UserMenu() {
   const [open, setOpen] = useState(false);
   // The Estimates app is the estimate pages: no use to a role that can't open them.
   const canViewEstimates = usePermission("estimate", "view");
+  const canViewSettings = usePermission("company_settings", "view");
 
   const name = profile?.fullName?.trim() || null;
   const initial = (name ?? user?.email ?? "?").charAt(0).toUpperCase();
@@ -44,15 +45,17 @@ export function UserMenu() {
               {name && user?.email && <span className="block truncate text-muted-foreground">{user.email}</span>}
               {profile?.role && <span className="block text-muted-foreground sm:hidden">{roleLabel(profile.role)}</span>}
             </div>
-            <Link
-              href="/settings"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
-            >
-              <SettingsIcon className="size-3.5" aria-hidden="true" />
-              Settings
-            </Link>
+            {canViewSettings && (
+              <Link
+                href="/settings"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted"
+              >
+                <SettingsIcon className="size-3.5" aria-hidden="true" />
+                Settings
+              </Link>
+            )}
             {profile?.role === "field_lead" && (
               <Link
                 href="/today/catalog"

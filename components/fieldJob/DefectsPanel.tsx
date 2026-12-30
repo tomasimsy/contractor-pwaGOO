@@ -362,8 +362,7 @@ export function DefectScreen({
         </div>
       </div>
 
-      {error && <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-      <div className="flex items-center justify-between gap-3 pt-2">
+      <div className="flex items-end justify-between gap-3 pt-2">
         {defect ? (
           <button
             type="button"
@@ -376,14 +375,19 @@ export function DefectScreen({
         ) : (
           <span />
         )}
-        <button
-          type="submit"
-          disabled={busy || writing || !draft.title.trim() || (!!defect && !dirty)}
-          className="min-h-12 min-w-32 rounded-[10px] bg-[var(--doc-accent)] px-6 text-[15px] font-bold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-50"
-        >
-          {busy ? "Saving…" : "Save"}
-        </button>
+        {/* Phone: the same bottom bar as the job page, with any error right above Save. */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:text-right">
+          {error && <div role="alert" className="mb-2 rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">{error}</div>}
+          <button
+            type="submit"
+            disabled={busy || writing || !draft.title.trim() || (!!defect && !dirty)}
+            className="min-h-12 w-full rounded-[10px] bg-[var(--doc-accent)] px-6 text-[15px] font-bold text-white hover:bg-[var(--doc-accent-hover)] disabled:opacity-50 lg:w-auto lg:min-w-32"
+          >
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
       </div>
+      <div aria-hidden className="h-20 lg:hidden" />
 
       <input
         ref={fileRef}

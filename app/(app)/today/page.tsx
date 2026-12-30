@@ -221,7 +221,7 @@ function JobCard({ item, day, myNames, dim, status, ticket, owes = null }: { ite
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--doc-line)] pt-2.5 text-[13px] text-[var(--doc-label)]">
         <span className="min-w-0 truncate">{meta}</span>
         {item.address && (
-          <a href={directionsUrl(item.address)} target="_blank" rel="noopener noreferrer" className="relative z-10 shrink-0 font-semibold text-[var(--doc-accent-strong)]">
+          <a href={directionsUrl(item.address)} target="_blank" rel="noopener noreferrer" className="relative z-10 -my-3 -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 font-semibold text-[var(--doc-accent-strong)]">
             Directions
           </a>
         )}

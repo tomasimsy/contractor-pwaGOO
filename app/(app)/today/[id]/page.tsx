@@ -20,10 +20,12 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
 import { PhotoViewer } from "@/components/field/PhotoViewer";
-import { FieldClockBar } from "@/components/fieldJob/FieldClockBar";
+import { FieldClockBar, useFieldClock } from "@/components/fieldJob/FieldClockBar";
 import { AddExpenseSheet } from "@/components/fieldJob/AddExpenseSheet";
 import { ShorthandEditor, type ShorthandEditorHandle } from "@/components/fieldJob/ShorthandEditor";
 import { RatesDialog } from "@/components/fieldJob/SheetDialogs";
+import { ScopeAddLine } from "@/components/fieldJob/ScopeAddLine";
+import { Modal } from "@/components/ui/Modal";
 import { ReportPreview } from "@/components/fieldJob/ReportPreview";
 import { roofTypeOf } from "@/lib/fieldReports/jobContext";
 import { DefectRows, DefectScreen, TagBadge, notFixed, type DefectDraft } from "@/components/fieldJob/DefectsPanel";
@@ -32,7 +34,7 @@ import { useToast } from "@/components/field/Toast";
 import { plainError } from "@/lib/plainError";
 import { fieldReportsApi, reportStatus, type ReportDates } from "@/lib/fieldReports";
 import { catalogItem } from "@/lib/fieldCatalog";
-import { hoursLine, parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
+import { addSheetLine, hoursLine, parseSheet, sheetRates, summaryText, tally, money as sheetMoney } from "@/lib/fieldShorthand";
 import {
   fieldJobApi,
   fieldPhotoUrl,
@@ -59,6 +61,8 @@ function readNote(estimateId: string): string {
   }
 }
 
+/** Beside a heading: who reads what is typed there. */
+const HINT = "text-[12.5px] font-normal normal-case tracking-normal text-[var(--doc-muted)]";
 const ROW = "flex min-h-[52px] w-full items-center gap-3 border-b border-[var(--doc-line)] py-2 text-left";
 
 type Section = "photos" | "notes" | "expenses";
@@ -161,6 +165,10 @@ export default function FieldJobPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<ShorthandEditorHandle>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
+  const clockState = useFieldClock(estimateId);
+  const [askClockOut, setAskClockOut] = useState(false);
+  /** A materials expense just saved, offered once as a charge in Scope. */
+  const [chargeOffer, setChargeOffer] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const { show: showToast, toast } = useToast();
   const openParam = search.get("open");
@@ -343,6 +351,7 @@ export default function FieldJobPage() {
     }
   }
 
+  const addToScope = (line: string) => sheet.setBody(addSheetLine(sheet.body, line));
   const setStatus = (s: FieldStatus) => run(`status:${s}`, () => api.setStatus(estimateId, day, s));
   /** Materials / labor / travel / total, as the old job tally showed them. Field agent only. */
   const costLines = (
@@ -399,7 +408,7 @@ export default function FieldJobPage() {
   /** The one next step for this job, plus the clock. Bottom bar on a phone, right of the title on desktop. */
   const actions = (
     <>
-      <FieldClockBar estimateId={estimateId} />
+      <FieldClockBar clock={clockState} />
       {phase === "before" && job.status !== "on_the_way" && (
         <button type="button" disabled={busy !== null} onClick={() => setStatus("on_the_way")} className="min-h-12 shrink-0 px-1 text-[14px] font-bold text-[var(--doc-accent-strong)] disabled:opacity-60">
           {busy === "status:on_the_way" ? "…" : "On the way"}
@@ -411,7 +420,7 @@ export default function FieldJobPage() {
         </button>
       )}
       {phase === "working" && (
-        <button type="button" disabled={busy !== null} onClick={() => setStatus("done")} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
+        <button type="button" disabled={busy !== null} onClick={() => (clockState.shift && !clockState.elsewhere ? setAskClockOut(true) : void setStatus("done"))} className={`${PRIMARY} flex-1 lg:flex-none lg:min-w-40`}>
           {statusBusy ? "…" : "Mark done"}
         </button>
       )}
@@ -448,7 +457,7 @@ export default function FieldJobPage() {
       <div className="text-[var(--doc-ink)]">
         <div className="-mx-4 -mt-6 mb-4 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="mx-auto flex max-w-[760px] items-center gap-2">
-            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="inline-flex min-h-11 min-w-9 items-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
+            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="-ml-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
               ‹
             </button>
             <h1 className="flex-1 truncate text-[17px] font-bold">Report preview</h1>
@@ -512,7 +521,7 @@ export default function FieldJobPage() {
       <div className="text-[var(--doc-ink)]">
         <div className="-mx-4 -mt-6 mb-4 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="mx-auto flex max-w-[760px] items-center gap-2">
-            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="inline-flex min-h-11 min-w-9 items-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
+            <button type="button" onClick={() => router.back()} aria-label="Back to the job" className="-ml-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center text-[20px] font-semibold text-[var(--doc-accent-strong)]">
               ‹
             </button>
             <h1 className="truncate text-[17px] font-bold">{defectOpen ? defectOpen.title : "New defect"}</h1>
@@ -557,6 +566,7 @@ export default function FieldJobPage() {
       <div className="flex items-center justify-between">
         <h2 id="defects-title" className={EYEBROW}>
           Defects
+          {canEdit && <span className={HINT}> · In the customer&apos;s report</span>}
         </h2>
         {canEdit && (
           <button type="button" onClick={() => setParam("defect", "new", true)} className="inline-flex min-h-11 items-center px-1 text-[15px] font-bold text-[var(--doc-accent-strong)]">
@@ -576,6 +586,7 @@ export default function FieldJobPage() {
     <section aria-labelledby="sheet-title" className="mt-5">
       <h2 id="sheet-title" className={`${EYEBROW} mb-2`}>
         {sheet.canEdit ? "Scope" : "Scope · from the field agent"}
+        {sheet.canEdit && <span className={HINT}> · Goes on the estimate</span>}
       </h2>
       {sheet.conflict && (
         <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-3 py-2 text-[13px] text-[var(--doc-notice-text)]">
@@ -601,6 +612,7 @@ export default function FieldJobPage() {
           footer={officeSummary && officeLines}
         />
       )}
+      {sheet.ready && sheet.canEdit && <ScopeAddLine onAdd={addToScope} />}
       {sheet.canEdit && parsed.unknownSkus.length > 0 && (
         <p className="mt-1.5 text-[12.5px] text-[var(--doc-danger)]">
           Not in the catalog: {parsed.unknownSkus.join(", ")}. Check the SKU, or write it as “1 i = price”.
@@ -652,10 +664,13 @@ export default function FieldJobPage() {
   );
 
   /** A folded row: tap to open its list in place. */
-  const fold = (key: Section, label: string, value: string, body: React.ReactNode) => (
+  const fold = (key: Section, label: string, value: string, body: React.ReactNode, hint?: string) => (
     <div key={key} className="border-b border-[var(--doc-line)]">
       <button type="button" aria-expanded={section === key} onClick={() => setParam("open", section === key ? null : key)} className="flex min-h-[52px] w-full items-center gap-3 text-left">
-        <span className="flex-1 text-[15px] font-semibold">{label}</span>
+        <span className="min-w-0 flex-1 text-[15px] font-semibold">
+          {label}
+          {hint && <span className={HINT}> · {hint}</span>}
+        </span>
         {value && <span className="text-[14px] tabular-nums text-[var(--doc-muted)]">{value}</span>}
         <span aria-hidden className={`text-[18px] text-[var(--doc-muted)] transition-transform ${section === key ? "rotate-90" : ""}`}>›</span>
       </button>
@@ -716,7 +731,8 @@ export default function FieldJobPage() {
           }, ["notes"]);
         }}
       >
-        <input
+        <textarea
+          rows={2}
           value={note}
           onChange={(e) => {
             setNote(e.target.value);
@@ -724,9 +740,9 @@ export default function FieldJobPage() {
           }}
           placeholder="Add a note…"
           aria-label="New note"
-          className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 text-[15px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
+          className="field-sizing-content min-h-[70px] min-w-0 flex-1 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-field)] px-3 py-2.5 text-[15px] focus:border-[var(--doc-accent-strong)] focus:outline-none"
         />
-        <button type="submit" disabled={busy !== null} className="min-h-12 rounded-[10px] bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white disabled:opacity-60">
+        <button type="submit" disabled={busy !== null} className="min-h-12 self-end rounded-[10px] bg-[var(--doc-accent)] px-4 text-[14px] font-semibold text-white disabled:opacity-60">
           {busy === "note" ? "…" : "Post"}
         </button>
       </form>
@@ -744,6 +760,27 @@ export default function FieldJobPage() {
 
   const expensesBody = (
     <>
+      {chargeOffer !== null && (
+        <div role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-[var(--doc-tint)] px-3 py-1 text-[14px]">
+          <span>Also charge {money(chargeOffer)}?</span>
+          <span className="flex shrink-0 gap-3 font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                addToScope(`m ${chargeOffer.toFixed(2)}`);
+                setChargeOffer(null);
+                showToast("Added to Scope");
+              }}
+              className="min-h-11 text-[var(--doc-accent-strong)]"
+            >
+              Add to Scope
+            </button>
+            <button type="button" onClick={() => setChargeOffer(null)} className="min-h-11 text-[var(--doc-muted)]">
+              No
+            </button>
+          </span>
+        </div>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -781,10 +818,15 @@ export default function FieldJobPage() {
   const expenseTotal = expenses.reduce((a, x) => a + x.amount, 0);
   const r = rates;
   const ratesLine = `${r.techs} ${r.techs === 1 ? "tech" : "techs"} · ${r.laborHours + r.travelHours} hrs · $${r.laborRate}/hr`;
-  const folds = (
-    <div className={phase === "before" ? "" : `mt-5 border-t border-[var(--doc-line)] ${brief ? "lg:mt-0 lg:border-t-0" : ""}`}>
+  // On a phone Scope sits between these two groups, so Photos and Notes are on the first screen.
+  const quickFolds = (
+    <div className={phase === "before" || brief ? "" : "border-[var(--doc-line)] lg:mt-5 lg:border-t"}>
       {phase !== "before" && fold("photos", "Photos", jobPhotos.length ? String(jobPhotos.length) : "", photosBody)}
-      {fold("notes", "Notes", shownNotes.length ? String(shownNotes.length) : "", notesBody)}
+      {fold("notes", "Notes", shownNotes.length ? String(shownNotes.length) : "", notesBody, canEdit ? "Office and crew only" : undefined)}
+    </div>
+  );
+  const costFolds = canEdit && (
+    <div className={phase === "before" ? "" : "mt-5 border-t border-[var(--doc-line)] lg:mt-0 lg:border-t-0"}>
       {canEdit && fold("expenses", "Expenses", expenses.length ? money(expenseTotal) : "", expensesBody)}
       {canEditRates && phase !== "before" && !showMoney && (
         <button type="button" onClick={() => setRatesOpen(true)} className={ROW}>
@@ -802,7 +844,7 @@ export default function FieldJobPage() {
       <div className="-mx-4 -mt-6 mb-1 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-2 sm:-mx-6 sm:px-6 lg:sticky lg:top-14 lg:z-20 lg:-mx-8 lg:mb-3 lg:px-8">
         <div className="mx-auto flex max-w-[1180px] items-center gap-4">
           <div className="flex min-w-0 flex-1 items-start gap-1.5">
-            <Link href={backHref} aria-label="Back to Today" className="-ml-1 inline-flex min-h-11 min-w-7 shrink-0 items-center justify-center text-[20px] font-semibold text-[var(--doc-accent-strong)] lg:min-h-0 lg:min-w-0 lg:pt-[7px] lg:text-[14px]">
+            <Link href={backHref} aria-label="Back to Today" className="-ml-3 -mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[20px] font-semibold text-[var(--doc-accent-strong)] lg:-ml-1 lg:mr-0 lg:min-h-0 lg:min-w-0 lg:pt-[7px] lg:text-[14px]">
               ‹<span className="ml-1 hidden lg:inline">Today</span>
             </Link>
             <div className="min-w-0 flex-1 pt-2 lg:pt-1.5">
@@ -820,10 +862,16 @@ export default function FieldJobPage() {
                   </button>
                 )}
                 {job.address && (
-                  <span className="min-w-0 truncate">
+                  <span className={`min-w-0 truncate ${phase === "before" ? "" : "hidden lg:block"}`}>
                     {statusLine ? "· " : ""}
                     {job.address}
                   </span>
+                )}
+                {/* Phone, once started: the address itself opens directions. */}
+                {phase !== "before" && job.address && (
+                  <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${job.address}`} className="-my-1.5 inline-flex min-h-11 min-w-0 items-center font-semibold text-[var(--doc-accent-strong)] lg:hidden">
+                    <span className="truncate">{statusLine ? "· " : ""}{job.address}</span>
+                  </a>
                 )}
                 {phase !== "before" && job.address && (
                   <a href={directionsUrl(job.address)} target="_blank" rel="noopener noreferrer" className="hidden min-h-8 shrink-0 items-center font-semibold text-[var(--doc-accent-strong)] lg:inline-flex">
@@ -868,37 +916,44 @@ export default function FieldJobPage() {
           )}
           {crewLine && <p className="mt-3 text-[13.5px] text-[var(--doc-muted)]">{crewLine}</p>}
           {brief}
-          {folds}
+          {quickFolds}
+          {costFolds}
         </div>
       ) : (
         <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-x-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
-          <div className="min-w-0">
-            {gaps.length > 0 && (
-              <section aria-labelledby="gaps-title" className="mt-3">
-                <h2 id="gaps-title" className={EYEBROW}>Before you submit</h2>
-                {gaps.map((g) => (
-                  <button key={g.label} type="button" onClick={() => setParam("defect", g.defectId, true)} className={ROW}>
-                    <span className="flex-1 text-[15px] font-semibold">{g.label}</span>
-                    <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
-                  </button>
-                ))}
-              </section>
-            )}
-            {phase === "done" && reportState && (
-              <button type="button" onClick={() => setParam("view", "report", true)} className={`${ROW} ${gaps.length ? "" : "mt-3"}`}>
-                <span className="flex-1 text-[15px] font-semibold">Preview report</span>
-                <span className="text-[14px] text-[var(--doc-muted)]">What the office sees</span>
-                <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
-              </button>
-            )}
-            <div className="lg:hidden">{brief}</div>
-            {defectsBlock}
-            {scopeBlock}
+          {/* Phone: both columns dissolve (contents) into one, ordered defects, photos and notes, scope, costs. */}
+          <div className="contents lg:block lg:min-w-0">
+            <div className="order-1 min-w-0">
+              {gaps.length > 0 && (
+                <section aria-labelledby="gaps-title" className="mt-3">
+                  <h2 id="gaps-title" className={EYEBROW}>Before you submit</h2>
+                  {gaps.map((g) => (
+                    <button key={g.label} type="button" onClick={() => setParam("defect", g.defectId, true)} className={ROW}>
+                      <span className="flex-1 text-[15px] font-semibold">{g.label}</span>
+                      <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
+                    </button>
+                  ))}
+                </section>
+              )}
+              {phase === "done" && reportState && (
+                <button type="button" onClick={() => setParam("view", "report", true)} className={`${ROW} ${gaps.length ? "" : "mt-3"}`}>
+                  <span className="flex-1 text-[15px] font-semibold">Preview report</span>
+                  <span className="text-[14px] text-[var(--doc-muted)]">What the office sees</span>
+                  <span aria-hidden className="text-[18px] text-[var(--doc-muted)]">›</span>
+                </button>
+              )}
+              <div className="lg:hidden">{brief}</div>
+              {defectsBlock}
+            </div>
+            <div className="order-3 min-w-0">{scopeBlock}</div>
           </div>
-          <div className="min-w-0 lg:sticky lg:top-[136px]">
+          <div className="contents lg:sticky lg:top-[136px] lg:block lg:min-w-0">
             <div className="hidden lg:block">{brief}</div>
-            {tallyBlock}
-            {folds}
+            <div className="order-2 min-w-0">{quickFolds}</div>
+            <div className="order-4 min-w-0">
+              {tallyBlock}
+              {costFolds}
+            </div>
           </div>
         </div>
       )}
@@ -945,6 +1000,34 @@ export default function FieldJobPage() {
           }}
         />
       )}
+      <Modal open={askClockOut} onClose={() => setAskClockOut(false)} title="Clock out too?">
+        <div className="mx-auto max-w-sm">
+          <p className="text-[14px] text-[var(--doc-label)]">You&apos;re still on the clock for this job{clockState.shift?.startedAt ? `, since ${clock(clockState.shift.startedAt)}` : ""}.</p>
+          <div className="mt-4 grid gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAskClockOut(false);
+                void clockState.act();
+                void setStatus("done");
+              }}
+              className={PRIMARY}
+            >
+              Mark done and clock out
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAskClockOut(false);
+                void setStatus("done");
+              }}
+              className="min-h-12 rounded-[10px] border border-[var(--doc-line)] px-4 text-[15px] font-bold text-[var(--doc-ink)]"
+            >
+              Mark done, stay clocked in
+            </button>
+          </div>
+        </div>
+      </Modal>
       {toast}
 
       <PhotoViewer photos={photos} start={viewer} onClose={() => setViewer(null)} srcFor={srcFor} />
@@ -972,6 +1055,9 @@ export default function FieldJobPage() {
               category: input.category ?? "other",
               paidBy: input.paidBy ?? "company",
             });
+            // Not when that amount is already a materials line in Scope.
+            const inScope = parsed.entries.some((e) => e.kind === "MAT" && e.price === input.amount);
+            setChargeOffer(sheet.canEdit && input.category === "materials" && !inScope ? input.amount : null);
           }
           setExpenseOpen(false);
           setEditingExpense(null);
