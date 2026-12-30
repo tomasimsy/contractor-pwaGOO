@@ -1166,7 +1166,7 @@ function ScopeSection({
  * in the SlideTrack; from lg up the steps stack in the left column. */
 function StepCard({ n, title, errors = 0, className = "", children }: { n: number; title: string; errors?: number; className?: string; children: ReactNode }) {
   return (
-    <section className={`rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-4 lg:p-5 ${className}`}>
+    <section id={`estimate-step-${n}`} className={`scroll-mt-4 rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 py-4 lg:p-5 ${className}`}>
       <header className="mb-3 flex items-center gap-2.5">
         <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--doc-accent-tint)] text-[11px] font-bold text-[var(--doc-accent-strong)]">{n}</span>
         <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">{title}</h2>
@@ -1354,6 +1354,13 @@ export function EstimateForm({
   const [step, setStep] = useState(1);
   // Lets a failed Create jump the phone slide-track to the step that needs fixing.
   const slideRef = useRef<SlideTrackHandle>(null);
+  // "Price it" on the field report opens the form at the lines to price.
+  const openAtScope = searchParams.get("step") === "scope";
+  useEffect(() => {
+    if (!openAtScope) return;
+    slideRef.current?.goTo(DOC_STEP_LABELS.indexOf("Scope"));
+    if (window.innerWidth >= 1024) document.getElementById("estimate-step-3")?.scrollIntoView();
+  }, [openAtScope]);
   const showStep = (n: number) => layout !== "steps" || step === n;
   const patchArea = (id: string, patch: Partial<RoofingArea>) =>
     setRoofingAreas((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));

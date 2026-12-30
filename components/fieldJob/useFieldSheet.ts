@@ -220,5 +220,11 @@ export function useFieldSheet(api: Api, estimateId: string, crewSize: number, en
     keepMine,
     keepTheirs,
     retry: () => void push(),
+    /** Saves now. False if the newest typing did not reach the server, or a conflict is open. */
+    flush: async () => {
+      for (let i = 0; i < 75 && inFlight.current; i++) await new Promise((r) => window.setTimeout(r, 200));
+      if (latest.current.dirty) await pushRef.current();
+      return !serverOnline || (!latest.current.dirty && !mine.current);
+    },
   };
 }

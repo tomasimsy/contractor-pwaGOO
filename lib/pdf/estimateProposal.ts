@@ -608,7 +608,7 @@ export function renderEstimateProposalHtml(
       estimateItems.length > 0
         ? `
           <div class="section">
-            <div class="section-title">Additional Items</div>
+            <div class="section-title">Line Items</div>
             ${(() => {
               type Item = { name?: string; description?: string; category?: string | null; quantity?: number; unit?: string | null; unit_price?: number; total?: number; group_name?: string | null };
               const categoryLabel = (c?: string | null) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");

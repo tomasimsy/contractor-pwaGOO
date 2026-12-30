@@ -1,11 +1,12 @@
 /**
- * Fire-and-forget phone alert for a field report event. Call right after
- * the submit / send-back RPC succeeds. Never throws.
+ * Tells the server to send the "Report sent back" phone alert. Fire and
+ * forget: called right after the send-back RPC succeeds. Never throws.
+ * (Submit goes through fieldReportsApi.submit, which must not fail silently.)
  */
-export function notifyFieldReport(estimateId: string, event: "submitted" | "sent_back", note?: string): void {
+export function notifySentBack(estimateId: string, note: string): void {
   fetch("/api/field-reports/notify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ estimateId, event, note }),
+    body: JSON.stringify({ estimateId, event: "sent_back", note }),
   }).catch(() => {});
 }
