@@ -21,6 +21,7 @@ import { getCompanySettingsByCompanyId } from "@/lib/company";
 import { defectAreaRows } from "@/lib/fieldReports/defectAreas";
 import { DEFAULT_INSPECTION_DISCLAIMER, REPORT_TITLE, defectActionLabel, ticketTypeOf } from "@/lib/fieldTicket";
 import { displayDate } from "@/lib/formatDate";
+import { customerCompany } from "@/lib/customerView";
 
 type Defect = { id: string; title: string; found: string | null; corrected: string | null; created_at: string };
 type Photo = { id: string; storage_path: string; photo_type: string; defect_id: string | null };
@@ -69,7 +70,10 @@ export default function FieldReportPage() {
       supabase.from("estimate_photos").select("id, storage_path, photo_type, defect_id").eq("estimate_id", id).is("deleted_at", null).order("created_at"),
       supabase.from("estimate_team_members").select("user_id, profiles!estimate_team_members_user_id_fkey(full_name)").eq("estimate_id", id).is("deleted_at", null).limit(1),
     ]);
-    if (settings) setCompany({ name: settings.company_name, phone: settings.company_phone, email: settings.company_email });
+    if (settings) {
+      const c = customerCompany(settings);
+      setCompany({ name: c.company_name, phone: c.company_phone, email: c.company_email });
+    }
     setDisclaimer(((cs.data as { inspection_disclaimer?: string | null } | null)?.inspection_disclaimer ?? "").trim() || null);
     if (d.error) setError("Defects need the latest database update.");
     setDefects((d.data ?? []) as Defect[]);
@@ -206,7 +210,7 @@ export default function FieldReportPage() {
         </section>
       )}
 
-      <article className="theme-light text-neutral-900 border border-neutral-200 bg-white p-6 sm:p-8 print:border-0 print:p-0">
+      <article className="theme-light [overflow-wrap:anywhere] text-neutral-900 border border-neutral-200 bg-white p-6 sm:p-8 print:border-0 print:p-0">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-neutral-900 pb-3">
           <div>
             <div className="text-[15px] font-bold">{company?.name}</div>
@@ -219,20 +223,20 @@ export default function FieldReportPage() {
         </header>
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-b border-neutral-200 py-3 text-[13px] sm:grid-cols-[auto_1fr_auto_1fr]">
-          <dt className="text-neutral-500">Client</dt><dd>{client || "—"}</dd>
-          <dt className="text-neutral-500">Visit date</dt><dd>{displayDate(visitDate)}</dd>
-          <dt className="text-neutral-500">Property</dt><dd>{address || "—"}</dd>
-          {type === "inspection" && (<><dt className="text-neutral-500">Inspected by</dt><dd>{agent ?? "—"}</dd></>)}
+          {client && <><dt className="text-neutral-500">Client</dt><dd>{client}</dd></>}
+          {visitDate && <><dt className="text-neutral-500">Visit date</dt><dd>{displayDate(visitDate)}</dd></>}
+          {address && <><dt className="text-neutral-500">Property</dt><dd>{address}</dd></>}
+          {type === "inspection" && agent && (<><dt className="text-neutral-500">Inspected by</dt><dd>{agent}</dd></>)}
         </dl>
 
-        {defects.length === 0 && <p className="py-6 text-sm text-neutral-500">No defects recorded yet.</p>}
+        {defects.length === 0 && photos.length === 0 && <p className="py-6 text-sm text-neutral-500">No defects recorded yet.</p>}
         <ol className="divide-y divide-neutral-200">
           {defects.map((d, i) => (
             <li key={d.id} className="break-inside-avoid py-4">
               <h2 className="text-[15px] font-semibold"><span className="mr-2 tabular-nums text-neutral-400">{i + 1}.</span>{d.title}</h2>
               <dl className="mt-1.5 grid grid-cols-[8.5rem_1fr] gap-y-1 text-[13px]">
-                <dt className="text-neutral-500">Found</dt><dd className="whitespace-pre-wrap">{d.found || "—"}</dd>
-                <dt className="text-neutral-500">{actionLabel}</dt><dd className="whitespace-pre-wrap">{d.corrected || (type === "service" ? "Not fixed" : "—")}</dd>
+                {d.found && <><dt className="text-neutral-500">Found</dt><dd className="whitespace-pre-wrap">{d.found}</dd></>}
+                {(d.corrected || type === "service") && <><dt className="text-neutral-500">{actionLabel}</dt><dd className="whitespace-pre-wrap">{d.corrected || "Not fixed"}</dd></>}
               </dl>
               {photoGrid(photos.filter((p) => p.defect_id === d.id))}
             </li>

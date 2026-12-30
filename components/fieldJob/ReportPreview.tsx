@@ -36,18 +36,16 @@ export function ReportPreview({
   const type = ticketTypeOf(ticketType) ?? "service";
   const loose = photos.filter((p) => !p.defectId);
   return (
-    <article>
+    <article className="[overflow-wrap:anywhere]">
       <h2 className="border-b-2 border-[var(--doc-ink)] pb-2 text-[19px] font-bold tracking-[-0.01em]">{REPORT_TITLE[type]}</h2>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-b border-[var(--doc-line)] py-3 text-[14px]">
-        <dt className={LABEL}>Client</dt>
-        <dd>{client || "—"}</dd>
+        {client && <><dt className={LABEL}>Client</dt><dd>{client}</dd></>}
         <dt className={LABEL}>Visit date</dt>
         <dd>{displayDate(visitDate)}</dd>
-        <dt className={LABEL}>Property</dt>
-        <dd>{address || "—"}</dd>
+        {address && <><dt className={LABEL}>Property</dt><dd>{address}</dd></>}
       </dl>
 
-      {defects.length === 0 && <p className="py-5 text-[14px] text-[var(--doc-muted)]">No defects recorded.</p>}
+      {defects.length === 0 && photos.length === 0 && <p className="py-5 text-[14px] text-[var(--doc-muted)]">No defects recorded.</p>}
       <ol className="divide-y divide-[var(--doc-line)]">
         {defects.map((d, i) => (
           <li key={d.id} className="py-4">
@@ -56,10 +54,8 @@ export function ReportPreview({
               {d.title}
             </h3>
             <dl className="mt-1.5 grid grid-cols-[7.5rem_1fr] gap-y-1 text-[14px]">
-              <dt className={LABEL}>Found</dt>
-              <dd className="whitespace-pre-wrap">{d.found || "—"}</dd>
-              <dt className={LABEL}>{actionLabel}</dt>
-              <dd className="whitespace-pre-wrap">{d.corrected || (type === "service" ? "Not fixed" : "—")}</dd>
+              {d.found && <><dt className={LABEL}>Found</dt><dd className="whitespace-pre-wrap">{d.found}</dd></>}
+              {(d.corrected || type === "service") && <><dt className={LABEL}>{actionLabel}</dt><dd className="whitespace-pre-wrap">{d.corrected || "Not fixed"}</dd></>}
             </dl>
             <Thumbs photos={photos.filter((p) => p.defectId === d.id)} srcFor={srcFor} onOpen={onOpenPhoto} />
           </li>

@@ -4,7 +4,8 @@
  *
  * - Roof estimates: one $0 roof area per defect not already there (title,
  *   found, corrected), plus a "From field report" area holding the Scope
- *   text and one line per money entry, labor and travel.
+ *   text and one line per money entry, labor and travel. Each defect's
+ *   photos are filed under its area.
  * - Standard estimates: the same lines as line items grouped
  *   "From field report".
  * Submitting again replaces the "From field report" lines, never doubles them,
@@ -22,9 +23,7 @@ import { reportQuoteLines } from "@/lib/quickQuote";
 import { createServerAppServices } from "@/lib/services/server";
 import { createSupabaseEstimateAreaLineItemService } from "@/lib/services/supabase/estimateAreaLineItemService";
 import { createValidationService } from "@/lib/services/validationService";
-import { defectAreaRows, defectText, planAreaUpdates, type AreaText, type Defect, type Written } from "./defectAreas";
-
-export const REPORT_AREA = "From field report";
+import { REPORT_AREA, defectAreaRows, defectText, planAreaPhotos, planAreaUpdates, type AreaText, type Defect, type Written } from "./defectAreas";
 
 export type FillResult = { filled: false; reason: "not_draft" | "nothing" } | { filled: true; lines: number; areas: number };
 
@@ -62,7 +61,7 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
     .from("estimate_areas").select("id, area_name, defect, location, corrective_action, sequence_number, updated_by").eq("estimate_id", estimateId).is("deleted_at", null);
   if (aErr) throw new Error(aErr.message);
   const defectAreas = ((areas ?? []) as AreaText[]).filter((a) => a.area_name !== REPORT_AREA);
-  const { updates, fresh } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
+  const { updates, fresh, matched } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
   const rows = defectAreaRows(fresh, areas ?? [], estimateId, companyId);
   if (rows.length) {
     const { error: iErr } = await admin.from("estimate_areas").insert(rows);
@@ -78,6 +77,10 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
       areaId: r.id,
       written: { defect_id: fresh.find((d) => defectText(d) === r.defect)?.id ?? "", area_name: r.area_name, defect: r.defect, corrective_action: r.corrective_action },
     })),
+  ]);
+  await fileDefectPhotos(admin, estimateId, companyId, [
+    ...matched,
+    ...rows.map((r) => ({ areaId: r.id, defectId: fresh.find((d) => defectText(d) === r.defect)?.id ?? "" })),
   ]);
 
   let added = 0;
@@ -105,6 +108,26 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
   if (!rows.length && !updates.length && !lines.length && !scope) return { filled: false, reason: "nothing" };
   await services.estimateService.recalculateTotal(estimateId);
   return { filled: true, lines: lines.length, areas: rows.length + added };
+}
+
+/** Files each defect's photos under its roof area, where the portal and PDF show them. */
+async function fileDefectPhotos(admin: SupabaseClient, estimateId: string, companyId: string, pairs: Array<{ areaId: string; defectId: string }>) {
+  const areaOf = new Map(pairs.filter((p) => p.defectId).map((p) => [p.defectId, p.areaId]));
+  if (!areaOf.size) return;
+  const [photos, filed] = await Promise.all([
+    admin.from("estimate_photos").select("defect_id, storage_path, photo_type, display_order")
+      .eq("estimate_id", estimateId).in("defect_id", [...areaOf.keys()]).is("deleted_at", null).order("display_order"),
+    // Removed ones too, so a photo the office took off an area stays off.
+    admin.from("estimate_area_photos").select("id, estimate_area_id, storage_path, photo_type").in("estimate_area_id", [...areaOf.values()]),
+  ]);
+  if (photos.error || filed.error) throw new Error((photos.error ?? filed.error)!.message);
+  const plan = planAreaPhotos(photos.data ?? [], areaOf, filed.data ?? []);
+  const done = await Promise.all([
+    ...(plan.add.length ? [admin.from("estimate_area_photos").insert(plan.add.map((p) => ({ ...p, company_id: companyId })))] : []),
+    ...plan.retag.map((p) => admin.from("estimate_area_photos").update({ photo_type: p.photo_type }).eq("id", p.id)),
+  ]);
+  const failed = done.find((d) => d.error)?.error;
+  if (failed) throw new Error(failed.message);
 }
 
 const SOURCE = "field_report";

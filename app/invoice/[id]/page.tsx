@@ -6,6 +6,7 @@ import { calculateSubtotal, calculateInvoiceTotal, calculateRemainingBalance, de
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { displayDate } from "@/lib/formatDate";
+import { customerCompany, joinFilled } from "@/lib/customerView";
 
 /**
  * PUBLIC customer invoice page — deliberately OUTSIDE the app/(app)
@@ -110,7 +111,7 @@ export default async function PublicInvoicePage({
     : { data: null };
   const profile = parseCompanyProfileRow(profileData as Record<string, unknown> | null);
 
-  const company = mergeProfileOverrides(mergeCompanyDefaults(payload?.company ?? null), profile);
+  const company = customerCompany(mergeProfileOverrides(mergeCompanyDefaults(payload?.company ?? null), profile));
 
   // Same rule as InvoiceService.getById and the PDF route: an issued
   // invoice shows its as-billed stored total; only a draft recomputes
@@ -138,12 +139,12 @@ export default async function PublicInvoicePage({
 
   return (
     <div className="theme-light min-h-screen bg-background">
-    <main className="mx-auto max-w-3xl px-4 py-6 text-[13px] text-foreground sm:px-6 sm:py-8">
+    <main className="mx-auto max-w-3xl [overflow-wrap:anywhere] px-4 py-6 text-[13px] text-foreground sm:px-6 sm:py-8">
       {/* Invoice band: sender, the invoice number and its status */}
       <header className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-4 py-3 sm:px-5 ${BAND}`}>
         <div className="min-w-0">
           <div className="text-[15px] font-semibold">{company.company_name}</div>
-          <div className="text-[11px] text-[#fff4ea]">{[company.company_phone, company.company_email].filter(Boolean).join(" · ")}</div>
+          <div className="text-[11px] text-[#fff4ea]">{joinFilled([company.company_phone, company.company_email])}</div>
         </div>
         <div className="flex items-center gap-2.5 text-right">
           <h1 className="flex items-center gap-2.5 text-[15px] font-bold">
@@ -155,18 +156,18 @@ export default async function PublicInvoicePage({
 
       {/* Who it's for, and the key dates */}
       <section className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
+        {client && <div>
           <div className={LABEL}>Bill to</div>
-          <div className="mt-0.5 font-semibold">{client?.name ?? "—"}</div>
+          {client?.name && <div className="mt-0.5 font-semibold">{client.name}</div>}
           {client?.email && <div className="text-[12px] text-[var(--inv-muted)]">{client.email}</div>}
           {client?.phone && <div className="text-[12px] text-[var(--inv-muted)]">{client.phone}</div>}
           {client?.address && <div className="text-[12px] text-[var(--inv-muted)]">{client.address}</div>}
-        </div>
-        <div className="sm:text-right">
+        </div>}
+        {(invoice.issue_date || invoice.due_date) && <div className="sm:text-right">
           <div className={LABEL}>Dates</div>
-          <div className="mt-0.5 text-[12px]">Issued {displayDate(invoice.issue_date)}</div>
-          <div className="text-[12px]">Due {displayDate(invoice.due_date)}</div>
-        </div>
+          {invoice.issue_date && <div className="mt-0.5 text-[12px]">Issued {displayDate(invoice.issue_date)}</div>}
+          {invoice.due_date && <div className="text-[12px]">Due {displayDate(invoice.due_date)}</div>}
+        </div>}
       </section>
 
       {/* The job, as described on the invoice */}
@@ -230,12 +231,12 @@ export default async function PublicInvoicePage({
                 {changeOrders.map((co, i) => (
                   <tr key={co.change_order_number ?? i} className="align-top">
                     <td className="px-2 py-1.5">
-                      <div className="font-semibold">{co.change_order_number ?? "—"}</div>
+                      <div className="font-semibold">{co.change_order_number ?? "Change order"}</div>
                       {co.title && <div className="text-[11px] text-[var(--inv-muted)]">{co.title}</div>}
                       {co.description && <div className="text-[11px] text-[var(--inv-muted)]">{co.description}</div>}
                     </td>
                     <td className="px-2 py-1.5 text-[11px] text-[var(--inv-muted)]">
-                      {displayDate(co.approved_at)}
+                      {displayDate(co.approved_at, "")}
                     </td>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(co.amount ?? 0)}</td>
                   </tr>
@@ -266,7 +267,7 @@ export default async function PublicInvoicePage({
           <ul className="mt-1.5 divide-y divide-[var(--inv-line)] rounded-lg border border-[var(--inv-line)]">
             {paymentRows.map((p, i) => (
               <li key={i} className="flex items-center justify-between px-2.5 py-1.5 text-[12px]">
-                <span className="text-[var(--inv-muted)]">{displayDate(p.payment_date)}{p.method ? ` · ${formatPaymentMethod(p.method)}` : ""}</span>
+                <span className="text-[var(--inv-muted)]">{joinFilled([displayDate(p.payment_date, ""), p.method ? formatPaymentMethod(p.method) : null])}</span>
                 <span className="font-semibold tabular-nums">{money(p.amount ?? 0)}</span>
               </li>
             ))}
@@ -281,7 +282,7 @@ export default async function PublicInvoicePage({
       </section>
 
       <footer className="mt-8 border-t border-[var(--inv-line)] pt-3 text-center text-[11px] text-[var(--inv-muted)]">
-        <p>{company.company_name} · {company.company_phone}</p>
+        <p>{joinFilled([company.company_name, company.company_phone])}</p>
         <p className="mt-0.5">{company.footer_message}</p>
       </footer>
     </main>

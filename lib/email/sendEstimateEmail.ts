@@ -160,7 +160,7 @@ export function buildDefaultEstimateMessage(clientName: string, companyName: str
  * unexpected errors, which the route's own try/catch handles.
  */
 export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<SendEstimateEmailResult> {
-  const data = await loadEstimateProposalData(input.supabase, input.estimateId, { origin: input.origin });
+  const data = await loadEstimateProposalData(input.supabase, input.estimateId, { origin: input.origin, forEmail: true });
   if (!data) {
     return { ok: false, error: "Estimate not found." };
   }

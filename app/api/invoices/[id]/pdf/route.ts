@@ -1,8 +1,10 @@
 import { businessDateString } from "@/lib/businessDate";
 import { escapeHtml } from "@/lib/html";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+import { customerCompany } from "@/lib/customerView";
+import { portalLogoUrl } from "@/lib/portalImages";
 import {
   formatCurrency,
   formatDate,
@@ -36,7 +38,9 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
  *  - `?customerToken=<invoices.customer_token>` — the public, no-login
  *    customer download. Scoped to exactly one invoice by an opaque
  *    per-invoice token; it can never enumerate other rows because the
- *    token is matched as a filter, not trusted as an identity.
+ *    token is matched as a filter, not trusted as an identity. Read with
+ *    the service role: table rules refuse a visitor with no login, so the
+ *    customer's own download came back "Not found".
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -44,8 +48,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const customerToken = request.nextUrl.searchParams.get("customerToken");
 
     const supabase = customerToken
-      ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+      ? createServiceRoleClient()
       : await createServerSupabaseClient();
+    if (!supabase) return new NextResponse("Not available", { status: 500 });
 
     let invoiceQuery = supabase.from("invoices").select("*").eq("id", id).is("deleted_at", null);
     // The customer token is an additional REQUIRED filter, never an
@@ -83,7 +88,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // profile_id (copied from the source estimate at invoice creation
     // — see InvoiceService.createFromEstimate) overlays this invoice's
     // own brand, same as the estimate PDF.
-    const company = await getCompanySettingsByCompanyId(supabase, invoice.company_id, invoice.profile_id);
+    const company = customerCompany(await getCompanySettingsByCompanyId(supabase, invoice.company_id, invoice.profile_id));
+    if (customerToken) company.logo_url = portalLogoUrl(customerToken, company.logo_url, request.nextUrl.origin);
 
     // ---------- Totals ----------
     // Payments are ALWAYS derived from active rows. The invoice's own
@@ -148,6 +154,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     const parentEstimateNumber = (parentEstimate as { estimate_number?: string | null } | null)?.estimate_number ?? null;
 
+    // "change-order:<id>" is the app's own marker, not a description.
+    // invoices.description defaults to "0" in the database; that is blank too.
+    const itemDescription = (i: { description?: string }) => (i.description?.startsWith("change-order:") ? "" : i.description?.trim() ?? "");
+    const hasDescriptions = lineItems.some((i) => itemDescription(i));
+    const billTo = [["Name", client?.name], ["Phone", client?.phone], ["Email", client?.email], ["Address", client?.address]].filter(([, v]) => v?.trim());
+
     const html = pdfDocument({
       docTitle: `Invoice ${invoice.invoice_number || invoice.id.slice(0, 8)}`,
       bodyHtml: `
@@ -156,27 +168,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           <div>
             <div class="doc-title">INVOICE</div>
             <div class="doc-meta"><strong>#${escapeHtml(invoice.invoice_number || invoice.id.slice(0, 8))}</strong></div>
-            <div class="doc-meta">Issued ${formatDate(invoice.issue_date)}</div>
-            <div class="doc-meta">Due ${formatDate(invoice.due_date)}</div>
+            ${invoice.issue_date ? `<div class="doc-meta">Issued ${formatDate(invoice.issue_date)}</div>` : ""}
+            ${invoice.due_date ? `<div class="doc-meta">Due ${formatDate(invoice.due_date)}</div>` : ""}
             <div class="status-badge">${escapeHtml(status.replace(/_/g, " "))}</div>
           </div>
         </div>
 
+        ${billTo.length ? `
         <div class="section">
           <div class="section-title">Bill To</div>
-          <div class="info-grid">
-            <div class="info-col">
-              <div class="info-row"><div class="info-label">Name</div><div class="info-value">${escapeHtml(client?.name || "No client")}</div></div>
-              <div class="info-row"><div class="info-label">Phone</div><div class="info-value">${escapeHtml(client?.phone || "Not provided")}</div></div>
-            </div>
-            <div class="info-col">
-              <div class="info-row"><div class="info-label">Email</div><div class="info-value">${escapeHtml(client?.email || "Not provided")}</div></div>
-              <div class="info-row"><div class="info-label">Address</div><div class="info-value">${escapeHtml(client?.address || "Not provided")}</div></div>
-            </div>
+          <div style="columns:2; column-gap:32px;">
+            ${billTo.map(([label, value]) => `<div class="info-row" style="break-inside:avoid;"><div class="info-label">${label}</div><div class="info-value" style="flex:1; min-width:0;">${escapeHtml(value)}</div></div>`).join("")}
           </div>
-        </div>
+        </div>` : ""}
 
-        ${invoice.description ? `
+        ${invoice.description?.trim() && invoice.description !== "0" ? `
           <div class="section">
             <div class="section-title">Description</div>
             <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${escapeHtml(invoice.description)}</div>
@@ -189,8 +195,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <thead>
                 <tr>
                   <th style="width:12%">Category</th>
-                  <th style="width:20%">Item</th>
-                  <th style="width:33%">Description</th>
+                  <th style="width:${hasDescriptions ? 20 : 53}%">Item</th>
+                  ${hasDescriptions ? `<th style="width:33%">Description</th>` : ""}
                   <th style="width:10%">Qty</th>
                   <th style="width:12%">Unit Price</th>
                   <th style="width:13%">Total</th>
@@ -199,9 +205,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <tbody>
                 ${lineItems.map((item) => `
                   <tr>
-                    <td>${escapeHtml(item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : "-")}</td>
-                    <td>${escapeHtml(item.name || "-")}</td>
-                    <td>${escapeHtml(item.description || "-")}</td>
+                    <td>${escapeHtml(item.category ? item.category.charAt(0).toUpperCase() + item.category.slice(1) : "")}</td>
+                    <td>${escapeHtml(item.name)}</td>
+                    ${hasDescriptions ? `<td>${escapeHtml(itemDescription(item))}</td>` : ""}
                     <td>${escapeHtml(item.quantity ?? 0)}</td>
                     <td>${formatCurrency(item.unit_price ?? 0)}</td>
                     <td><strong>${formatCurrency(item.total ?? 0)}</strong></td>
@@ -219,9 +225,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <tbody>
                 ${changeOrders.map((co) => `
                   <tr>
-                    <td>${escapeHtml(co.change_order_number || "-")}</td>
-                    <td>${escapeHtml(co.title || "-")}</td>
-                    <td>${formatDate(co.approved_at)}</td>
+                    <td>${escapeHtml(co.change_order_number)}</td>
+                    <td>${escapeHtml(co.title)}</td>
+                    <td>${co.approved_at ? formatDate(co.approved_at) : ""}</td>
                     <td><strong>${formatCurrency((co.total_amount ?? 0) + (co.tax ?? 0))}</strong></td>
                   </tr>`).join("")}
               </tbody>
@@ -248,9 +254,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               <tbody>
                 ${paymentRows.map((p) => `
                   <tr>
-                    <td>${formatDate(p.payment_date)}</td>
+                    <td>${p.payment_date ? formatDate(p.payment_date) : ""}</td>
                     <td>${escapeHtml(formatPaymentMethod(p.method))}</td>
-                    <td>${escapeHtml(p.reference_number || "-")}</td>
+                    <td>${escapeHtml(p.reference_number)}</td>
                     <td><strong>${formatCurrency(p.amount ?? 0)}</strong></td>
                   </tr>`).join("")}
               </tbody>
@@ -263,7 +269,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           <div style="font-size:11px; line-height:1.6; white-space: pre-wrap;">${escapeHtml(company.payment_instructions)}</div>
         </div>
 
-        ${invoice.notes ? `
+        ${invoice.notes && !customerToken ? `
           <div class="section">
             <div class="section-title">Notes</div>
             <div style="font-size:10.5px; line-height:1.6; color:#6b7280; white-space: pre-wrap;">${escapeHtml(invoice.notes)}</div>

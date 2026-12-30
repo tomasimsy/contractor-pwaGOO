@@ -1,4 +1,8 @@
 /** Defects as $0 roof areas: used by Submit (fill.ts) and the report page copy button. */
+
+/** Name of the area / line group Submit fills. For the office only (see customerGroupName). */
+export const REPORT_AREA = "From field report";
+
 export interface Defect { id?: string; title: string; found: string | null; corrected: string | null }
 
 export interface AreaText {
@@ -65,6 +69,8 @@ export interface AreaTextUpdate {
 export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: Map<string, Written>) {
   const taken = new Set<string>();
   const updates: AreaTextUpdate[] = [];
+  /** Every defect that already has an area, for its photos. */
+  const matched: Array<{ areaId: string; defectId: string }> = [];
   const fresh: Defect[] = [];
   const pairs = defects.map((d) => {
     const area = areas.find((a) => d.id && written.get(a.id)?.defect_id === d.id);
@@ -76,6 +82,7 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
     if (!area) { fresh.push(d); continue; }
     taken.add(area.id);
     const last = written.get(area.id);
+    if (d.id) matched.push({ areaId: area.id, defectId: d.id });
     if (!last && area.updated_by) continue;
     const next = { area_name: d.title, defect: defectText(d), corrective_action: d.corrected };
     const now: Written = { defect_id: d.id ?? "", ...next };
@@ -88,5 +95,25 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
     if (!last && area.location) changes.location = null;
     if (Object.keys(changes).length) updates.push({ areaId: area.id, changes, written: now });
   }
-  return { updates, fresh };
+  return { updates, fresh, matched };
+}
+
+interface DefectPhoto { defect_id: string | null; storage_path: string; photo_type: string; display_order: number | null }
+
+/** Which defect photos to file under their areas, and which filed ones had their Before/After tag changed since. */
+export function planAreaPhotos(
+  photos: DefectPhoto[],
+  areaOf: Map<string, string>,
+  filed: Array<{ id: string; estimate_area_id: string; storage_path: string; photo_type: string }>,
+) {
+  const add: Array<{ estimate_area_id: string; storage_path: string; photo_type: string; display_order: number }> = [];
+  const retag: Array<{ id: string; photo_type: string }> = [];
+  for (const p of photos) {
+    const areaId = areaOf.get(p.defect_id ?? "");
+    if (!areaId) continue;
+    const have = filed.find((f) => f.estimate_area_id === areaId && f.storage_path === p.storage_path);
+    if (!have) add.push({ estimate_area_id: areaId, storage_path: p.storage_path, photo_type: p.photo_type, display_order: p.display_order ?? 0 });
+    else if (have.photo_type !== p.photo_type) retag.push({ id: have.id, photo_type: p.photo_type });
+  }
+  return { add, retag };
 }

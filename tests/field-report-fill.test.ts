@@ -66,7 +66,7 @@ describe("submitting again", () => {
   it("moves Found out of Location on older areas nobody edited, and leaves edited ones alone", () => {
     const old = area({ defect: "Cracked boot", location: "split" });
     expect(planAreaUpdates([defect], [old], new Map()).updates[0].changes.location).toBeNull();
-    expect(planAreaUpdates([defect], [{ ...old, updated_by: "office" }], new Map())).toEqual({ updates: [], fresh: [] });
+    expect(planAreaUpdates([defect], [{ ...old, updated_by: "office" }], new Map())).toMatchObject({ updates: [], fresh: [] });
   });
   it("never clears a location the office typed, and does nothing when nothing changed", () => {
     expect(planAreaUpdates([defect], [area({ location: "NE corner" })], log).updates[0].changes).not.toHaveProperty("location");

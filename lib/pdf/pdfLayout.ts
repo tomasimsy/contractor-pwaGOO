@@ -4,6 +4,7 @@
 
 import type { CompanySettings } from "@/lib/company";
 import { escapeHtml } from "@/lib/html";
+import { joinFilled } from "@/lib/customerView";
 import { isSafeDrawnSignature } from "@/lib/signatureValidation";
 
 // Re-exported from the shared formatter; the PDF layer keeps the
@@ -64,7 +65,10 @@ export const PDF_STYLES = `
     background: #eef0f2;
     padding: 24px;
     color: #1f2429;
+    overflow-wrap: anywhere;
   }
+  /* "anywhere" would let table columns shrink to single letters. */
+  td, th { overflow-wrap: break-word; }
   .print-btn {
     position: fixed; top: 20px; right: 20px;
     background: #1f2429; color: #fff; border: none;
@@ -158,6 +162,8 @@ export const PDF_STYLES = `
   tr:last-child td { border-bottom: none; }
 
   .summary-box { background: #f7f8f9; border: 1px solid #e2e5e8; border-radius: 8px; padding: 16px 20px; margin-top: 6px; }
+  .summary-box, .signature-box, tr { break-inside: avoid; }
+  .section-title { break-after: avoid; }
   .summary-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px; color: #2a2f35; }
   .summary-row.muted { color: #6b7280; }
   .summary-row.total {
@@ -168,6 +174,7 @@ export const PDF_STYLES = `
     background: #1f2429; color: #fff; margin: 10px -20px -16px; padding: 12px 20px;
     border-radius: 0 0 8px 8px; font-weight: 700; font-size: 13px;
   }
+  .summary-row.balance:first-child { margin-top: -16px; border-radius: 8px; }
 
   .co-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 10.5px; border-bottom: 1px dashed #e2e5e8; }
   .co-row:last-child { border-bottom: none; }
@@ -334,10 +341,12 @@ export function renderCompanyHeaderBlock(company: CompanySettings, origin?: stri
       </div>
     </div>
     <div class="company-details">
-      ${escapeHtml(company.company_address)}<br>
-      ${escapeHtml(company.company_phone)} &middot; ${escapeHtml(company.company_email)}
-      ${websites ? `<br>${websites}` : ""}
-      ${company.license_number ? `<br>License #${escapeHtml(company.license_number)}` : ""}
+      ${[
+        escapeHtml(company.company_address),
+        escapeHtml(joinFilled([company.company_phone, company.company_email])),
+        websites,
+        company.license_number ? `License #${escapeHtml(company.license_number)}` : "",
+      ].filter(Boolean).join("<br>")}
     </div>
   `;
 }
@@ -357,7 +366,7 @@ export function renderCompanySignatureLine(company: CompanySettings) {
 export function renderCompanyFooterBlock(company: CompanySettings) {
   return `
     <div class="footer">
-      <p>${escapeHtml(company.company_name)} &middot; ${escapeHtml(company.company_phone)}</p>
+      <p>${escapeHtml(joinFilled([company.company_name, company.company_phone]))}</p>
       ${company.dba ? `<p>DBA ${escapeHtml(company.dba)}</p>` : ""}
       <p>${escapeHtml(company.footer_message)}</p>
     </div>
@@ -451,27 +460,23 @@ export function beforeAfterPhotos(
     return `
       <div style="flex:1; min-width:0;">
         <span style="display:inline-block; font-size:9px; font-weight:800; letter-spacing:0.08em; color:#ffffff; background:${color}; padding:2px 8px; border-radius:3px; margin-bottom:6px;">${label}</span>
-        ${
-          photos.length > 0
-            ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
                 ${photos
                   .map(
                     (photo) =>
-                      `<img src="${photoUrl(photo.storage_path)}" style="width:${tileWidth}px; height:${tileHeight}px; object-fit:cover; border-radius:4px; border:1px solid #e5e7eb;" alt="${label === "BEFORE" ? "Before photo" : "After photo"}" />`
+                      `<img src="${photoUrl(photo.storage_path)}" style="width:${stacked ? `calc(50% - 3px); max-width:${tileWidth}px` : `${tileWidth}px`}; height:${tileHeight}px; object-fit:cover; border-radius:4px; border:1px solid #e5e7eb;" alt="${label === "BEFORE" ? "Before photo" : "After photo"}" />`
                   )
                   .join("")}
-              </div>`
-            : `<div style="font-size:10px; color:#9ca3af; padding-top:2px;">No photo</div>`
-        }
+        </div>
       </div>
     `;
   };
 
   return `
     <div style="display:flex; ${stacked ? "flex-direction:column; gap:14px;" : "align-items:flex-start; gap:16px;"}">
-      ${column("BEFORE", before)}
-      ${!stacked ? `<div style="width:1px; align-self:stretch; background:#e5e7eb;"></div>` : ""}
-      ${column("AFTER", after)}
+      ${before.length ? column("BEFORE", before) : ""}
+      ${!stacked && before.length && after.length ? `<div style="width:1px; align-self:stretch; background:#e5e7eb;"></div>` : ""}
+      ${after.length ? column("AFTER", after) : ""}
     </div>
   `;
 }

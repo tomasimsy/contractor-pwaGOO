@@ -99,9 +99,9 @@ export function ChangeOrderApprovalCard({ token, changeOrder }: { token: string;
     // rest of the page once that page switched to a document style.
     <div className="py-1.5 border-b border-[#eef0f2] text-[11px]">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 truncate">
+        <div className="min-w-0">
           <span className="font-semibold text-[#1f2429]">{changeOrder.change_order_number}</span>
-          {changeOrder.title && <span className="text-gray-500 truncate">· {changeOrder.title}</span>}
+          {changeOrder.title && <span className="text-gray-500"> · {changeOrder.title}</span>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <span className="font-semibold text-[#1f2429]">{money(costImpact)}</span>
@@ -112,7 +112,7 @@ export function ChangeOrderApprovalCard({ token, changeOrder }: { token: string;
       </div>
 
       {changeOrder.description && (
-        <p className="mt-0.5 text-gray-500 line-clamp-1">{changeOrder.description}</p>
+        <p className="mt-0.5 whitespace-pre-wrap text-gray-500">{changeOrder.description}</p>
       )}
 
       {status === "approved" && changeOrder.approved_at && (

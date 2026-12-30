@@ -10,6 +10,8 @@ import { roofAreaSubtotal, isPricedArea, showsAreaSubtotals } from "@/lib/servic
 import { TermsBody } from "@/components/shared/TermsBody";
 import { SignEstimateForm } from "@/components/portal/SignEstimateForm";
 import { displayDate } from "@/lib/formatDate";
+import { areaQuantity, customerCompany, customerGroupName, isOtherAddress, joinFilled, photosNotInAreas } from "@/lib/customerView";
+import { portalPhotoUrl } from "@/lib/portalImages";
 import { ChangeOrderApprovalCard, type PortalChangeOrder } from "@/components/portal/ChangeOrderApprovalCard";
 import { TotalApprovalCard } from "@/components/portal/TotalApprovalCard";
 import {
@@ -57,14 +59,6 @@ type PortalArea = {
 
 const PHOTO_TYPE_LABEL: Record<PortalPhoto["photo_type"], string> = { before: "Before", after: "After" };
 
-/** Same route the PDF already uses to serve these exact photos to a
- * customer (lib/pdf/estimateProposal.ts's `photoUrl`) — no auth check
- * of its own (see app/api/estimate-photos/download/route.ts), so
- * reachable the same way here. */
-function estimatePhotoUrl(storagePath: string): string {
-  return `/api/estimate-photos/download?path=${encodeURIComponent(storagePath)}`;
-}
-
 // One money format with the PDF and the office pages (lib/format.ts).
 const money = formatMoney;
 
@@ -88,25 +82,41 @@ export default async function CustomerPortalPage({
   const payload = data as PortalPayload | null;
   const estimate = payload?.estimate;
 
-  const { data: allChangeOrdersData } = token && estimate
-    ? await supabase.rpc("get_portal_change_orders", { p_token: token })
-    : { data: null };
+  // Everything else on the page, asked for at once.
+  const read = (fn: string, wanted = true) =>
+    token && estimate && wanted ? supabase.rpc(fn, { p_token: token }) : Promise.resolve({ data: null });
+  const [
+    { data: allChangeOrdersData }, { data: termsData }, { data: photosData }, { data: profileIdData },
+    { data: portalItemsData }, { data: portalAreasData }, { data: pdfData },
+  ] = await Promise.all([
+    read("get_portal_change_orders"),
+    read("get_estimate_terms_template", SHOW_TERMS_ON_CUSTOMER_PROPOSAL),
+    read("get_portal_estimate_photos"),
+    read("get_portal_estimate_profile_id"),
+    read("get_portal_estimate_items"),
+    read("get_portal_estimate_areas"),
+    read("get_portal_estimate_pdf_data"),
+  ]);
+  const photoUrl = (storagePath: string) => portalPhotoUrl(token, storagePath);
+  // get_customer_portal stopped returning markup, discount and tax rate
+  // (20261202090000). Without them the prices shown did not add up to the
+  // total, so they come from the PDF's own data. Used here on the server
+  // only; the page shows finished prices, never the markup.
+  const full = pdfData as {
+    estimate?: { estimate_type?: string | null; markup?: number | null; discount?: number | null; tax_rate?: number | null };
+    company_name?: string | null;
+  } | null;
   const allChangeOrders = (allChangeOrdersData as PortalChangeOrder[] | null) ?? [];
 
-  const { data: termsData } = token && estimate && SHOW_TERMS_ON_CUSTOMER_PROPOSAL
-    ? await supabase.rpc("get_estimate_terms_template", { p_token: token })
-    : { data: null };
   const termsPayload = termsData as { key: string | null; override: string | null } | null;
 
   // Parity with the PDF (lib/pdf/estimateProposal.ts), which already
   // shows a customer these same photos — the portal page previously
   // showed none of them.
-  const { data: photosData } = token && estimate
-    ? await supabase.rpc("get_portal_estimate_photos", { p_token: token })
-    : { data: null };
   const photosPayload = (photosData as PortalPhotosPayload | null) ?? { estimate_photos: [], area_photos: [] };
-  const beforePhotos = photosPayload.estimate_photos.filter((p) => p.photo_type === "before");
-  const afterPhotos = photosPayload.estimate_photos.filter((p) => p.photo_type === "after");
+  const loosePhotos = photosNotInAreas(photosPayload.estimate_photos, photosPayload.area_photos);
+  const beforePhotos = loosePhotos.filter((p) => p.photo_type === "before");
+  const afterPhotos = loosePhotos.filter((p) => p.photo_type === "after");
   const areaPhotoGroups = Object.values(
     photosPayload.area_photos.reduce<Record<string, { areaName: string; photos: PortalAreaPhoto[] }>>((acc, p) => {
       (acc[p.area_id] ??= { areaName: p.area_name, photos: [] }).photos.push(p);
@@ -127,9 +137,6 @@ export default async function CustomerPortalPage({
   // outside this repo's tracked migrations" reasoning as
   // get_portal_change_orders), so a one-column read plus the profile
   // row itself, both via the same SECURITY DEFINER pattern.
-  const { data: profileIdData } = token && estimate
-    ? await supabase.rpc("get_portal_estimate_profile_id", { p_token: token })
-    : { data: null };
   const { data: profileData } = profileIdData
     ? await supabase.rpc("get_company_profile", { p_profile_id: profileIdData })
     : { data: null };
@@ -141,24 +148,23 @@ export default async function CustomerPortalPage({
   // rather than a rewrite of get_customer_portal. Falls back to
   // payload.line_items (still correct, just ungrouped) if this
   // migration hasn't run yet or the estimate has no items.
-  const { data: portalItemsData } = token && estimate
-    ? await supabase.rpc("get_portal_estimate_items", { p_token: token })
-    : { data: null };
   const portalItems = portalItemsData as PortalPayload["line_items"] | null;
+
+  // Rows left over from before an estimate changed type are not in its
+  // total, so they are not shown (same as the PDF).
+  const isStandard = full?.estimate?.estimate_type === "standard";
+  const isRoofing = full?.estimate?.estimate_type === "roofing";
 
   // A roofing estimate's scope lives in estimate_areas, not
   // estimate_items (which get_customer_portal's line_items is always
   // empty for on this estimate type) — see get_portal_estimate_areas's
   // own comment for why this is a second function, not a rewrite of
   // get_customer_portal. Empty array for a standard estimate.
-  const { data: portalAreasData } = token && estimate
-    ? await supabase.rpc("get_portal_estimate_areas", { p_token: token })
-    : { data: null };
   // line_items defaults to [] per area — get_portal_estimate_areas only
   // started returning it once its own migration ran; normalizing here
   // means this page never breaks on a deploy where the DB migration
   // and the code land at slightly different times.
-  const portalAreas = ((portalAreasData as PortalArea[] | null) ?? []).map((a) => ({ ...a, line_items: a.line_items ?? [] }));
+  const portalAreas = (isStandard ? [] : (portalAreasData as PortalArea[] | null) ?? []).map((a) => ({ ...a, line_items: a.line_items ?? [] }));
 
   if (!estimate) {
     return (
@@ -178,18 +184,26 @@ export default async function CustomerPortalPage({
     );
   }
 
-  const company = mergeProfileOverrides(mergeCompanyDefaults(payload?.company ?? null), profile);
+  const company = customerCompany(mergeProfileOverrides(
+    mergeCompanyDefaults({ ...payload?.company, company_name: full?.company_name || payload?.company?.company_name || undefined }),
+    profile,
+  ));
+  const pricing = {
+    markup: estimate.markup ?? full?.estimate?.markup ?? 0,
+    discount: estimate.discount ?? full?.estimate?.discount ?? 0,
+    tax_rate: estimate.tax_rate ?? full?.estimate?.tax_rate ?? 0,
+  };
   const client = payload?.client ?? null;
-  const rawLineItems = portalItems && portalItems.length > 0 ? portalItems : (payload?.line_items ?? []);
+  const rawLineItems = isRoofing ? [] : portalItems && portalItems.length > 0 ? portalItems : (payload?.line_items ?? []);
   const changeOrders = payload?.change_orders ?? [];
   const invoices = payload?.invoices ?? [];
   const today = businessDateString();
 
   const itemsSubtotal = calculateSubtotal(rawLineItems.map((i) => ({ total: i.total ?? 0 })));
   const rawSubtotal = estimate.subtotal ?? itemsSubtotal;
-  const markupAmount = estimate.markup ?? 0;
+  const markupAmount = pricing.markup;
   const { total: computedTotal } = calculateDocumentTotal(
-    rawSubtotal, markupAmount, estimate.discount ?? 0, estimate.tax_rate ?? 0
+    rawSubtotal, markupAmount, pricing.discount, pricing.tax_rate
   );
   // Same pricing as the estimate PDF (loadEstimateProposalData): profit is
   // spread across every price the customer sees by one factor, and the
@@ -250,14 +264,15 @@ export default async function CustomerPortalPage({
   // exactly as this page always rendered them.
   const projectOrder: string[] = [];
   for (const i of lineItems) {
-    if (i.group_name && !projectOrder.includes(i.group_name)) projectOrder.push(i.group_name);
+    const name = customerGroupName(i.group_name);
+    if (name && !projectOrder.includes(name)) projectOrder.push(name);
   }
   const hasProjectGroups = projectOrder.length > 0;
   const projectGroups = projectOrder.map((name) => {
     const items = lineItems.filter((i) => i.group_name === name);
     return { name, items, subtotal: calculateSubtotal(items.map((i) => ({ total: i.total ?? 0 }))) };
   });
-  const ungroupedItems = hasProjectGroups ? lineItems.filter((i) => !i.group_name) : [];
+  const ungroupedItems = hasProjectGroups ? lineItems.filter((i) => !customerGroupName(i.group_name)) : [];
 
   const approvedChangeOrderItems = changeOrders.map((co, i) => ({
     id: `${co.change_order_number ?? "co"}-${i}`,
@@ -272,8 +287,8 @@ export default async function CustomerPortalPage({
 
   // Summary rows: the PDF's own (Subtotal, Discount, Tax, Approved Change
   // Orders, Total), same figures and the same formula for tax.
-  const discountAmount = estimate.discount ?? 0;
-  const taxAmount = calculateDocumentTotal(priceBase, markupAmount, discountAmount, estimate.tax_rate ?? 0).tax;
+  const discountAmount = pricing.discount;
+  const taxAmount = calculateDocumentTotal(priceBase, markupAmount, discountAmount, pricing.tax_rate).tax;
   const hasAdjustments = Math.abs(discountAmount) > 0.005 || Math.abs(taxAmount) > 0.005 || Math.abs(approvedChangeOrderRevenue) > 0.005;
 
   // Roofing estimate: areas ARE the scope (estimate_items is always
@@ -285,17 +300,15 @@ export default async function CustomerPortalPage({
   // when more than one area is priced — same rule as the estimate PDF.
   const areaSubtotals = pricedAreas.map((a) => roofAreaSubtotal(a.estimated_repair_cost, a.line_items));
   const showAreaSubtotals = showsAreaSubtotals(areaSubtotals);
-  // A roofing estimate's photos are already shown inline, per area, in
-  // the "Detailed Areas & Scope of Work" section above — the generic
-  // bottom Photos section would just repeat them (or, for any
-  // estimate-level photos, show a redundant second photos block at the
-  // very end), so it's skipped entirely for roofing. Standard
-  // estimates (no areas) keep it as their only photos section.
-  const hasAnyPhotos = !hasAreas && (beforePhotos.length > 0 || afterPhotos.length > 0 || areaPhotoGroups.length > 0);
+  // Area photos show inside their area; this section holds the rest.
+  const hasAnyPhotos = beforePhotos.length > 0 || afterPhotos.length > 0 || (!hasAreas && areaPhotoGroups.length > 0);
+  const showPreparedFor = !!(client?.name || client?.phone || payload?.property_address);
+  const showClient = hasAreas && !!(showPreparedFor || client?.email || client?.address);
+  const showScope = !!(estimate.title?.trim() || estimate.description?.trim());
 
   const scopeItemCount = hasAreas
     ? portalAreas.length + approvedChangeOrderItems.length
-    : (lineItemsAreAuthoritative ? lineItems.length : 1) + approvedChangeOrderItems.length;
+    : (lineItemsAreAuthoritative ? lineItems.length : Math.abs(storedSubtotal) > 0.005 ? 1 : 0) + approvedChangeOrderItems.length;
 
   const flatScopeItems = !hasAreas && lineItemsAreAuthoritative && !hasCategories && !hasProjectGroups ? lineItems : [];
 
@@ -320,7 +333,7 @@ export default async function CustomerPortalPage({
         {item.description && <div className="text-[10.5px] text-[#5B6675]">{item.description}</div>}
       </td>
       <td className="px-2 py-1.5 text-center text-[#1f2429]">{item.quantity ?? 0}</td>
-      <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">{item.unit ?? "—"}</td>
+      <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">{item.unit}</td>
       <td className="hidden px-2 py-1.5 text-right text-[#1f2429] sm:table-cell">{money(item.unit_price ?? 0)}</td>
       <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap text-[#1f2429]">{money(item.total ?? 0)}</td>
     </tr>
@@ -339,7 +352,7 @@ export default async function CustomerPortalPage({
         </div>
       )}
 
-      <main className="mx-auto max-w-xl px-2.5 py-4 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
+      <main className="mx-auto max-w-xl [overflow-wrap:anywhere] px-2.5 py-4 sm:max-w-2xl sm:px-6 sm:py-8 lg:max-w-6xl">
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
         <div className="bg-white p-4 sm:border sm:border-[#e2e5e8] sm:p-8 sm:shadow-sm lg:p-12">
 
@@ -352,19 +365,21 @@ export default async function CustomerPortalPage({
                 <h1 className="text-lg font-bold tracking-tight text-[#1f2429]">{company.company_name}</h1>
                 {company.dba && <p className="mt-0.5 text-[10.5px] text-gray-500">dba {company.dba}</p>}
                 <p className="mt-0.5 text-[10.5px] leading-relaxed text-gray-500">
-                  {[company.company_phone, company.company_email].filter(Boolean).join(" · ")}
+                  {joinFilled([company.company_phone, company.company_email])}
                 </p>
                 <p className="mt-2 text-[11px] text-gray-500">
                   <span className="font-bold uppercase tracking-wide text-[#1f2429]">Proposal #{estimate.estimate_number ?? estimate.id.slice(0, 8)}</span>
                   {estimate.title ? ` · ${estimate.title}` : ""} · Issued {new Date(estimate.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
                 </p>
               </div>
+              {showPreparedFor && (
               <div className="max-w-[260px] shrink-0 text-left text-[11.5px] text-gray-700 sm:text-right">
                 <p className={sectionTitle}>Prepared For</p>
-                <p className="mb-0.5 text-[12.5px] font-bold text-[#1f2429]">{client?.name || "—"}</p>
+                <p className="mb-0.5 text-[12.5px] font-bold text-[#1f2429]">{client?.name}</p>
                 {client?.phone && <p>{client.phone}</p>}
                 {payload?.property_address && <p className="whitespace-pre-line">{payload.property_address}</p>}
               </div>
+              )}
             </div>
           )}
 
@@ -377,7 +392,7 @@ export default async function CustomerPortalPage({
               <h1 className="text-lg font-bold tracking-tight text-[#1f2429]">{company.company_name}</h1>
               {company.dba && <p className="mt-0.5 text-[10.5px] text-gray-500">dba {company.dba}</p>}
               <p className="mt-0.5 text-[10.5px] text-gray-500 leading-relaxed">
-                {[company.company_phone, company.company_email].filter(Boolean).join(" · ")}
+                {joinFilled([company.company_phone, company.company_email])}
               </p>
             </div>
             <div className="text-left sm:text-right shrink-0">
@@ -427,25 +442,32 @@ export default async function CustomerPortalPage({
           <div className="mb-4 sm:mb-5">
           {/* PREPARED FOR / PROJECT SCOPE — the PDF's own two-column
               info-grid: fixed-width label, value beside it. */}
+          {(showClient || showScope) && (
           <div className="mb-4 flex flex-col gap-4 rounded-md bg-[#f7f8f9] p-3 text-[12px] text-gray-700 sm:mb-5 sm:flex-row sm:gap-6 sm:p-4">
             {/* Standard estimates show Prepared For in the header above. */}
-            {hasAreas && (
-            <div className="flex-1">
+            {showClient && (
+            <div className="min-w-0 flex-1">
               <p className={sectionTitle}>Prepared For</p>
-              <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5">{client?.name || "—"}</p>
+              {client?.name && <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5">{client.name}</p>}
               {client?.phone && <p>{client.phone}</p>}
               {client?.email && <p>{client.email}</p>}
               {client?.address && <p>{client.address}</p>}
-            </div>
-            )}
-            <div className="flex-1">
-              <p className={sectionTitle}>Project Scope</p>
-              <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5 capitalize">{estimate.title || "Project Estimate"}</p>
-              {estimate.description && (
-                <p className="whitespace-pre-wrap leading-relaxed text-gray-600">{estimate.description}</p>
+              {payload?.property_address && isOtherAddress(payload.property_address, client?.address) && (
+                <p className="mt-1.5"><span className="font-semibold text-[#1f2429]">Property:</span> {payload.property_address}</p>
               )}
             </div>
+            )}
+            {showScope && (
+            <div className="min-w-0 flex-1">
+              <p className={sectionTitle}>Project Scope</p>
+              {estimate.title && <p className="text-[12.5px] font-bold text-[#1f2429] mb-0.5 capitalize">{estimate.title}</p>}
+              {estimate.description?.trim() && (
+                <p className="whitespace-pre-wrap leading-relaxed text-gray-600">{estimate.description.trim()}</p>
+              )}
+            </div>
+            )}
           </div>
+          )}
 
           {/* ROOFING AREAS — a roofing estimate's real detail (defect,
               location, corrective action, materials, before/after
@@ -468,29 +490,34 @@ export default async function CustomerPortalPage({
                   // TermsBody so a "* " bullet list (like Corrective
                   // Action's step-by-step) renders as a real <ul>, not
                   // literal asterisks in a wall of text.
+                  const quantity = areaQuantity(area.quantity, area.quantity_unit);
                   const quickFacts: { label: string; value: string }[] = [
-                    area.quantity ? { label: "Quantity", value: `${area.quantity}${area.quantity_unit ? ` ${area.quantity_unit}` : ""}` } : null,
+                    quantity ? { label: "Quantity", value: quantity } : null,
                     area.location ? { label: "Location", value: area.location } : null,
                     area.measurements ? { label: "Measurements", value: area.measurements } : null,
-                  ].filter((r): r is { label: string; value: string } => r !== null);
+                  ].filter((r): r is { label: string; value: string } => !!r?.value.trim());
                   const narrativeFields: { label: string; value: string }[] = [
                     area.scope_items ? { label: "Scope", value: area.scope_items } : null,
                     area.defect ? { label: "Defect", value: area.defect } : null,
                     area.corrective_action ? { label: "Corrective Action", value: area.corrective_action } : null,
                     area.materials_included ? { label: "Materials Included", value: area.materials_included } : null,
-                  ].filter((r): r is { label: string; value: string } => r !== null);
+                  ].filter((r): r is { label: string; value: string } => !!r?.value.trim());
+
+                  const hasDetail = quickFacts.length > 0 || narrativeFields.length > 0;
+                  // The name shows only when nothing else says what the area is.
+                  const areaName = hasDetail ? null : customerGroupName(area.area_name);
 
                   return (
                     // Areas open by default so the scope is readable at a
                     // glance; each can still be collapsed to a single row.
                     <details key={area.id} open className="group rounded-md bg-[#f7f8f9] px-3 py-2 open:pb-3">
                       <summary className="tap-area flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-[13px]">
-                        <span className="min-w-0 truncate font-bold text-[#1f2429]">{idx + 1}</span>
+                        <span className="min-w-0 truncate font-bold text-[#1f2429]">{idx + 1}{areaName ? `. ${areaName}` : ""}</span>
                         <span aria-hidden className="shrink-0 text-gray-400 transition-transform group-open:rotate-180">▾</span>
                       </summary>
                       <div className="mt-2.5">
 
-                      {(quickFacts.length > 0 || narrativeFields.length > 0) && (
+                      {hasDetail && (
                         <div className="text-[12px] space-y-3">
                           {quickFacts.map((row) => (
                             <p key={row.label} className="text-gray-700">
@@ -556,9 +583,9 @@ export default async function CustomerPortalPage({
                               <tbody className="divide-y divide-[#eef0f2] text-gray-700">
                                 {rows.map((li) => (
                                   <tr key={li.id}>
-                                    <td className="hidden py-1.5 capitalize sm:table-cell">{li.category ?? "—"}</td>
+                                    <td className="hidden py-1.5 capitalize sm:table-cell">{li.category}</td>
                                     <td className="py-1.5 pr-2 break-words">
-                                      {li.name || "—"}
+                                      {li.name}
                                       {li.category && <span className="block text-[10px] capitalize text-gray-500 sm:hidden">{li.category}</span>}
                                     </td>
                                     <td className="py-1.5 whitespace-nowrap">{li.quantity}{li.unit ? ` ${li.unit}` : ""}</td>
@@ -586,9 +613,9 @@ export default async function CustomerPortalPage({
                               <p className={`${rowLabel} border-none pb-0 mb-1.5`}>Before</p>
                               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
                                 {photos.before.map((photo) => (
-                                  <a key={photo.id} href={estimatePhotoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
+                                  <a key={photo.id} href={photoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
                                     <img
-                                      src={estimatePhotoUrl(photo.storage_path)}
+                                      src={photoUrl(photo.storage_path)}
                                       alt={`Before photo — ${area.area_name ?? ""}`}
                                       className="h-16 w-full rounded-sm border border-[#e2e5e8] object-cover"
                                     />
@@ -602,9 +629,9 @@ export default async function CustomerPortalPage({
                               <p className={`${rowLabel} border-none pb-0 mb-1.5`}>After</p>
                               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
                                 {photos.after.map((photo) => (
-                                  <a key={photo.id} href={estimatePhotoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
+                                  <a key={photo.id} href={photoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
                                     <img
-                                      src={estimatePhotoUrl(photo.storage_path)}
+                                      src={photoUrl(photo.storage_path)}
                                       alt={`After photo — ${area.area_name ?? ""}`}
                                       className="h-16 w-full rounded-sm border border-[#e2e5e8] object-cover"
                                     />
@@ -616,9 +643,6 @@ export default async function CustomerPortalPage({
                         </div>
                       )}
 
-                      {quickFacts.length === 0 && narrativeFields.length === 0 && area.line_items.length === 0 && photos.before.length === 0 && photos.after.length === 0 && (
-                        <p className="p-4 text-[11px] text-gray-400 italic">No additional details recorded for this area.</p>
-                      )}
                       </div>
                     </details>
                   );
@@ -645,7 +669,7 @@ export default async function CustomerPortalPage({
                     <th className="px-2 py-1.5 text-right">Total</th>
                   </tr>
                 </thead>
-                {!lineItemsAreAuthoritative && (
+                {!lineItemsAreAuthoritative && Math.abs(storedSubtotal) > 0.005 && (
                   <tbody className="divide-y divide-[#E2E5E0]">
                     <tr>
                       <td colSpan={2} className="px-2 py-1.5">Quoted work as specified</td>
@@ -681,7 +705,7 @@ export default async function CustomerPortalPage({
                           {item.description && <div className="text-[10.5px] text-[#5B6675]">{item.description}</div>}
                         </td>
                         <td className="px-2 py-1.5 text-center text-[#1f2429]">1</td>
-                        <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell">—</td>
+                        <td className="hidden px-2 py-1.5 text-center text-[#1f2429] sm:table-cell" />
                         <td className="hidden px-2 py-1.5 text-right text-[#1f2429] sm:table-cell">{money(item.total)}</td>
                         <td className="px-2 py-1.5 text-right font-semibold text-[#1f2429]">{money(item.total)}</td>
                       </tr>
@@ -714,7 +738,7 @@ export default async function CustomerPortalPage({
             )}
             {Math.abs(taxAmount) > 0.005 && (
               <div className="flex justify-between py-1 text-gray-600">
-                <span>Tax ({estimate.tax_rate}%)</span>
+                <span>Tax ({pricing.tax_rate}%)</span>
                 <span className="font-medium text-[#1f2429]">{money(taxAmount)}</span>
               </div>
             )}
@@ -736,7 +760,7 @@ export default async function CustomerPortalPage({
                 <span className="font-medium text-[#1f2429]">{money(estimate.deposit_amount)}</span>
               </div>
             )}
-            <div className="flex justify-between border-t border-[#dfe2e5] mt-1.5 pt-2.5 text-[13px] font-bold text-[#1f2429]">
+            <div className="flex justify-between border-t border-[#dfe2e5] mt-1.5 pt-2.5 first:mt-0 first:border-t-0 first:pt-0 text-[13px] font-bold text-[#1f2429]">
               <span>Total</span>
               <span>{money(contractTotal)}</span>
             </div>
@@ -775,9 +799,9 @@ export default async function CustomerPortalPage({
                       <p className={`${rowLabel} border-none pb-0 mb-1.5`}>Before</p>
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                         {beforePhotos.map((photo) => (
-                          <a key={photo.id} href={estimatePhotoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
+                          <a key={photo.id} href={photoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
                             <img
-                              src={estimatePhotoUrl(photo.storage_path)}
+                              src={photoUrl(photo.storage_path)}
                               alt="Before photo"
                               className="h-24 w-full rounded-sm border border-[#e2e5e8] object-cover"
                             />
@@ -791,9 +815,9 @@ export default async function CustomerPortalPage({
                       <p className={`${rowLabel} border-none pb-0 mb-1.5`}>After</p>
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                         {afterPhotos.map((photo) => (
-                          <a key={photo.id} href={estimatePhotoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
+                          <a key={photo.id} href={photoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer">
                             <img
-                              src={estimatePhotoUrl(photo.storage_path)}
+                              src={photoUrl(photo.storage_path)}
                               alt="After photo"
                               className="h-24 w-full rounded-sm border border-[#e2e5e8] object-cover"
                             />
@@ -809,9 +833,9 @@ export default async function CustomerPortalPage({
                   <p className="mb-1.5 text-[11px] font-semibold text-gray-700">{group.areaName}</p>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
                     {group.photos.map((photo) => (
-                      <a key={photo.id} href={estimatePhotoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer" className="relative">
+                      <a key={photo.id} href={photoUrl(photo.storage_path)} target="_blank" rel="noopener noreferrer" className="relative">
                         <img
-                          src={estimatePhotoUrl(photo.storage_path)}
+                          src={photoUrl(photo.storage_path)}
                           alt={`${PHOTO_TYPE_LABEL[photo.photo_type]} photo — ${group.areaName}`}
                           className="h-24 w-full rounded-sm border border-[#e2e5e8] object-cover"
                         />
@@ -864,7 +888,7 @@ export default async function CustomerPortalPage({
                           <span className="font-mono font-bold text-[#1f2429]">
                             #{inv.invoice_number ?? inv.id.slice(0, 8)}
                           </span>
-                          <span className="text-gray-500 truncate">Due: {displayDate(inv.due_date)}</span>
+                          {inv.due_date && <span className="text-gray-500 truncate">Due: {displayDate(inv.due_date)}</span>}
                         </div>
                         <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                           isPaidInFull ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
@@ -978,7 +1002,7 @@ export default async function CustomerPortalPage({
 
       {/* FOOTER — same shape as the PDF's .footer */}
           <footer className="mt-10 pt-4 border-t border-[#e2e5e8] text-center text-[10px] text-gray-400 space-y-0.5">
-            <p className="font-medium text-gray-600">{company.company_name} {company.company_phone ? `· ${company.company_phone}` : ""}</p>
+            <p className="font-medium text-gray-600">{joinFilled([company.company_name, company.company_phone])}</p>
             {company.footer_message && <p>{company.footer_message}</p>}
           </footer>
       </main>
