@@ -22,6 +22,7 @@ import {
   LayoutTemplate,
   Smartphone,
   Sun,
+  Table2,
 } from "lucide-react";
 import type { Resource, PermissionAction } from "@/lib/services";
 import { hasPermission, type Role } from "@/lib/services/permissions";
@@ -72,6 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Projects",
     items: [
+      { id: "records", label: "All records", href: "/records", icon: Table2, permission: { resource: "workspace", action: "view" } },
       { id: "projects", label: "Projects", href: "/projects", icon: FolderKanban, permission: { resource: "project", action: "view" } },
       { id: "estimates", label: "Estimates", href: "/estimates", icon: FileText, permission: { resource: "estimate", action: "view" } },
       { id: "estimate-roof", label: "Estimate Roof", href: "/estimates-roof", icon: Home, permission: { resource: "estimate", action: "view" } },

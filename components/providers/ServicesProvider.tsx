@@ -50,6 +50,8 @@ import type { SubcontractorService } from "@/lib/services/subcontractorService";
 import type { AgentCommissionService } from "@/lib/services/agentCommissionService";
 import type { FinancialEngine } from "@/lib/services/financialEngine";
 import type { CompanyService } from "@/lib/services/companyService";
+import { createSupabaseRecordTableService } from "@/lib/services/supabase/recordTableService";
+import type { RecordTableService } from "@/lib/services/recordTables";
 import type { TeamAssignmentService } from "@/lib/services/teamAssignmentService";
 import type { BillScheduleService } from "@/lib/services/billScheduleService";
 import type { AccountsReceivableService } from "@/lib/services/accountsReceivableService";
@@ -96,6 +98,8 @@ export interface AppServices {
   subcontractorService: SubcontractorService;
   agentCommissionService: AgentCommissionService;
   financialEngine: FinancialEngine;
+  /** Reads any table on the All records page, one page of rows at a time. */
+  recordTableService: RecordTableService;
   companyService: CompanyService;
   /** ADDITIVE — assignments only, no financial input. See the
    * interface: nothing in FinancialEngine reads it. */
@@ -289,6 +293,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       subcontractorService,
       agentCommissionService,
       financialEngine,
+      recordTableService: createSupabaseRecordTableService(supabase, financialEngine),
       companyService,
       teamAssignmentService,
       billScheduleService,

@@ -901,10 +901,22 @@ export function createFinancialEngine(deps: FinancialEngineDeps): FinancialEngin
       laborCost,
     });
 
+    const named = {
+      labor: laborCost + (expenseTotals.byType.labor ?? 0) + outstandingTeamLabour,
+      materials: expenseTotals.byType.materials ?? 0,
+      subcontractors: subcontractorCosts + subcontractorContractRemaining,
+      commissions: agentCosts + agentContractRemaining,
+    };
+    const costBreakdown = {
+      ...named,
+      other: Math.round((totalExpenses - named.labor - named.materials - named.subcontractors - named.commissions) * 100) / 100,
+    };
+
     const paymentStatus = derivePaymentStatus(invoicesTotal, amountPaid);
 
     return {
       projectId,
+      costBreakdown,
       originalEstimateTotal,
       approvedChangeOrderTotal,
       revisedTotal,
