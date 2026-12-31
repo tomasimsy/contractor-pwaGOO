@@ -17,9 +17,9 @@ import { checkUploadFile, RECEIPT_EXTENSIONS } from "@/lib/uploads/validateUploa
  * Keeping this route single-purpose (upload bytes, return URL) matches
  * every other upload route in this codebase.
  *
- * Bucket is PUBLIC (confirmed live) — getPublicUrl works with no signed
- * URL/expiry, unlike the private company-documents bucket's own
- * download route.
+ * The bucket is PRIVATE: the returned address only records where the file
+ * is. To open it, lib/receiptLink.ts turns it into the app's own download
+ * route, which checks the login.
  */
 export async function POST(request: NextRequest) {
   try {
