@@ -1039,6 +1039,7 @@ export default function FieldJobPage() {
         open={expenseOpen}
         jobName={job.projectName ?? job.title}
         expense={editingExpense}
+        recorded={expenses}
         onClose={closeExpense}
         onDelete={
           editingExpense

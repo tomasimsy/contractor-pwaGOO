@@ -21,6 +21,7 @@
  *   - Validation (ValidationService) and permission checks run before
  *     any write, same as a real implementation would.
  */
+import { looksLikeSameEntry, type EarlierEntry, type EntryToCheck } from "../doubleEntry";
 import { createFinancialEngine, type FinancialEngine } from "../financialEngine";
 import { DEFAULT_ESTIMATE_TERMS_TEMPLATE, type EstimateTermsTemplateKey } from "../../estimateTerms";
 import { createFilteringService, type FilteringService } from "../filteringService";
@@ -1952,6 +1953,16 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
     );
   }
 
+  async function findEarlierEntries(companyId: UUID, entry: EntryToCheck): Promise<EarlierEntry[]> {
+    return active()
+      .filter((e) => e.companyId === companyId)
+      .map((e) => ({
+        id: e.id, amount: e.amount, date: e.expenseDate, projectId: e.projectId, estimateId: e.estimateId,
+        estimateNumber: null, payeeId: e.payeeId, name: e.vendor || e.description, type: e.expenseType, billNumber: e.billNumber,
+      }))
+      .filter((e) => looksLikeSameEntry(e, entry));
+  }
+
   async function listKnownVendors(companyId: UUID) {
     const names = active()
       .filter((e) => e.companyId === companyId && e.vendor)
@@ -2026,6 +2037,7 @@ function createExpenseService(store: InMemoryStore, validation: ValidationServic
         );
     },
     listKnownVendors,
+    findEarlierEntries,
     listMileageForProject,
     recordMileageTrip,
     getBudgetComparison,

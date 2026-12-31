@@ -28,6 +28,8 @@ import { businessDateString } from "@/lib/businessDate";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PageContainer } from "@/components/ui/PageContainer";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { useDoubleEntryCheck } from "@/lib/hooks/useDoubleEntryCheck";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 import { CreateOrSelect, type DirectoryOption } from "@/components/shared/CreateOrSelect";
 import { createVendorDirectory } from "@/components/expenses/directories";
@@ -134,6 +136,8 @@ function BillsContent() {
   }, [load]);
 
   // ---------------------------------------------------------------- labels
+  const { ask, dialog } = useConfirmDialog();
+  const okToSave = useDoubleEntryCheck(ask);
   const projectName = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const estimateById = useMemo(() => new Map(estimates.map((e) => [e.id, e])), [estimates]);
   const jobOf = (b: Pick<Expense, "estimateId" | "projectId">): { label: string; href: string } | null => {
@@ -338,6 +342,10 @@ function BillsContent() {
         });
         setNotice("Bill updated.");
       } else if (form.repeat === "none") {
+        if (!(await okToSave(companyId, {
+          amount: value, date: form.billDate, projectId, estimateId,
+          payeeId: form.vendorId, name: form.vendor || null, type: form.expenseType, billNumber: form.billNumber,
+        }))) return;
         // ONE expense row, with a due date. Nothing else.
         await expenseService.create({
           companyId,
@@ -956,6 +964,7 @@ function BillsContent() {
           <p className="text-[11px] text-muted-foreground">Tick bills from the same vendor to pay them together with one check.</p>
         )}
       </div>
+      {dialog}
     </PageContainer>
   );
 }

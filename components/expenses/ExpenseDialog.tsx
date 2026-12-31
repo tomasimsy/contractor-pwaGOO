@@ -19,6 +19,7 @@ import { AgentCommissionPreview } from "./AgentCommissionPreview";
 import { createAgentDirectory, createSubcontractorDirectory, createVendorDirectory, createCompanyUserDirectory } from "./directories";
 import { PAYMENT_METHODS } from "@/components/payments/paymentMethods";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { useDoubleEntryCheck } from "@/lib/hooks/useDoubleEntryCheck";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
@@ -260,6 +261,7 @@ export function ExpenseDialog({
   }
 
   const { ask, dialog } = useConfirmDialog();
+  const okToSave = useDoubleEntryCheck(ask);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -343,6 +345,13 @@ export function ExpenseDialog({
         else onClose();
       } else {
         // Normal expense submission
+        if (!isEdit && !(await okToSave(companyId, {
+          amount: parsedAmount, date: expenseDate, projectId, estimateId: estimateId ?? null,
+          payeeId, name: vendor || description, type: expenseType,
+        }))) {
+          setSaving(false);
+          return;
+        }
         const ok = await onSubmit({
           estimateId: estimateId ?? expense?.estimateId ?? null,
           expenseType,
