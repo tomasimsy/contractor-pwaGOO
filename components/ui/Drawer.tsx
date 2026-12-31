@@ -19,7 +19,8 @@ export const DRAWER_SPACE = "xl:pr-[472px]";
 
 const BESIDE = "(min-width: 1280px)";
 
-function useBeside(): boolean {
+/** True when the screen is wide enough for a panel beside the page. */
+export function useBeside(): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const mql = window.matchMedia(BESIDE);

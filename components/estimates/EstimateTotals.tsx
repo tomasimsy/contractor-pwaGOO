@@ -19,7 +19,7 @@ export function EstimateTotals({ estimate, changeOrders }: { estimate: Estimate;
   const approvals = approvedTotalsOf(estimate.signature);
   const lastApproval = approvals.length > 0 ? approvals[approvals.length - 1] : null;
   return (
-        <div className="mt-3 ml-auto w-full max-w-[300px] space-y-1.5 text-[13px] tabular-nums">
+        <div className="mt-3 ml-auto w-full sm:max-w-[300px] space-y-1.5 text-[13px] tabular-nums">
           {(estimate.markup !== 0 || estimate.discount !== 0 || estimate.taxRate !== 0) && (
             <div className="flex justify-between text-[var(--doc-ink)]">
               <span>Subtotal</span>
@@ -44,7 +44,7 @@ export function EstimateTotals({ estimate, changeOrders }: { estimate: Estimate;
               <span>{formatMoney(calculateDocumentTotal(estimate.subtotal, estimate.markup, estimate.discount, estimate.taxRate).tax)}</span>
             </div>
           )}
-          <div className="flex justify-between bg-[var(--doc-ink)] px-2.5 py-2 font-semibold text-sm text-[var(--doc-surface)]">
+          <div className="flex items-baseline justify-between border-[var(--doc-line)] pt-2 text-base not-first:border-t font-semibold text-[var(--doc-ink)]">
             <span>Total</span>
             <span>{formatMoney(estimate.total)}</span>
           </div>
@@ -52,7 +52,7 @@ export function EstimateTotals({ estimate, changeOrders }: { estimate: Estimate;
               changed total waits for the customer's one-tap approval
               (totalApproval.ts); the invoice follows once they approve. */}
           {estimate.signature && totalPending && (
-            <div className="flex justify-between border-l-2 border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-2 py-1 text-[var(--doc-notice-text)]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
+            <div className="flex justify-between rounded bg-[var(--doc-notice)] px-2 py-1 text-[var(--doc-notice-text)]" title="Send the customer their estimate link. They approve the new total with one tap; the invoice updates then.">
               <span>Awaiting customer approval</span>
               {agreed !== null && <span>was {formatMoney(agreed)}</span>}
             </div>
@@ -70,23 +70,23 @@ export function EstimateTotals({ estimate, changeOrders }: { estimate: Estimate;
               <span>{formatMoney(estimate.signedSnapshot.total)}</span>
             </div>
           )}
-          {estimate.depositAmount > 0 && (
-            <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
-              <span>Requested deposit</span>
-              <span className="text-[var(--doc-ink)]">{formatMoney(estimate.depositAmount)}</span>
-            </div>
-          )}
           {hasApprovedChangeOrders && (
             <>
               <div className="flex justify-between text-[var(--doc-ink)]  pt-1">
                 <span>Approved change orders</span>
                 <span className="text-[var(--doc-ink)]">{formatMoney(approvedChangeOrderRevenue)}</span>
               </div>
-              <div className="flex justify-between border-t border-[var(--doc-line)]  pt-2 font-bold text-[var(--doc-muted)]  text-sm">
+              <div className="flex justify-between items-baseline border-t border-[var(--doc-line)] pt-2 text-lg font-semibold text-[var(--doc-ink)]">
                 <span>Revised total</span>
                 <span className="text-[var(--doc-ink)]">{formatMoney(revisedTotal)}</span>
               </div>
             </>
+          )}
+          {estimate.depositAmount > 0 && (
+            <div className="flex justify-between pt-1 text-[var(--doc-muted)]">
+              <span>Requested deposit</span>
+              <span>{formatMoney(estimate.depositAmount)}</span>
+            </div>
           )}
         </div>
   );

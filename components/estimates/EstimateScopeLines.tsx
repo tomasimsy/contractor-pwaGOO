@@ -8,6 +8,46 @@ import { formatMoney } from "@/lib/format";
 import { calculateSubtotal } from "@/lib/services/financialCalculations";
 import type { ScopeLine } from "@/lib/services/estimateService";
 
+/** The line's name, its category in grey, and the description under them. */
+function LineText({ item }: { item: ScopeLine }) {
+  return (
+    <>
+      <div className="break-words font-semibold">
+        {item.name} <span className="ml-1 text-xs font-normal capitalize text-[var(--doc-muted)]">{item.category}</span>
+      </div>
+      {item.description && <div className="mt-0.5 max-w-[60ch] whitespace-pre-line break-words text-xs text-[var(--doc-muted)]">{item.description}</div>}
+    </>
+  );
+}
+
+/** Phone and drawer row: the text with the total beside it, then the sum it came from. */
+function LineRow({ item }: { item: ScopeLine }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <LineText item={item} />
+        <div className="mt-0.5 text-xs tabular-nums text-[var(--doc-muted)]">
+          {item.quantity}
+          {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
+        </div>
+      </div>
+      <div className="shrink-0 text-right font-semibold tabular-nums">{formatMoney(item.total)}</div>
+    </div>
+  );
+}
+
+function LineCells({ item }: { item: ScopeLine }) {
+  return (
+    <tr className="border-t border-[var(--doc-line)] align-top">
+      <td className="py-2.5 pr-3"><LineText item={item} /></td>
+      <td className="px-3 py-2.5 text-right">{item.quantity}</td>
+      <td className="px-3 py-2.5">{item.unit ?? ""}</td>
+      <td className="px-3 py-2.5 text-right">{formatMoney(item.unitPrice)}</td>
+      <td className="py-2.5 pl-3 text-right font-semibold">{formatMoney(item.total)}</td>
+    </tr>
+  );
+}
+
 export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lines: ScopeLine[]; compact?: boolean }) {
   // Project grouping (the estimate form's "+ Add Project") — same
   // derivation the customer portal and PDF use: named groups first (in
@@ -24,133 +64,49 @@ export function EstimateScopeLines({ lines: scopeLines, compact = false }: { lin
   });
   const ungroupedScopeLines = scopeGroupOrder.length > 0 ? scopeLines.filter((l) => !l.groupName) : scopeLines;
 
+  const lastTh = "py-2 text-right font-medium";
   return (
-      <>
-        {/* ---------- MOBILE: one row per line item ----------
-            Five columns squeezed into a phone left the Item column so
-            narrow that names broke mid-word ("Area 1Corner area -
-            Estimated Repair Cost" stacked one word per line), and the
-            description was capped at an arbitrary `max-w-[180px]`.
-            Below `sm` each line gets the full width instead: name and
-            description on their own lines, then qty/unit/price on one
-            line with the total right-aligned. Read-only either way —
-            same values, same formatting, same palette. */}
-        <div className={`divide-y divide-[var(--doc-line)] rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)]${compact ? "" : " sm:hidden"}`}>
-          {scopeGroups.map((group) => (
-            <div key={group.name}>
-              <div className="flex items-center justify-between bg-[var(--doc-tint)]  px-2.5 py-1.5">
-                <span className="text-xs font-bold text-[var(--doc-ink)]">{group.name}</span>
-                <span className="text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</span>
-              </div>
-              {group.lines.map((item) => (
-                <div key={item.id} className="px-2.5 py-2 pl-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                      {item.description && (
-                        <div className="mt-0.5 whitespace-pre-line text-xs text-[var(--doc-muted)]">
-                          {item.description}
-                        </div>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
-                      {formatMoney(item.total)}
-                    </div>
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--doc-ink)]">
-                    {item.quantity}
-                    {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
-                  </div>
-                </div>
-              ))}
+    <>
+      {/* Below `sm` a table squeezes the item column until names break
+          mid-word, so each line gets the full width instead. */}
+      <div className={`text-[13px] text-[var(--doc-ink)]${compact ? " rounded-lg border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3" : " sm:hidden"}`}>
+        {scopeGroups.map((group) => (
+          <div key={group.name} className="border-b border-[var(--doc-line)] pt-2.5 last:border-b-0">
+            <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+              <h3 className="min-w-0 break-words">{group.name}</h3>
+              <span className="shrink-0 tabular-nums">{formatMoney(group.subtotal)}</span>
             </div>
-          ))}
-          {ungroupedScopeLines.map((item) => (
-            <div key={item.id} className="px-2.5 py-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                  {item.description && (
-                    <div className="mt-0.5 whitespace-pre-line text-xs text-[var(--doc-muted)]">
-                      {item.description}
-                    </div>
-                  )}
-                </div>
-                <div className="shrink-0 text-right text-xs font-semibold text-[var(--doc-ink)]">
-                  {formatMoney(item.total)}
-                </div>
-              </div>
-              <div className="mt-1 text-xs text-[var(--doc-ink)]">
-                {item.quantity}
-                {item.unit ? ` ${item.unit}` : ""} × {formatMoney(item.unitPrice)}
-              </div>
-            </div>
-          ))}
-        </div>
+            <div className="divide-y divide-[var(--doc-line)]">{group.lines.map((item) => <LineRow key={item.id} item={item} />)}</div>
+          </div>
+        ))}
+        <div className="divide-y divide-[var(--doc-line)]">{ungroupedScopeLines.map((item) => <LineRow key={item.id} item={item} />)}</div>
+      </div>
 
-        {!compact && (
-        <div className="hidden overflow-x-auto rounded-lg border border-[var(--doc-line)]  bg-[var(--doc-surface)]  sm:block">
-          <table className="w-full text-xs text-[var(--doc-ink)]">
-            <thead className="bg-[var(--doc-tint)]  text-[var(--doc-ink)]  border-b border-[var(--doc-line)]">
-              <tr>
-                <th className="px-2 py-1.5 text-left font-semibold uppercase tracking-wider">Item</th>
-                <th className="px-2 py-1.5 text-center font-semibold uppercase tracking-wider">Qty</th>
-                <th className="px-2 py-1.5 text-center font-semibold uppercase tracking-wider">Unit</th>
-                <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wider">Price</th>
-                <th className="px-2 py-1.5 text-right font-semibold uppercase tracking-wider">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--doc-line)]">
-              {scopeGroups.map((group) => (
-                <Fragment key={group.name}>
-                  <tr className="bg-[var(--doc-tint)]">
-                    <td colSpan={4} className="px-2 py-1.5 text-xs font-bold text-[var(--doc-ink)]">{group.name}</td>
-                    <td className="px-2 py-1.5 text-right text-xs font-semibold text-[var(--doc-ink)]">{formatMoney(group.subtotal)}</td>
-                  </tr>
-                  {group.lines.map((item) => (
-                    <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
-                      <td className="px-2 py-1.5 pl-4">
-                        <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                        {item.description && (
-                          <div
-                            className={`${item.category === "other" ? "max-w-[60ch] whitespace-pre-line" : "max-w-[180px] truncate"} text-xs text-[var(--doc-muted)]`}
-                            title={item.description}
-                          >
-                            {item.description}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
-                      <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
-                      <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-              {ungroupedScopeLines.map((item) => (
-                <tr key={item.id} className="hover:bg-[var(--doc-tint)]  transition-colors">
-                  <td className="px-2 py-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--doc-ink)]">{item.name}<span className="rounded-full bg-[var(--doc-tint)] px-1.5 py-px text-[11px] font-medium capitalize text-[var(--doc-muted)]">{item.category}</span></div>
-                    {item.description && (
-                      <div
-                        className={`${item.category === "other" ? "max-w-[60ch] whitespace-pre-line" : "max-w-[180px] truncate"} text-xs text-[var(--doc-muted)]`}
-                        title={item.description}
-                      >
-                        {item.description}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.quantity}</td>
-                  <td className="px-2 py-1.5 text-center text-[var(--doc-ink)]">{item.unit ?? ""}</td>
-                  <td className="px-2 py-1.5 text-right text-[var(--doc-ink)]">{formatMoney(item.unitPrice)}</td>
-                  <td className="px-2 py-1.5 text-right font-semibold text-[var(--doc-ink)]">{formatMoney(item.total)}</td>
+      {!compact && (
+        <table className="w-full text-[13px] tabular-nums text-[var(--doc-ink)] max-sm:hidden">
+          <thead className="text-xs text-[var(--doc-muted)]">
+            <tr>
+              <th scope="col" className="w-full py-2 text-left font-medium">Item</th>
+              <th scope="col" className={`px-3 ${lastTh}`}>Qty</th>
+              <th scope="col" className="px-3 py-2 text-left font-medium">Unit</th>
+              <th scope="col" className={`px-3 ${lastTh}`}>Price</th>
+              <th scope="col" className={`pl-3 ${lastTh}`}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scopeGroups.map((group) => (
+              <Fragment key={group.name}>
+                <tr className="border-t border-[var(--doc-line)] text-sm font-semibold">
+                  <th scope="rowgroup" colSpan={4} className="pb-1.5 pt-4 text-left font-semibold">{group.name}</th>
+                  <td className="pb-1.5 pl-3 pt-4 text-right">{formatMoney(group.subtotal)}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        )}
-      </>
+                {group.lines.map((item) => <LineCells key={item.id} item={item} />)}
+              </Fragment>
+            ))}
+            {ungroupedScopeLines.map((item) => <LineCells key={item.id} item={item} />)}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }

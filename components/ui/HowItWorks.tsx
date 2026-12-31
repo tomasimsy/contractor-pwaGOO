@@ -30,63 +30,67 @@ export function HowItWorks({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`tap-area block min-h-0 w-fit whitespace-nowrap text-left ${STYLE[variant]} ${className}`}
+      >
+        {`How ${guide.title} works`}
+      </button>
+
+      {open && <HowItWorksModal guide={guide} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The guide on its own, for a page that opens it from a menu. */
+export function HowItWorksModal({ guide, onClose }: { guide: HowGuide; onClose: () => void }) {
   const [tab, setTab] = useState(0);
   const sections = guide.sections;
   const section = sections[Math.min(tab, sections.length - 1)];
   const title = `How ${guide.title} works`;
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          setTab(0);
-          setOpen(true);
-        }}
-        className={`tap-area block min-h-0 w-fit whitespace-nowrap text-left ${STYLE[variant]} ${className}`}
-      >
-        {title}
-      </button>
+    <Modal open onClose={onClose} title={title} size="lg">
+      {guide.example && <p className="mb-4 text-sm text-muted-foreground">{guide.example}</p>}
 
-      <Modal open={open} onClose={() => setOpen(false)} title={title} size="lg">
-        {guide.example && <p className="mb-4 text-sm text-muted-foreground">{guide.example}</p>}
-
-        {sections.length > 1 && (
-          <div role="tablist" aria-label="Features" className="-mx-1 mb-4 flex gap-5 overflow-x-auto border-b border-border px-1">
-            {sections.map((s, i) => (
-              <button
-                key={s.label}
-                type="button"
-                role="tab"
-                aria-selected={i === tab}
-                onClick={() => setTab(i)}
-                className={`-mb-px shrink-0 border-b-2 pb-2 text-sm font-medium transition-colors ${
-                  i === tab ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <ol className="space-y-3" role={sections.length > 1 ? "tabpanel" : undefined}>
-          {section.steps.map((step, i) => (
-            <li key={step.title} className="flex gap-3">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                {i + 1}
-              </span>
-              <div>
-                <div className="text-sm font-medium text-foreground">{step.title}</div>
-                <div className="text-sm text-muted-foreground">{step.detail}</div>
-              </div>
-            </li>
+      {sections.length > 1 && (
+        <div role="tablist" aria-label="Features" className="-mx-1 mb-4 flex gap-5 overflow-x-auto border-b border-border px-1">
+          {sections.map((s, i) => (
+            <button
+              key={s.label}
+              type="button"
+              role="tab"
+              aria-selected={i === tab}
+              onClick={() => setTab(i)}
+              className={`-mb-px shrink-0 border-b-2 pb-2 text-sm font-medium transition-colors ${
+                i === tab ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {s.label}
+            </button>
           ))}
-        </ol>
+        </div>
+      )}
 
-        {section.note && <p className="mt-5 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">{section.note}</p>}
-        {guide.note && <p className="mt-5 rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{guide.note}</p>}
-      </Modal>
-    </>
+      <ol className="space-y-3" role={sections.length > 1 ? "tabpanel" : undefined}>
+        {section.steps.map((step, i) => (
+          <li key={step.title} className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+              {i + 1}
+            </span>
+            <div>
+              <div className="text-sm font-medium text-foreground">{step.title}</div>
+              <div className="text-sm text-muted-foreground">{step.detail}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      {section.note && <p className="mt-5 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">{section.note}</p>}
+      {guide.note && <p className="mt-5 rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{guide.note}</p>}
+    </Modal>
   );
 }

@@ -9,7 +9,7 @@
  * due in 30 days, never a second live invoice for one estimate. It also
  * approves an estimate the customer has not signed.
  */
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { usePermission } from "@/lib/hooks/usePermission";
@@ -24,17 +24,18 @@ const TEXT: Record<Exclude<InvoiceGap, "ready">, string> = {
   "pending-total": "No invoice yet. It is created when the customer approves the new total.",
 };
 
-export function EstimateInvoicePrompt({
-  estimate,
-  invoices,
-  onCreated,
-}: {
+/** Lets a "Create invoice" button elsewhere on the page run this one. */
+export interface EstimateInvoicePromptRef {
+  create: () => void;
+}
+
+export const EstimateInvoicePrompt = forwardRef<EstimateInvoicePromptRef, {
   estimate: Estimate;
   /** This estimate's invoices. Render this only once they have loaded. */
   invoices: Invoice[];
   /** `existed`: someone else had already made it, so nothing was created. */
   onCreated: (invoice: Invoice, existed: boolean) => void;
-}) {
+}>(function EstimateInvoicePrompt({ estimate, invoices, onCreated }, ref) {
   const { estimateService, invoiceService, projectService } = useServices();
   const canCreate = usePermission("invoice", "create");
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,7 @@ export function EstimateInvoicePrompt({
   }, [done]);
 
   async function create() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -67,6 +69,8 @@ export function EstimateInvoicePrompt({
       setBusy(false);
     }
   }
+
+  useImperativeHandle(ref, () => ({ create: () => void create() }));
 
   if (done) {
     // "Draft created" stops being true once it is sent.
@@ -98,4 +102,4 @@ export function EstimateInvoicePrompt({
       {error && <p role="alert" className="mt-2 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</p>}
     </div>
   );
-}
+});

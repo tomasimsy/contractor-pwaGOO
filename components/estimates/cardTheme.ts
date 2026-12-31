@@ -8,29 +8,12 @@
  * Controls are 44px tall below lg (fingers) and compact above it.
  */
 
-/** Card body surface. */
-export const CARD = "rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] p-4";
-
 /** Field label above a control. */
 export const LABEL = "mb-1 block text-xs font-medium text-[var(--doc-muted)]";
 
 /** Select, text and number inputs. */
 export const FIELD =
   "h-11 lg:h-[38px] w-full rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)] px-3 text-sm text-[var(--doc-ink)] placeholder:text-[var(--doc-hint)] outline-none transition-colors focus:border-[var(--doc-accent)] focus:ring-[3px] focus:ring-[var(--doc-accent)]/15";
-
-/** Tab button: a 3- or 4-column row, one active at a time. */
-export const TAB_BASE =
-  "flex h-11 lg:h-[34px] min-w-0 items-center justify-center gap-1 rounded-md border px-1 text-xs whitespace-nowrap transition-colors sm:px-2 sm:text-[13px]";
-export const TAB_ACTIVE = "border-[var(--doc-accent-hover)] bg-[var(--doc-accent)] font-semibold text-white";
-export const TAB_IDLE = "border-[var(--doc-line)] bg-[var(--doc-surface)] font-medium text-[var(--doc-ink)] hover:border-[var(--doc-accent)] hover:bg-[var(--doc-tint)]";
-
-/** Count pill on a tab: gold, plain when its tab is active. */
-/* Two full class strings, never one plus an override: conflicting colour
- * utilities on one element let the soft tint win over the active fill. */
-export const COUNT_BADGE =
-  "rounded-full border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] px-1.5 text-[11px] leading-4 font-semibold tabular-nums text-[var(--doc-notice-text)]";
-export const COUNT_BADGE_ACTIVE =
-  "rounded-full border border-[var(--doc-notice-line)] bg-[var(--doc-surface)] px-1.5 text-[11px] leading-4 font-semibold tabular-nums text-[var(--doc-accent-strong)]";
 
 /** Item tag pill, e.g. "Lead" or "Final". */
 export const TAG_PILL =
