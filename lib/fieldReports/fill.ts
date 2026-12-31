@@ -11,7 +11,9 @@
  *   defect (found, corrected or recommended repair).
  * Submitting again replaces the "From field report" lines, never doubles them,
  * and updates the defect wording the office has not changed (defectAreas.ts).
- * Sent / signed estimates are left alone (a new total would reach the customer
+ * Defects the agent removed come off at once and on Submit (removeDeletedDefects),
+ * until the customer has signed.
+ * Otherwise sent / signed estimates are left alone (a new total would reach the customer
  * before the office looked); the Report summary note still has the numbers.
  *
  * Runs on the server with the service role, after the route checked the
@@ -25,7 +27,7 @@ import { createServerAppServices } from "@/lib/services/server";
 import { createSupabaseEstimateAreaLineItemService } from "@/lib/services/supabase/estimateAreaLineItemService";
 import { createValidationService } from "@/lib/services/validationService";
 import { defectActionLabel } from "@/lib/fieldTicket";
-import { REPORT_AREA, defectAreaRows, defectText, planAreaPhotos, planAreaUpdates, planReportNotes, reportNotes, type AreaText, type Defect, type ReportNote, type Written } from "./defectAreas";
+import { REPORT_AREA, defectAreaRows, defectText, planAreaPhotos, planAreaUpdates, planRemovedDefects, planReportNotes, reportNotes, titleOf, type AreaText, type Defect, type OnEstimate, type ReportNote, type Written } from "./defectAreas";
 
 export type FillResult = { filled: false; reason: "not_draft" | "nothing" } | { filled: true; lines: number; areas: number };
 
@@ -70,16 +72,13 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
   if (aErr) throw new Error(aErr.message);
   const areas = (allAreas ?? []).filter((a) => !a.deleted_at);
   const defectAreas = ((allAreas ?? []) as AreaText[]).filter((a) => a.area_name !== REPORT_AREA);
-  const { updates, fresh, matched, stale } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
+  const { updates, fresh, matched } = planAreaUpdates((defects.data ?? []) as Defect[], defectAreas, await lastWritten(admin, companyId, defectAreas.map((a) => a.id)));
   const rows = defectAreaRows(fresh, areas, estimateId, companyId);
   if (rows.length) {
     const { error: iErr } = await admin.from("estimate_areas").insert(rows);
     if (iErr) throw new Error(iErr.message);
   }
-  const changed = await Promise.all([
-    ...updates.map((u) => admin.from("estimate_areas").update(u.changes).eq("id", u.areaId)),
-    ...(stale.length ? [admin.from("estimate_areas").update({ deleted_at: new Date().toISOString() }).in("id", stale)] : []),
-  ]);
+  const changed = await Promise.all(updates.map((u) => admin.from("estimate_areas").update(u.changes).eq("id", u.areaId)));
   const uFail = changed.find((c) => c.error)?.error;
   if (uFail) throw new Error(uFail.message);
   await recordWritten(admin, companyId, [
@@ -117,9 +116,56 @@ export async function fillEstimateFromReport(admin: SupabaseClient, estimateId: 
       areaId, companyId, lines.map((l, i) => ({ ...l, areaId: areaId!, companyId, sequenceNumber: i })),
     );
   }
-  if (!rows.length && !updates.length && !stale.length && !lines.length && !scope) return { filled: false, reason: "nothing" };
+  if (!rows.length && !updates.length && !lines.length && !scope) return { filled: false, reason: "nothing" };
   await services.estimateService.recalculateTotal(estimateId);
   return { filled: true, lines: lines.length, areas: rows.length + added };
+}
+
+/**
+ * Takes defects the agent removed off the estimate. Only $0 text goes, so the
+ * total can't change and a sent estimate is safe too. Once signed, or once the
+ * office priced it, it stays: `left` names those for the office.
+ */
+export async function removeDeletedDefects(admin: SupabaseClient, estimateId: string, companyId: string): Promise<{ left: Defect[] }> {
+  const [{ data: est, error }, { data: all, error: dErr }] = await Promise.all([
+    admin.from("estimates").select("estimate_type, field_ticket_type, status, signature").eq("id", estimateId).eq("company_id", companyId).maybeSingle(),
+    admin.from("field_job_defects").select("id, title, found, corrected, deleted_at").eq("estimate_id", estimateId),
+  ]);
+  if (error || dErr || !est) throw new Error((error ?? dErr)?.message ?? "Estimate not found");
+  const removed = (all ?? []).filter((d) => d.deleted_at) as Defect[];
+  const live = (all ?? []).filter((d) => !d.deleted_at) as Defect[];
+  if (!removed.length) return { left: [] };
+
+  const roof = est.estimate_type === "roofing";
+  let items: OnEstimate[];
+  if (roof) {
+    const { data, error: aErr } = await admin.from("estimate_areas").select("id, area_name, defect, area_total").eq("estimate_id", estimateId).is("deleted_at", null);
+    if (aErr) throw new Error(aErr.message);
+    const areas = (data ?? []).filter((a) => a.area_name !== REPORT_AREA);
+    const written = await lastWritten(admin, companyId, areas.map((a) => a.id));
+    items = areas.map((a) => ({ id: a.id, priced: !!Number(a.area_total), title: titleOf(a.defect), text: a.defect, defectId: written.get(a.id)?.defect_id || null }));
+  } else {
+    const [{ data, error: lErr }, notes] = await Promise.all([
+      admin.from("estimate_items").select("id, name, description, unit_price").eq("estimate_id", estimateId).is("deleted_at", null),
+      lastNotes(admin, companyId, estimateId),
+    ]);
+    if (lErr) throw new Error(lErr.message);
+    items = (data ?? []).map((l) => ({
+      id: l.id, priced: !!Number(l.unit_price), title: l.name, text: l.description,
+      defectId: notes.find((n) => n.name === l.name && n.description === l.description)?.id ?? notes.find((n) => n.name === l.name || (!!n.description && n.description === l.description))?.id ?? null,
+    }));
+  }
+  // Areas made before Found moved under Defect hold the name alone.
+  const textsOf = (d: Defect) => (roof ? [defectText(d), d.title] : reportNotes([d], "", defectActionLabel(est.field_ticket_type)).map((n) => n.description));
+  const { off, left } = planRemovedDefects(removed, live, items, textsOf);
+  if (est.signature || !["draft", "sent", "viewed"].includes(est.status)) {
+    return { left: [...left, ...planRemovedDefects(removed, live, items.filter((i) => off.includes(i.id)).map((i) => ({ ...i, priced: true })), textsOf).left] };
+  }
+  if (off.length) {
+    const { error: rErr } = await admin.from(roof ? "estimate_areas" : "estimate_items").update({ deleted_at: new Date().toISOString() }).in("id", off);
+    if (rErr) throw new Error(rErr.message);
+  }
+  return { left };
 }
 
 /** Files each defect's photos under its roof area, where the portal and PDF show them. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSheet, sheetRates, defaultRates, tally } from "@/lib/fieldShorthand";
 import { catalogItem } from "@/lib/fieldCatalog";
 import { reportQuoteLines } from "@/lib/quickQuote";
-import { defectAreaRows, planAreaUpdates, planReportNotes, reportNotes, type AreaText, type Written } from "@/lib/fieldReports/defectAreas";
+import { defectAreaRows, planAreaUpdates, planRemovedDefects, planReportNotes, reportNotes, type AreaText, type OnEstimate, type Written } from "@/lib/fieldReports/defectAreas";
 
 describe("submit fills the estimate", () => {
   it("turns the Scope sheet into one line per entry plus labor and travel, matching the office summary total", () => {
@@ -79,15 +79,20 @@ describe("removed defects and areas", () => {
   const log = new Map([["a1", { defect_id: "d1", area_name: "Boot", defect: "Boot", corrective_action: null }]]);
   const d = { id: "d1", title: "Boot", found: null, corrected: null };
 
-  it("takes an area off when the agent removed its defect, unless the office priced or reworded it", () => {
-    expect(planAreaUpdates([], [area], log).stale).toEqual(["a1"]);
-    expect(planAreaUpdates([d], [area], log).stale).toEqual([]);
-    expect(planAreaUpdates([], [{ ...area, area_total: 50 }], log).stale).toEqual([]);
-    expect(planAreaUpdates([], [{ ...area, defect: "Office words" }], log).stale).toEqual([]);
-    expect(planAreaUpdates([], [area], new Map()).stale).toEqual([]);
+  it("takes a removed defect off unless the office priced it or wrote it", () => {
+    const item = (o: Partial<OnEstimate> = {}): OnEstimate => ({ id: "a1", priced: false, title: "Boot", text: "Office words", defectId: "d1", ...o });
+    const plan = (live: (typeof d)[], items: OnEstimate[]) => planRemovedDefects([d], live, items, (x) => [x.title]);
+    expect(plan([], [item()])).toEqual({ off: ["a1"], left: [] });
+    expect(plan([], [item({ priced: true })])).toEqual({ off: [], left: [d] });
+    // No record of Submit writing it: only the defect's own text goes.
+    expect(plan([], [item({ defectId: null, text: "Boot" })]).off).toEqual(["a1"]);
+    expect(plan([], [item({ defectId: null })])).toEqual({ off: [], left: [d] });
+    // Removed and added again under the same name: the old copy goes, one without a record belongs to the new one.
+    expect(plan([{ ...d, id: "d2" }], [item(), item({ id: "a2", defectId: "d2" })]).off).toEqual(["a1"]);
+    expect(plan([{ ...d, id: "d2" }], [item({ defectId: null, text: "Boot" })])).toEqual({ off: [], left: [] });
   });
   it("does not bring back an area the office removed", () => {
-    expect(planAreaUpdates([d], [{ ...area, deleted_at: "2026-12-30" }], log)).toMatchObject({ updates: [], fresh: [], matched: [], stale: [] });
+    expect(planAreaUpdates([d], [{ ...area, deleted_at: "2026-12-30" }], log)).toMatchObject({ updates: [], fresh: [], matched: [] });
   });
 });
 

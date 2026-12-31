@@ -106,6 +106,16 @@ export function fieldReportsApi(supabase: SupabaseClient) {
       const r = ((data ?? []) as Array<Record<string, unknown>>)[0];
       return r ? dates(r) : { submittedAt: null, returnedAt: null, returnNote: null, sentAt: null };
     },
+    /** Takes a removed defect off the estimate too. "left" = the office has to, "failed" = did not reach the server. */
+    async defectRemoved(estimateId: string, defectId: string): Promise<"done" | "left" | "failed"> {
+      const res = await fetch("/api/field-reports/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estimateId, event: "defect_removed", defectId }),
+        signal: AbortSignal.timeout(45_000),
+      }).then((r) => (r.ok ? (r.json() as Promise<{ left?: boolean }>) : null)).catch(() => null);
+      return !res ? "failed" : res.left ? "left" : "done";
+    },
     /** One request submits, fills the estimate and alerts the office. Throws unless all of it reached the server. */
     async submit(estimateId: string, summary: string | null) {
       const res = await fetch("/api/field-reports/notify", {

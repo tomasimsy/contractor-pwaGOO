@@ -1,10 +1,11 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { createServerAppServices } from "@/lib/services/server";
 import { sendPushToUsers } from "@/lib/push/sendPush";
 import { hasPermission, ROLES, type Role } from "@/lib/services/permissions";
-import { fillEstimateFromReport, type FillResult } from "@/lib/fieldReports/fill";
+import { fillEstimateFromReport, removeDeletedDefects, type FillResult } from "@/lib/fieldReports/fill";
 
 /**
  * Submits a field report, and phone alerts for field reports.
@@ -14,6 +15,8 @@ import { fillEstimateFromReport, type FillResult } from "@/lib/fieldReports/fill
  *   alerts every office login that can edit estimates (not field agents, crew,
  *   subs or sales agents). One request, so a lost signal can't leave the report
  *   submitted with the estimate empty: the agent sees an error and taps again.
+ * - "defect_removed": the agent removed a defect. It comes off the estimate;
+ *   if it is priced or signed it stays, and the office is alerted.
  * - "sent_back": the office sent the report back. The field agents on
  *   the job get "Report sent back" with the office note.
  *
@@ -22,7 +25,18 @@ import { fillEstimateFromReport, type FillResult } from "@/lib/fieldReports/fill
  * Only a draft estimate is filled (lib/fieldReports/fill.ts). The alert says
  * what happened to it.
  */
-type Event = "submitted" | "sent_back";
+type Event = "submitted" | "sent_back" | "defect_removed";
+
+/** Every login that can edit estimates. */
+async function officeLogins(admin: SupabaseClient, companyId: string): Promise<string[]> {
+  const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", companyId);
+  return (people ?? [])
+    .filter((p: { role: string }) => (ROLES as string[]).includes(p.role) && hasPermission(p.role as Role, "estimate", "update"))
+    .map((p: { id: string }) => p.id);
+}
+
+/** Removed defects the estimate still shows, because they are priced or it is signed. */
+const leftText = (titles: string[]) => (titles.length ? `Still on the estimate: ${titles.join(", ")}` : "");
 
 /** What the office alert says about the estimate. */
 function fillText(fill: FillResult | null): string {
@@ -33,10 +47,10 @@ function fillText(fill: FillResult | null): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => ({}))) as { estimateId?: string; event?: string; note?: string; summary?: string };
+    const body = (await request.json().catch(() => ({}))) as { estimateId?: string; event?: string; note?: string; summary?: string; defectId?: string };
     const estimateId = typeof body.estimateId === "string" ? body.estimateId : "";
     const event = body.event as Event;
-    if (!estimateId || (event !== "submitted" && event !== "sent_back")) {
+    if (!estimateId || (event !== "submitted" && event !== "sent_back" && event !== "defect_removed")) {
       return NextResponse.json({ error: "Bad request" }, { status: 400 });
     }
     const note = typeof body.note === "string" ? body.note.trim().slice(0, 140) : "";
@@ -92,16 +106,21 @@ export async function POST(request: NextRequest) {
         const { error: oldErr } = await admin.from("estimate_notes").update({ deleted_at: new Date().toISOString(), deleted_by: user.id }).in("id", oldSummaries);
         if (oldErr) console.error("old report summary not removed", oldErr);
       }
+      const gone = await removeDeletedDefects(admin, estimateId, me.company_id).catch((e) => { console.error("removed defects not taken off", e); return null; });
       const fill = await fillEstimateFromReport(admin, estimateId, me.company_id).catch((e) => { console.error("field report fill failed", e); return null; });
-      const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", me.company_id);
-      targets = (people ?? [])
-        .filter((p: { role: string }) => (ROLES as string[]).includes(p.role) && hasPermission(p.role as Role, "estimate", "update"))
-        .map((p: { id: string }) => p.id);
+      targets = await officeLogins(admin, me.company_id);
       payload = {
         title: "Field report submitted",
-        body: [job, me.full_name ? `by ${me.full_name}` : "", fillText(fill)].filter(Boolean).join(" · "),
+        body: [job, me.full_name ? `by ${me.full_name}` : "", fillText(fill), leftText(gone?.left.map((d) => d.title) ?? [])].filter(Boolean).join(" · "),
         url: `/estimates/${estimateId}/field-report`,
       };
+    } else if (event === "defect_removed") {
+      if (!teamIds.includes(user.id)) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+      const { left } = await removeDeletedDefects(admin, estimateId, me.company_id);
+      const still = left.find((d) => d.id === body.defectId);
+      if (!still) return NextResponse.json({ sent: 0, left: false });
+      targets = await officeLogins(admin, me.company_id);
+      payload = { title: "Defect removed in the field", body: [job, leftText([still.title])].join(" · "), url: `/estimates/${estimateId}` };
     } else {
       if (!hasPermission(myRole, "estimate", "update")) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
       targets = teamIds;
@@ -113,10 +132,10 @@ export async function POST(request: NextRequest) {
     }
 
     targets = targets.filter((id) => id !== user.id);
-    if (targets.length === 0) return NextResponse.json({ sent: 0 });
+    if (targets.length === 0) return NextResponse.json({ sent: 0, left: event === "defect_removed" });
     const { pushSubscriptionService } = createServerAppServices(admin, async () => user.id);
     const sent = await sendPushToUsers(pushSubscriptionService, me.company_id, targets, payload);
-    return NextResponse.json({ sent });
+    return NextResponse.json({ sent, left: event === "defect_removed" });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Notify failed" }, { status: 500 });
   }
