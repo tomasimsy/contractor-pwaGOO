@@ -155,6 +155,12 @@ export function ExpenseFormV2({
   // this way (it's the user's value now, not the scan's).
   const [amountFromScan, setAmountFromScan] = useState(false);
   const [vendorFromScan, setVendorFromScan] = useState(false);
+  const [looksLikeReturn, setLooksLikeReturn] = useState(false);
+  // What is in the boxes NOW, read by a scan that finishes seconds later.
+  const typed = useRef({ amount: "", vendor: "" });
+  useEffect(() => {
+    typed.current = { amount, vendor };
+  }, [amount, vendor]);
 
   // Bumped every time a receipt is picked or cleared — a scan started
   // for an earlier photo checks its own token before applying results,
@@ -164,6 +170,7 @@ export function ExpenseFormV2({
 
   async function handleReceiptPicked(rawFile: File) {
     const token = ++scanTokenRef.current;
+    setLooksLikeReturn(false);
     setScanning(true);
     setScanProgress({ phase: "preparing", progress: 0 });
 
@@ -195,14 +202,15 @@ export function ExpenseFormV2({
       console.log("[receiptOcr] raw text:", result.rawText);
       // Prefill only what's still empty — never overwrite something the
       // user already typed, even if the scan disagrees with it.
-      if (result.guessedAmount && !amount) {
+      if (result.guessedAmount && !typed.current.amount) {
         setAmount(result.guessedAmount.toFixed(2));
         setAmountFromScan(true);
       }
-      if (result.guessedVendor && !vendor.trim()) {
+      if (result.guessedVendor && !typed.current.vendor.trim()) {
         setVendor(result.guessedVendor);
         setVendorFromScan(true);
       }
+      setLooksLikeReturn(result.isReturn);
       setReceiptGuessedDate(result.guessedDate);
     } finally {
       if (scanTokenRef.current === token) {
@@ -218,6 +226,7 @@ export function ExpenseFormV2({
     setReceiptFile(null);
     setReceiptPreviewUrl(null);
     setReceiptGuessedDate(null);
+    setLooksLikeReturn(false);
     setScanning(false);
     setScanProgress(null);
     if (receiptInputRef.current) receiptInputRef.current.value = "";
@@ -365,6 +374,10 @@ export function ExpenseFormV2({
       setError("Enter an amount greater than zero.");
       return;
     }
+    // Saving with what is in the boxes: a scan still running must not change them.
+    scanTokenRef.current++;
+    setScanning(false);
+    setScanProgress(null);
     setSaving(true);
     setError(null);
     try {
@@ -503,6 +516,8 @@ export function ExpenseFormV2({
                         ? `Reading text… ${Math.round(scanProgress.progress * 100)}%`
                         : "Preparing image…"}
                     </span>
+                  ) : looksLikeReturn ? (
+                    <span>This looks like a return, so the amount was not filled in.</span>
                   ) : (
                     <span>Amount/vendor prefilled where possible — review before saving.</span>
                   )}
@@ -672,7 +687,8 @@ export function ExpenseFormV2({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              // Only while the photo is being made smaller; never for the reading.
+              disabled={saving || (scanning && !receiptFile)}
               className="whitespace-nowrap rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
             >
               {saving ? "Saving…" : "Save expense"}

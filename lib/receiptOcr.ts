@@ -30,6 +30,8 @@ export interface ReceiptScanResult {
   guessedAmount: number | null;
   guessedDate: string | null; // ISO yyyy-mm-dd, best-effort
   guessedVendor: string | null;
+  /** The total is a minus: a store return, not a cost. guessedAmount is null. */
+  isReturn: boolean;
 }
 
 /** 0-1 while OCR is running (Tesseract's own "recognizing text" phase),
@@ -42,6 +44,7 @@ const EMPTY_RESULT: ReceiptScanResult = {
   guessedAmount: null,
   guessedDate: null,
   guessedVendor: null,
+  isReturn: false,
 };
 
 const MAX_DIMENSION = 1400;
@@ -95,6 +98,14 @@ async function preprocessImage(file: File): Promise<Blob> {
 // — these are pure text-parsing functions with no Tesseract/canvas
 // dependency, so they're testable in plain Node without a browser env.
 export function extractAmount(text: string): number | null {
+  return readTotal(text).amount;
+}
+
+/** A minus printed on the number itself: -$45.36, $-45.36, 45.36- or (45.36).
+ * A dash with a space after it ("Total - $45.36") is only a separator. */
+const MINUS_AMOUNT = /(?:^|[\s:$])[-–—−]\$?\d[\d,]*\.\d{2}|\d\.\d{2}[-–—−](?=\s|$)|\(\$?\d[\d,]*\.\d{2}\)/;
+
+export function readTotal(text: string): { amount: number | null; isReturn: boolean } {
   const lines = text.split("\n");
   const moneyRegex = /\$?\s?(\d{1,6}(?:,\d{3})*\.\d{2})/;
   const moneyOnLine = (line: string): number | null => {
@@ -103,6 +114,12 @@ export function extractAmount(text: string): number | null {
     const value = parseFloat(match[1].replace(/,/g, ""));
     return !Number.isNaN(value) && value > 0 ? value : null;
   };
+
+  const found = (line: string, amount: number) =>
+    MINUS_AMOUNT.test(line) ? { amount: null, isReturn: true } : { amount, isReturn: false };
+
+  // Checked on its own because the scanner can lose the total's minus sign.
+  if (lines.some((line) => /sub[\s-]?total/i.test(line) && MINUS_AMOUNT.test(line))) return { amount: null, isReturn: true };
 
   // Lines that name a DIFFERENT figure than the final total — subtotal,
   // tax, a discount, or how the total was PAID (cash tendered, change
@@ -131,7 +148,7 @@ export function extractAmount(text: string): number | null {
   for (const line of lines) {
     if (definiteTotalRegex.test(line)) {
       const value = moneyOnLine(line);
-      if (value !== null) return value;
+      if (value !== null) return found(line, value);
     }
   }
 
@@ -143,14 +160,14 @@ export function extractAmount(text: string): number | null {
   // Also take the LAST match, not the first — Total is the final line
   // of that group, appearing after Subtotal/Tax.
   const bareTotalRegex = /\btotal\b/i;
-  let lastTotalValue: number | null = null;
+  let lastTotal: ReturnType<typeof found> | null = null;
   for (const line of lines) {
     if (bareTotalRegex.test(line) && !excludeContextRegex.test(line) && !percentRegex.test(line)) {
       const value = moneyOnLine(line);
-      if (value !== null) lastTotalValue = value;
+      if (value !== null) lastTotal = found(line, value);
     }
   }
-  if (lastTotalValue !== null) return lastTotalValue;
+  if (lastTotal) return lastTotal;
 
   // No total-shaped line at all (bad crop, unusual layout, OCR dropped
   // the word). Arithmetic as a validation signal: subtotal + tax -
@@ -180,18 +197,17 @@ export function extractAmount(text: string): number | null {
   // never the largest number on the WHOLE receipt, which is routinely
   // the cash tendered or a pre-discount price, not the total.
   const candidateValues = lines
-    .filter((line) => !excludeContextRegex.test(line) && !percentRegex.test(line))
+    .filter((line) => !excludeContextRegex.test(line) && !percentRegex.test(line) && !MINUS_AMOUNT.test(line))
     .map(moneyOnLine)
     .filter((v): v is number => v !== null);
 
   if (subtotalValue !== null) {
     const expected = Math.round((subtotalValue + taxValue - discountValue) * 100) / 100;
     const arithmeticMatch = candidateValues.find((v) => Math.abs(v - expected) < 0.005);
-    if (arithmeticMatch !== undefined) return arithmeticMatch;
+    if (arithmeticMatch !== undefined) return { amount: arithmeticMatch, isReturn: false };
   }
 
-  if (candidateValues.length === 0) return null;
-  return Math.max(...candidateValues);
+  return { amount: candidateValues.length ? Math.max(...candidateValues) : null, isReturn: false };
 }
 
 /** Common receipt date shapes: MM/DD/YYYY, MM-DD-YYYY, and "Mon DD, YYYY". */
@@ -377,7 +393,30 @@ function matchKnownVendor(text: string): string | null {
   return null;
 }
 
+/** Give up when nothing has moved for this long: on a weak signal the first
+ * scan's download (about 7 MB) can stall without ever failing. */
+const STALL_MS = 15_000;
+
 export async function scanReceipt(file: File, onProgress?: ReceiptScanProgress): Promise<ReceiptScanResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let giveUp: () => void = () => {};
+  const stalled = new Promise<ReceiptScanResult>((resolve) => {
+    giveUp = () => resolve(EMPTY_RESULT);
+  });
+  const moved = () => {
+    clearTimeout(timer);
+    timer = setTimeout(giveUp, STALL_MS);
+  };
+  moved();
+  try {
+    // A download given up on keeps going in the background, so the next scan can use it.
+    return await Promise.race([readReceipt(file, moved, onProgress), stalled]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readReceipt(file: File, moved: () => void, onProgress?: ReceiptScanProgress): Promise<ReceiptScanResult> {
   let worker: Awaited<ReturnType<typeof import("tesseract.js").createWorker>> | null = null;
   try {
     onProgress?.({ phase: "preparing", progress: 0 });
@@ -389,6 +428,7 @@ export async function scanReceipt(file: File, onProgress?: ReceiptScanProgress):
     const { createWorker, PSM } = await import("tesseract.js");
     worker = await createWorker("eng", 1, {
       logger: (m) => {
+        moved();
         if (m.status === "recognizing text") {
           onProgress?.({ phase: "recognizing", progress: m.progress });
         }
@@ -402,10 +442,12 @@ export async function scanReceipt(file: File, onProgress?: ReceiptScanProgress):
     const { data } = await worker.recognize(prepared);
     const rawText = data.text || "";
     if (!rawText.trim()) return EMPTY_RESULT;
+    const total = readTotal(rawText);
 
     return {
       rawText,
-      guessedAmount: extractAmount(rawText),
+      guessedAmount: total.amount,
+      isReturn: total.isReturn,
       guessedDate: extractDate(rawText),
       guessedVendor: extractVendor(rawText),
     };

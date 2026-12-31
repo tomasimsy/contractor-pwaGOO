@@ -29,7 +29,7 @@ import type { Estimate } from "@/lib/services/estimateService";
 import type { UUID } from "@/lib/services/types";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
 import { displayDate } from "@/lib/formatDate";
-import { receiptLink as storedReceiptLink } from "@/lib/receiptLink";
+import { ExpenseReceiptLink } from "@/components/expenses/ExpenseReceiptLink";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -40,6 +40,7 @@ function ExpensesContent() {
   const { expenseService, estimateService, expenseReceiptService } = useServices();
   const { profile } = useAuth();
   const canDelete = usePermission("expense", "delete");
+  const canAdd = usePermission("expense", "create");
 
   // One page of the register, as the database filtered and counted it.
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -105,7 +106,7 @@ function ExpensesContent() {
       expenseReceiptService
         .listForExpenses(result.rows.map((e) => e.id))
         .then((receipts) => {
-          if (isCurrent()) setReceiptsByExpense(receipts);
+          if (isCurrent()) setReceiptsByExpense(Object.fromEntries(result.rows.map((e) => [e.id, receipts[e.id] ?? []])));
         })
         .catch(() => {
           if (isCurrent()) setReceiptsByExpense({});
@@ -156,15 +157,14 @@ function ExpensesContent() {
     );
   };
 
-  const receiptLink = (e: Expense) => {
-    const receipt = receiptsByExpense[e.id]?.[0];
-    if (!receipt) return <span className="text-xs text-muted-foreground">No receipt</span>;
-    return (
-      <a href={storedReceiptLink(receipt.receiptFileUrl)} target="_blank" rel="noreferrer" className="tap-area text-xs font-medium text-primary hover:underline">
-        View receipt
-      </a>
-    );
-  };
+  const receiptLink = (e: Expense) => (
+    <ExpenseReceiptLink
+      expense={e}
+      receipts={receiptsByExpense[e.id]}
+      canAdd={canAdd}
+      onAdded={(r) => setReceiptsByExpense((prev) => ({ ...prev, [e.id]: [r, ...(prev[e.id] ?? [])] }))}
+    />
+  );
 
   const statusLine = (e: Expense) => (
     <>
