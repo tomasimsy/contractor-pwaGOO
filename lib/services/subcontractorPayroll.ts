@@ -3,6 +3,7 @@ import type { AgentCommissionService } from "./agentCommissionService";
 import type { ExpenseCreateInput, ExpenseService } from "./expenseService";
 import type { FinancialEngine } from "./financialEngine";
 import type { UUID } from "./types";
+import { looksLikeSameEntry } from "./doubleEntry";
 
 /**
  * Subcontractors and agents on Payroll.
@@ -200,6 +201,30 @@ export async function loadContractRows(
     row.payments.sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
   }
   return [...rows.values()].sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name));
+}
+
+/** How one payment is split across the jobs still owed, in the order listed. */
+export function splitAcrossJobs(sub: SubRow, amount: number): Array<{ line: SubJobLine; amount: number }> {
+  const parts: Array<{ line: SubJobLine; amount: number }> = [];
+  let left = amount;
+  for (const line of sub.lines.filter((l) => l.outstanding > 0)) {
+    if (left <= 0.005) break;
+    const take = cents(Math.min(left, line.outstanding));
+    parts.push({ line, amount: take });
+    left = cents(left - take);
+  }
+  return parts;
+}
+
+/** A payment already recorded that this one looks like a repeat of. */
+export function earlierPayment(sub: SubRow, amount: number, paidOn: string): ContractPayment | null {
+  const parts = splitAcrossJobs(sub, amount);
+  return sub.payments.find((pay) =>
+    pay.kind === "job" && parts.some((part) => looksLikeSameEntry(
+      { amount: pay.amount, date: pay.paymentDate, projectId: pay.projectId, estimateId: pay.estimateId, payeeId: sub.payeeId },
+      { amount: part.amount, date: paidOn, projectId: part.line.projectId, estimateId: part.line.estimateId, payeeId: sub.payeeId }
+    ))
+  ) ?? null;
 }
 
 /** The expense row that pays one job: the same record the estimate's Pay button used to write. */

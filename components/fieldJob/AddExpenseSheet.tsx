@@ -19,6 +19,9 @@ import { Camera, Loader2 } from "lucide-react";
 import { EXPENSE_CATEGORIES, parseAmount, type ExpenseCategory, type FieldExpense } from "@/lib/fieldJob";
 import { scanReceipt, type ReceiptScanProgress } from "@/lib/receiptOcr";
 import { compressImageForUpload } from "@/lib/imageResize";
+import { businessDateString } from "@/lib/businessDate";
+import { displayDate } from "@/lib/formatDate";
+import { looksLikeSameEntry } from "@/lib/services/doubleEntry";
 
 export interface ExpenseSheetInput {
   amount: number;
@@ -41,6 +44,7 @@ export function AddExpenseSheet({
   open,
   jobName,
   expense,
+  recorded,
   onClose,
   onSave,
   onDelete,
@@ -49,6 +53,8 @@ export function AddExpenseSheet({
   jobName: string;
   /** The expense being edited; leave out to add a new one. */
   expense?: FieldExpense | null;
+  /** Expenses already on this job, to spot one entered twice. */
+  recorded: FieldExpense[];
   onClose: () => void;
   onSave: (input: ExpenseSheetInput) => Promise<void>;
   /** Shown only when editing. */
@@ -67,6 +73,8 @@ export function AddExpenseSheet({
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The earlier expense this one looks like, once Save has been tapped. */
+  const [earlier, setEarlier] = useState<FieldExpense | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const scanToken = useRef(0);
   // Latest typed values, read by a scan that finishes a few seconds later.
@@ -92,6 +100,7 @@ export function AddExpenseSheet({
     setError(null);
     setSaving(false);
     setConfirmDelete(false);
+    setEarlier(null);
     if (fileRef.current) fileRef.current.value = "";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -111,6 +120,18 @@ export function AddExpenseSheet({
 
   if (!open) return null;
   const amount = parseAmount(amountText);
+  const onThisJob = { projectId: null, estimateId: null };
+  const match =
+    editing || amount === null
+      ? null
+      : recorded.find((x) =>
+          looksLikeSameEntry(
+            { amount: x.amount, date: businessDateString(new Date(x.createdAt)), name: x.description, ...onThisJob },
+            { amount, date: businessDateString(), name: description, ...onThisJob }
+          )
+        ) ?? null;
+  // Changing the amount or description clears a warning that no longer applies.
+  const warned = !!match && earlier?.id === match.id;
 
   async function pickReceipt(raw: File) {
     const token = ++scanToken.current;
@@ -156,6 +177,11 @@ export function AddExpenseSheet({
   async function save() {
     if (amount === null) {
       setError("Enter the amount, like 86.40.");
+      return;
+    }
+    if (match && !warned) {
+      setError(null);
+      setEarlier(match);
       return;
     }
     setSaving(true);
@@ -326,6 +352,12 @@ export function AddExpenseSheet({
         </div>
 
         {error && <p role="alert" className="mb-2 text-[13px] text-[var(--doc-danger)]">{error}</p>}
+        {warned && !error && (
+          <p role="alert" className="mb-2 text-[13px] text-[var(--doc-danger)]">
+            Already recorded? {match.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+            {match.description ? ` for ${match.description}` : ""} was added to this job on {displayDate(match.createdAt)}. Save only if this is a separate cost.
+          </p>
+        )}
 
         <button
           type="button"
@@ -333,7 +365,7 @@ export function AddExpenseSheet({
           disabled={saving || !!scanning}
           className="min-h-12 w-full rounded-[12px] bg-[var(--doc-accent)] text-[15px] font-semibold text-white disabled:opacity-60"
         >
-          {saving ? "Saving…" : scanning ? "Reading receipt…" : editing ? "Save changes" : "Save expense"}
+          {saving ? "Saving…" : scanning ? "Reading receipt…" : editing ? "Save changes" : warned ? "Save anyway" : "Save expense"}
         </button>
 
         {editing && onDelete && (

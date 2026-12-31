@@ -59,6 +59,7 @@ import { scanReceipt } from "@/lib/receiptOcr";
 import { entryLaborCosts } from "@/lib/services/timeEntryService";
 import { compressImageForUpload } from "@/lib/imageResize";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { useDoubleEntryCheck } from "@/lib/hooks/useDoubleEntryCheck";
 import {
   EXPENSE_TYPES,
   EXPENSE_TYPE_LABEL,
@@ -300,6 +301,7 @@ export function ExpenseFormV2({
    * already been PAID OUT — that is settled cash, not a typo. That
    * error is surfaced verbatim rather than swallowed. */
   const { ask, dialog } = useConfirmDialog();
+  const okToSave = useDoubleEntryCheck(ask);
   // Escape does what the X does, except while a save is running.
   const panelRef = useDialog(true, () => !saving && onClose());
   const titleId = useId();
@@ -366,6 +368,10 @@ export function ExpenseFormV2({
     setSaving(true);
     setError(null);
     try {
+      if (!(await okToSave(companyId, {
+        amount: parsedAmount, date: expenseDate, projectId, estimateId,
+        payeeId, name: vendor, type: expenseType,
+      }))) return;
       const ok = await onSubmit({
         estimateId,
         expenseType,

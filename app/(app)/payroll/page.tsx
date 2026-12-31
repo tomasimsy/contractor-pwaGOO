@@ -20,7 +20,7 @@ import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { supabase } from "@/lib/supabase/client";
 import { createSupabasePayeePaymentService } from "@/lib/services/supabase/payeePaymentService";
-import { contractPaymentExpense, loadContractRows, type SubRow } from "@/lib/services/subcontractorPayroll";
+import { contractPaymentExpense, earlierPayment, loadContractRows, splitAcrossJobs, type SubRow } from "@/lib/services/subcontractorPayroll";
 import { complianceWarning, subcontractorCompliance } from "@/lib/services/subcontractorDocumentService";
 import type { PayeeRow, PaymentAllocation } from "@/lib/services/payeeOwed";
 import type { UUID } from "@/lib/services/types";
@@ -532,9 +532,7 @@ function PayrollContent() {
           const paymentMethod = reference ? `${method} ${reference}` : method;
           const checkId = crypto.randomUUID();
           let left = amount;
-          for (const line of p.sub.lines.filter((l) => l.outstanding > 0)) {
-            if (left <= 0.005) break;
-            const take = cents(Math.min(left, line.outstanding));
+          for (const { line, amount: take } of splitAcrossJobs(p.sub, amount)) {
             await services.expenseService.create(contractPaymentExpense(p.sub, line, { companyId, amount: take, paidOn: payDate, paymentMethod, checkId }));
             left = cents(left - take);
           }
@@ -1053,7 +1051,9 @@ function PayrollContent() {
             </label>
           </div>
           <div className="flex flex-col">
-            {selected.map((p, i) => (
+            {selected.map((p, i) => {
+              const repeat = reviewing && p.sub && payDate ? earlierPayment(p.sub, amountOf(p), payDate) : null;
+              return (
               <div key={p.key} className="grid grid-cols-[minmax(0,1fr)_80px_96px] gap-2 border-t border-border py-2">
                 <span className="min-w-0 text-foreground">
                   <span className="block truncate">{p.name}</span>
@@ -1062,11 +1062,17 @@ function PayrollContent() {
                       {papers.get(p.key)}
                     </Link>
                   )}
+                  {repeat && (
+                    <span className="block text-[11px] text-danger">
+                      Already paid? {money(repeat.amount)} is recorded on {displayDate(repeat.paymentDate)} for {repeat.label}.
+                    </span>
+                  )}
                 </span>
                 <span className="text-muted-foreground">{referenceFor(firstReference, i) ? `#${referenceFor(firstReference, i)}` : "—"}</span>
                 <span className="text-right tabular-nums text-foreground">{money(amountOf(p))}</span>
               </div>
-            ))}
+              );
+            })}
             <div className="grid grid-cols-[minmax(0,1fr)_80px_96px] gap-2 border-t border-border-strong py-2 font-medium">
               <span className="text-foreground">Total</span>
               <span />

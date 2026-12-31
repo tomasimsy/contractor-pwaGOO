@@ -53,6 +53,7 @@ import type {
 } from "../expenseService";
 import { EXPENSE_TYPES, isReimbursablePayer } from "../expenseService";
 import type { UUID } from "../types";
+import { doubleEntryRange, looksLikeSameEntry, type EarlierEntry, type EntryToCheck } from "../doubleEntry";
 import type { ValidationService } from "../validationService";
 import type { EstimateService } from "../estimateService";
 import { calculateExpenseTotals, type ExpenseTotalsBreakdown } from "../financialCalculations";
@@ -615,6 +616,41 @@ export function createSupabaseExpenseService(
     return rows.map(rowToExpense);
   }
 
+  async function findEarlierEntries(companyId: UUID, entry: EntryToCheck): Promise<EarlierEntry[]> {
+    const { from, to } = doubleEntryRange(entry.date);
+    const { data, error } = await supabase
+      .from("estimate_expenses")
+      .select("id, project_id, estimate_id, expense_type, amount, expense_date, vendor, description, payee_id, bill_number, estimate:estimates!estimate_id(estimate_number, project_id)")
+      .eq("company_id", companyId)
+      .eq("amount", entry.amount)
+      .gte("expense_date", from)
+      .lte("expense_date", to)
+      .is("deleted_at", null)
+      .order("expense_date", { ascending: false })
+      .limit(100);
+    if (error) throw new Error(`Failed to check for earlier entries: ${error.message}`);
+
+    type Row = Pick<ExpenseRow, "id" | "project_id" | "estimate_id" | "expense_type" | "vendor" | "description" | "payee_id" | "bill_number"> & {
+      amount: number;
+      expense_date: string;
+      estimate: { estimate_number: string | null; project_id: string | null } | null;
+    };
+    return (data as unknown as Row[])
+      .map((r) => ({
+        id: r.id,
+        amount: Number(r.amount),
+        date: r.expense_date,
+        projectId: r.project_id ?? r.estimate?.project_id ?? null,
+        estimateId: r.estimate_id,
+        estimateNumber: r.estimate?.estimate_number ?? null,
+        payeeId: r.payee_id,
+        name: r.vendor || r.description,
+        type: r.expense_type,
+        billNumber: r.bill_number,
+      }))
+      .filter((e) => looksLikeSameEntry(e, entry));
+  }
+
   async function listKnownVendors(companyId: UUID): Promise<string[]> {
     const { data, error } = await supabase
       .from("estimate_expenses")
@@ -692,6 +728,7 @@ export function createSupabaseExpenseService(
     listPendingReimbursements,
     listBills,
     listKnownVendors,
+    findEarlierEntries,
     listMileageForProject,
     recordMileageTrip,
     getBudgetComparison,

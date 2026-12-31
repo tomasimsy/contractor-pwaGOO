@@ -35,6 +35,7 @@
  * and paidByType="agent"; it is one cost to the project and one debt to
  * the agent. `reimbursable`/`reimbursementStatus` track the debt half.
  */
+import type { EarlierEntry, EntryToCheck } from "./doubleEntry";
 import type { UUID, AuditedEntity } from "./types";
 import type { ExpenseTotalsBreakdown } from "./financialCalculations";
 
@@ -307,6 +308,10 @@ export interface ExpenseService {
    * vendor Create-or-Select picker. Vendors are free text by design;
    * this is what stands in for a vendors table without creating one. */
   listKnownVendors(companyId: UUID): Promise<string[]>;
+
+  /** Costs already recorded that look like this one, newest first. The rule is
+   * looksLikeSameEntry in ./doubleEntry. */
+  findEarlierEntries(companyId: UUID, entry: EntryToCheck): Promise<EarlierEntry[]>;
 
   listMileageForProject(projectId: UUID): Promise<MileageTrip[]>;
   recordMileageTrip(input: { companyId: UUID; projectId: UUID | null; distanceMiles: number; reimbursement: number }): Promise<MileageTrip>;
