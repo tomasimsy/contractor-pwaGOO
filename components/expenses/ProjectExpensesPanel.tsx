@@ -33,7 +33,7 @@ import { PRIMARY_BTN_SM } from "@/components/estimates/cardTheme";
 import Link from "next/link";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 // import { Plus, Pencil, Trash2, Receipt, RotateCcw, HardHat, Briefcase, FileText } from "lucide-react";
-import { Plus, Pencil, Trash2, Receipt, HardHat, Briefcase, FileText, Image as ImageIcon } from "lucide-react";
+import { Plus, Pencil, Trash2, Receipt, HardHat, Briefcase, FileText } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { ExpenseDialog } from "./ExpenseDialog";
@@ -44,7 +44,7 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { PAID_BY_LABEL, type Expense, type CostEntry, type CostEntrySource } from "@/lib/services";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
 import { displayDate } from "@/lib/formatDate";
-import { receiptLink } from "@/lib/receiptLink";
+import { ExpenseReceiptLink } from "./ExpenseReceiptLink";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -119,7 +119,8 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
 
   const loadReceipts = useCallback(async () => {
     try {
-      setReceiptsByExpense(await expenseReceiptService.listForExpenses(expenses.map((e) => e.id)));
+      const receipts = await expenseReceiptService.listForExpenses(expenses.map((e) => e.id));
+      setReceiptsByExpense(Object.fromEntries(expenses.map((e) => [e.id, receipts[e.id] ?? []])));
     } catch {
       // Best-effort, same discipline as loadEntries — a failed lookup
       // just means no receipt links show, never blocks the list.
@@ -306,16 +307,17 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                     {expense && expense.paidByType !== "company" ? ` · paid by ${PAID_BY_LABEL[expense.paidByType].toLowerCase()}` : ""}
                   </div>
                   {entry.description && <div className="mt-0.5 text-xs text-[var(--doc-muted)]">{entry.description}</div>}
-                  {expense && (receiptsByExpense[expense.id]?.length ?? 0) > 0 && (
-                    <a
-                      href={receiptLink(receiptsByExpense[expense.id][0].receiptFileUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 rounded-md text-xs font-medium text-[var(--doc-accent-strong)] underline-offset-2 hover:text-[var(--doc-accent-strong)] hover:underline"
-                    >
-                      <ImageIcon className="size-3" /> View receipt
-                    </a>
-                  )}
+                  {expense && ((canEdit && entry.source === "expense") || expense.receiptUrl || receiptsByExpense[expense.id]?.length) ? (
+                    <div className="mt-1">
+                      <ExpenseReceiptLink
+                        expense={expense}
+                        receipts={receiptsByExpense[expense.id]}
+                        canAdd={canEdit && entry.source === "expense"}
+                        onAdded={(r) => setReceiptsByExpense((prev) => ({ ...prev, [expense.id]: [r, ...(prev[expense.id] ?? [])] }))}
+                        linkClassName="text-[var(--doc-accent-strong)]"
+                      />
+                    </div>
+                  ) : null}
                 </div>
 
                 {canEdit && expense && (

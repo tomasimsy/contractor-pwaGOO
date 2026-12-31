@@ -70,6 +70,7 @@ export function AddExpenseSheet({
   const [storedReceipt, setStoredReceipt] = useState<string | null>(null);
   const [scanning, setScanning] = useState<Parameters<ReceiptScanProgress>[0] | null>(null);
   const [filledFromScan, setFilledFromScan] = useState(false);
+  const [looksLikeReturn, setLooksLikeReturn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +98,7 @@ export function AddExpenseSheet({
     setStoredReceipt(expense?.receiptUrl ?? null);
     setScanning(null);
     setFilledFromScan(false);
+    setLooksLikeReturn(false);
     setError(null);
     setSaving(false);
     setConfirmDelete(false);
@@ -137,10 +139,12 @@ export function AddExpenseSheet({
     const token = ++scanToken.current;
     setError(null);
     setFilledFromScan(false);
+    setLooksLikeReturn(false);
     if (!raw.type.startsWith("image/")) {
       setReceipt(raw); // PDF: stored as is, not scanned
       return;
     }
+    setReceipt(null); // a replaced photo must not be saved while the new one is prepared
     setScanning({ phase: "preparing", progress: 0 });
     const file = await compressImageForUpload(raw);
     if (scanToken.current !== token) return;
@@ -160,6 +164,7 @@ export function AddExpenseSheet({
         filled = true;
       }
       setFilledFromScan(filled);
+      setLooksLikeReturn(result.isReturn);
     } finally {
       if (scanToken.current === token) setScanning(null);
     }
@@ -171,6 +176,7 @@ export function AddExpenseSheet({
     setStoredReceipt(null);
     setScanning(null);
     setFilledFromScan(false);
+    setLooksLikeReturn(false);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -184,6 +190,9 @@ export function AddExpenseSheet({
       setEarlier(match);
       return;
     }
+    // Saving with what is in the boxes: a scan still running must not change them.
+    scanToken.current++;
+    setScanning(null);
     setSaving(true);
     setError(null);
     try {
@@ -214,6 +223,8 @@ export function AddExpenseSheet({
     }
   }
 
+  // The photo is being made smaller, on the phone itself. Reading it never blocks Save.
+  const preparing = !!scanning && !receipt;
   const hasReceipt = !!receipt || !!storedReceipt;
   const thumb = preview ?? (storedReceipt && !receipt && isImageUrl(storedReceipt) ? storedReceipt : null);
   let receiptTitle = "Scan receipt";
@@ -223,7 +234,7 @@ export function AddExpenseSheet({
     receiptHint = scanning.phase === "recognizing" ? `${Math.round(scanning.progress * 100)}%` : "Preparing photo";
   } else if (receipt) {
     receiptTitle = "Receipt added";
-    receiptHint = filledFromScan ? "Filled in from it. Check before saving." : receipt.name;
+    receiptHint = looksLikeReturn ? "Looks like a return, so the amount was not filled in." : filledFromScan ? "Filled in from it. Check before saving." : receipt.name;
   } else if (storedReceipt) {
     receiptTitle = "Receipt on file";
     receiptHint = "Tap to replace it";
@@ -296,7 +307,7 @@ export function AddExpenseSheet({
             </span>
             <span className="min-w-0 text-[14px] font-semibold">
               {receiptTitle}
-              <small className="block truncate text-[12px] font-normal text-[var(--doc-muted)]" aria-live="polite">
+              <small className={`block ${looksLikeReturn ? "" : "truncate"} text-[12px] font-normal text-[var(--doc-muted)]`} aria-live="polite">
                 {receiptHint}
               </small>
             </span>
@@ -362,10 +373,10 @@ export function AddExpenseSheet({
         <button
           type="button"
           onClick={save}
-          disabled={saving || !!scanning}
+          disabled={saving || preparing}
           className="min-h-12 w-full rounded-[12px] bg-[var(--doc-accent)] text-[15px] font-semibold text-white disabled:opacity-60"
         >
-          {saving ? "Saving…" : scanning ? "Reading receipt…" : editing ? "Save changes" : warned ? "Save anyway" : "Save expense"}
+          {saving ? "Saving…" : preparing ? "Preparing photo…" : editing ? "Save changes" : warned ? "Save anyway" : "Save expense"}
         </button>
 
         {editing && onDelete && (

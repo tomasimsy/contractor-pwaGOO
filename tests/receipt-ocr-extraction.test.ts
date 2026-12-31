@@ -8,7 +8,7 @@
  * of them).
  */
 import { describe, test, expect } from "vitest";
-import { extractAmount, extractDate, extractVendor } from "../lib/receiptOcr";
+import { extractAmount, extractDate, extractVendor, readTotal } from "../lib/receiptOcr";
 
 describe("extractAmount", () => {
   test("prefers the final Total over Subtotal, even though Subtotal contains the substring 'total'", () => {
@@ -77,6 +77,24 @@ describe("extractAmount", () => {
       "[ ] 20% - $2.55 TOTAL: $15.88",
     ].join("\n");
     expect(extractAmount(text)).toBe(13.32);
+  });
+});
+
+describe("a store return is not a cost", () => {
+  test.each(["TOTAL -$45.36", "TOTAL $-45.36", "TOTAL 45.36-", "TOTAL ($45.36)", "Total due: -45.36", "TOTAL –$45.36"])("%s", (total) => {
+    expect(readTotal(`ARCH SHINGLE -42.00\nSUBTOTAL -42.00\nSALES TAX -3.36\n${total}\nVISA REFUND`)).toEqual({ amount: null, isReturn: true });
+  });
+
+  test("a minus subtotal is enough when the total's minus is lost", () => {
+    expect(readTotal("SUBTOTAL -42.00\nSALES TAX -3.36\nTOTAL $45.36")).toEqual({ amount: null, isReturn: true });
+    expect(readTotal("SHINGLE -42.00\nSUBTOTAL -42.00\nT0T 45.36")).toEqual({ amount: null, isReturn: true });
+  });
+
+  test("a coupon, a returned item or a separator dash on a purchase is not a return", () => {
+    expect(readTotal("PLYWOOD 80.00\nCOUPON -5.00\nTOTAL 81.00")).toEqual({ amount: 81, isReturn: false });
+    expect(readTotal("PLYWOOD 80.00\nRETURNED NAILS -90.00")).toEqual({ amount: 80, isReturn: false });
+    expect(readTotal("Total - $45.36")).toEqual({ amount: 45.36, isReturn: false });
+    expect(readTotal("RETURNS WITHIN 90 DAYS\nTOTAL ----- 45.36")).toEqual({ amount: 45.36, isReturn: false });
   });
 });
 

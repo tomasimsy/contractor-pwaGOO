@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { receiptLink } from "@/lib/receiptLink";
+import { receiptLink, storedReceiptUrl } from "@/lib/receiptLink";
 
 describe("receiptLink", () => {
   const base = "https://x.supabase.co/storage/v1/object/public/expense-receipts/";
@@ -11,5 +11,16 @@ describe("receiptLink", () => {
   });
   it("leaves any other address alone", () => {
     expect(receiptLink("https://example.com/a.jpg")).toBe("https://example.com/a.jpg");
+  });
+});
+
+describe("storedReceiptUrl", () => {
+  it("a receipt saved from the field job page counts", () => {
+    expect(storedReceiptUrl({ receiptUrl: "field.jpg" }, [])).toBe("field.jpg");
+    expect(storedReceiptUrl({ receiptUrl: "field.jpg" }, undefined)).toBe("field.jpg");
+  });
+  it("one added in the office wins, and none is null", () => {
+    expect(storedReceiptUrl({ receiptUrl: "field.jpg" }, [{ receiptFileUrl: "office.jpg" }])).toBe("office.jpg");
+    expect(storedReceiptUrl({ receiptUrl: null }, [])).toBeNull();
   });
 });

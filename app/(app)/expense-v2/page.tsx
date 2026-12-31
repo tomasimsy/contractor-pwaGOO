@@ -13,6 +13,7 @@ import { Home } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RequirePermission } from "@/components/layout/RequirePermission";
+import { attachReceipt } from "@/lib/attachReceipt";
 import { ExpenseFormV2, type ExpenseFormSubmitInput } from "@/components/expenses/ExpenseFormV2";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -266,58 +267,19 @@ function ExpenseV2Content() {
       // actually save?" even on a fully successful upload.
       if (receiptFile) {
         try {
-          const formData = new FormData();
-          formData.append("file", receiptFile);
-          formData.append("expenseId", expense.id);
-          // A dropped mobile connection otherwise hangs this fetch
-          // indefinitely — the expense itself is already saved by this
-          // point, but the "saved" toast (and the receipt) would never
-          // resolve either way. Bound it so a bad connection surfaces
-          // as a clear failure instead of an indefinite wait.
-          const uploadController = new AbortController();
-          const uploadTimeout = setTimeout(() => uploadController.abort(), 30_000);
-          let res: Response;
-          try {
-            res = await fetch("/api/expense-receipts/upload", {
-              method: "POST",
-              body: formData,
-              signal: uploadController.signal,
-            });
-          } finally {
-            clearTimeout(uploadTimeout);
-          }
-          // A rejection before the route handler even runs (e.g. a
-          // request-body-size limit) comes back as plain text/HTML, not
-          // JSON — blindly calling res.json() on that produced a
-          // cryptic "Unexpected token 'R'..." (the body literally
-          // starting with "Request Entity Too Large"). Check the
-          // content-type first so that case gets a readable message
-          // instead of a JSON.parse crash.
-          const isJson = res.headers.get("content-type")?.includes("application/json");
-          const body = isJson ? await res.json() : null;
-          if (!res.ok) {
-            throw new Error(body?.error || `Upload rejected (HTTP ${res.status} ${res.statusText || ""}).`.trim());
-          }
-          if (!body) throw new Error("Upload succeeded but the server response wasn't understood.");
-
-          await expenseReceiptService.create({
+          await attachReceipt(expenseReceiptService, {
+            file: receiptFile,
             expenseId: expense.id,
             companyId,
-            receiptFileUrl: body.url,
-            receiptDate: receiptDate ?? null,
-            receiptAmount: receiptAmount ?? null,
-            receiptVendor: receiptVendor ?? null,
             uploadedBy: profile?.userId ?? null,
+            date: receiptDate,
+            amount: receiptAmount,
+            vendor: receiptVendor,
           });
           setSavedNote("Expense and receipt photo saved successfully.");
         } catch (receiptErr) {
-          const message =
-            receiptErr instanceof Error
-              ? receiptErr.name === "AbortError"
-                ? "upload timed out — check your connection and try attaching it again"
-                : receiptErr.message
-              : "unknown error";
-          setSavedNote(`Expense recorded, but the receipt photo failed to attach: ${message}`);
+          const message = receiptErr instanceof Error ? receiptErr.message : "Unknown error.";
+          setSavedNote(`Expense recorded, but the receipt was not added. ${message} To try again, open All expenses and tap Add receipt.`);
         }
       } else {
         setSavedNote("Expense recorded successfully.");

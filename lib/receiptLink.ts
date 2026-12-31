@@ -13,3 +13,12 @@ export function receiptLink(storedUrl: string): string {
   }
   return `/api/expense-receipts/download?path=${encodeURIComponent(plain)}`;
 }
+
+/** Where an expense's receipt is stored: the office form writes a receipt
+ * record, the field job page writes it on the expense itself. Newest record first. */
+export function storedReceiptUrl(
+  expense: { receiptUrl: string | null },
+  receipts: { receiptFileUrl: string }[] | undefined
+): string | null {
+  return receipts?.[0]?.receiptFileUrl ?? expense.receiptUrl;
+}
