@@ -44,6 +44,7 @@ import { formatPaymentMethod } from "@/components/payments/paymentMethods";
 import { PAID_BY_LABEL, type Expense, type CostEntry, type CostEntrySource } from "@/lib/services";
 import type { ExpenseReceipt } from "@/lib/services/expenseReceiptService";
 import { displayDate } from "@/lib/formatDate";
+import { receiptLink } from "@/lib/receiptLink";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -307,7 +308,7 @@ export const ProjectExpensesPanel = forwardRef<ProjectExpensesPanelRef, {
                   {entry.description && <div className="mt-0.5 text-xs text-[var(--doc-muted)]">{entry.description}</div>}
                   {expense && (receiptsByExpense[expense.id]?.length ?? 0) > 0 && (
                     <a
-                      href={receiptsByExpense[expense.id][0].receiptFileUrl}
+                      href={receiptLink(receiptsByExpense[expense.id][0].receiptFileUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="mt-1 inline-flex items-center gap-1 rounded-md text-xs font-medium text-[var(--doc-accent-strong)] underline-offset-2 hover:text-[var(--doc-accent-strong)] hover:underline"
