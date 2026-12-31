@@ -542,7 +542,11 @@ export default function FieldJobPage() {
             onSave={saveDefect}
             onWriteUp={process.env.WRITE_UP_ON ? (d, roof) => api.writeUpDefect(estimateId, d, actionLabel === "Corrected", { roof, otherDefects: others, scope: parsed.notes }) : undefined}
             jobRoof={jobRoof}
-            onDelete={(id) => run("defect", () => api.deleteDefect(estimateId, id), ["defects", "photos"])}
+            onDelete={(id) => run("defect", async () => {
+              await api.deleteDefect(estimateId, id);
+              const res = await reports.defectRemoved(estimateId, id);
+              if (res !== "done") showToast(res === "left" ? "Removed here. The office has to take it off the estimate." : "Removed here. Submit again to take it off the estimate.");
+            }, ["defects", "photos"])}
             onAddPhotos={(defectId, tag, files) =>
               run("photo", async () => {
                 for (const file of files) await api.addPhoto(estimateId, file, tag, defectId);

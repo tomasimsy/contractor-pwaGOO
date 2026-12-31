@@ -24,7 +24,7 @@ export interface Written { defect_id: string; area_name: string; defect: string 
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim() === (b ?? "").trim();
 const key = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
-const titleOf = (defectText: string | null) => key((defectText ?? "").split("\n")[0]);
+export const titleOf = (defectText: string | null) => key((defectText ?? "").split("\n")[0]);
 
 /** The area's Defect text: the name, then what was found. Location stays for the office to fill. */
 export const defectText = (d: Defect) => [d.title.trim(), d.found?.trim()].filter(Boolean).join("\n");
@@ -68,8 +68,7 @@ export interface AreaTextUpdate {
  * office changed by hand is kept, box by box; prices are never touched.
  * `written` is what Submit last put in each area. An area without it (made
  * before this was recorded) is only rewritten if no person has saved it since.
- * An area the office removed is not added again. `stale` are areas whose defect
- * the agent removed, with no price and no office wording to lose.
+ * An area the office removed is not added again.
  */
 export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: Map<string, Written>) {
   const taken = new Set<string>();
@@ -83,11 +82,6 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
     if (area) taken.add(area.id);
     return { d, area };
   });
-  const stale = areas.filter((a) => {
-    const last = written.get(a.id);
-    return !!last?.defect_id && !a.deleted_at && !Number(a.area_total) && !defects.some((d) => d.id === last.defect_id)
-      && (["area_name", "defect", "corrective_action"] as const).every((col) => same(a[col], last[col]));
-  }).map((a) => a.id);
   for (const { d, area: byId } of pairs) {
     if (byId?.deleted_at) continue;
     const area = byId ?? areas.find((a) => !a.deleted_at && !taken.has(a.id) && !written.has(a.id) && titleOf(a.defect) === key(d.title));
@@ -107,7 +101,30 @@ export function planAreaUpdates(defects: Defect[], areas: AreaText[], written: M
     if (!last && area.location) changes.location = null;
     if (Object.keys(changes).length) updates.push({ areaId: area.id, changes, written: now });
   }
-  return { updates, fresh, matched, stale };
+  return { updates, fresh, matched };
+}
+
+/** An area or line on the estimate that may belong to a defect the agent removed. */
+export interface OnEstimate { id: string; priced: boolean; title: string; text: string | null; /** The defect Submit wrote it for, when recorded. */ defectId: string | null }
+
+/**
+ * What to take off the estimate for defects the agent removed: everything the
+ * office has not priced. Without a record of Submit writing it, the text must
+ * be the defect's own, so an area the office wrote itself stays.
+ * `left` are the removed defects still showing, for the office to decide.
+ */
+export function planRemovedDefects(removed: Defect[], live: Defect[], items: OnEstimate[], textsOf: (d: Defect) => Array<string | null>) {
+  const off = new Set<string>();
+  const left: Defect[] = [];
+  for (const d of removed) {
+    const recorded = items.filter((i) => i.defectId && i.defectId === d.id);
+    const byTitle = recorded.length || live.some((l) => key(l.title) === key(d.title)) ? [] : items.filter((i) => !i.defectId && key(i.title) === key(d.title));
+    const [go, stay] = [recorded.filter((i) => !i.priced), recorded.filter((i) => i.priced)];
+    for (const i of byTitle) (!i.priced && textsOf(d).some((t) => same(t, i.text)) ? go : stay).push(i);
+    go.forEach((i) => off.add(i.id));
+    if (stay.length) left.push(d);
+  }
+  return { off: [...off], left };
 }
 
 interface DefectPhoto { defect_id: string | null; storage_path: string; photo_type: string; display_order: number | null }
@@ -182,7 +199,9 @@ export function planReportNotes<T extends NoteLine>(notes: ReportNote[], lines: 
     if (l.groupName !== REPORT_AREA) return [l];
     // Labor and material lines are written fresh by the caller. A text line stays if the office priced or changed it.
     const untouched = !l.unitPrice && written.some((w) => same(w.name, l.name) && same(w.description, l.description));
-    return l.category === "other" && !untouched ? [l] : [];
+    // The office may have given a priced text line another category.
+    const isText = l.category === "other" || written.some((w) => same(w.name, l.name));
+    return isText && !untouched ? [l] : [];
   });
   return { kept, fresh, record };
 }
