@@ -1,7 +1,6 @@
 import { businessDateString } from "@/lib/businessDate";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
+import { createCustomerPageClient } from "@/lib/supabase/serviceRole";
 import { calculateSubtotal, calculateInvoiceTotal, calculateRemainingBalance, deriveInvoiceStatus } from "@/lib/services/financialCalculations";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
@@ -49,7 +48,7 @@ export default async function PublicInvoicePage({
 }) {
   const { id } = await params;
   const { token } = await searchParams;
-  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const supabase = createCustomerPageClient();
 
   // Everything comes from ONE token-scoped RPC (get_public_invoice),
   // not from direct table reads. Direct reads cannot work here: the

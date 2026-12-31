@@ -170,8 +170,14 @@ export async function getCompanySettingsByCompanyId(
   if (!companyId) return mergeCompanyDefaults(null);
   const [{ data: settingsRow }, { data: companyRow }] = await Promise.all([
     supabase.from("company_settings").select("*").eq("company_id", companyId).maybeSingle(),
-    supabase.from("companies").select("name").eq("id", companyId).single(),
+    supabase.from("companies").select("name").eq("id", companyId).maybeSingle(),
   ]);
+  if (!settingsRow && !companyRow) {
+    // Crew and field logins can't read these tables (they hold the tax ID and
+    // payment details); this returns only the name, logo and contact lines.
+    const { data: card } = await supabase.rpc("my_company_card");
+    return mergeCompanyDefaults(card as Partial<CompanySettings> | null);
+  }
   const merged = mergeCompanyDefaults({
     ...(settingsRow as Partial<CompanySettings> | null),
     company_name: companyRow?.name || (settingsRow as { company_name?: string } | null)?.company_name,

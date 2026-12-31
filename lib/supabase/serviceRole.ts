@@ -10,3 +10,17 @@ export function createServiceRoleClient(): SupabaseClient | null {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+/** For the customer pages (portal, invoice, estimate PDF), which have no
+ * login. Server only. The database functions they call return more than a
+ * customer may see (markup, tax ID), so only the server may call them; the
+ * link's token still scopes every read. Falls back to the public key where
+ * the service key is not set (local development). */
+export function createCustomerPageClient(): SupabaseClient {
+  return (
+    createServiceRoleClient() ??
+    createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  );
+}

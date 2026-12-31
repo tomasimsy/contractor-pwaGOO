@@ -1,8 +1,7 @@
 import { businessDateString } from "@/lib/businessDate";
 import { formatMoney } from "@/lib/format";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/env";
+import { createCustomerPageClient } from "@/lib/supabase/serviceRole";
 import { mergeCompanyDefaults, mergeProfileOverrides, parseCompanyProfileRow } from "@/lib/company";
 import { getEstimateTermsTemplate, SHOW_TERMS_ON_CUSTOMER_PROPOSAL } from "@/lib/estimateTerms";
 import { isFilledAreaLineItem } from "@/lib/services/areaLineItemDisplay";
@@ -76,7 +75,7 @@ export default async function CustomerPortalPage({
   // as the token when no ?token= is present. The RPC matches only real
   // tokens, so an estimate id in the path returns nothing.
   const token = queryToken ?? id;
-  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const supabase = createCustomerPageClient();
 
   const { data } = token ? await supabase.rpc("get_customer_portal", { p_token: token }) : { data: null };
   const payload = data as PortalPayload | null;
