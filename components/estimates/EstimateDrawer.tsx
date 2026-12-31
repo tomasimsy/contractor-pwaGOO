@@ -208,7 +208,6 @@ function NotesAndActivity({ estimate }: { estimate: Estimate }) {
           estimateId={estimate.id}
           currentUserId={profile?.userId ?? null}
           currentUserLabel={profile?.fullName || user?.email || null}
-          embedded
         />
       </Section>
       <Section title="Activity">

@@ -219,8 +219,8 @@ export const HOW_IT_WORKS = {
       {
         label: "Send and sign",
         steps: [
-          { title: "Send it to John", detail: "Tap Email Customer, or text him the link. He sees the estimate in his portal." },
-          { title: "John signs", detail: "He signs in the portal, or you sign with him on the signature pad here." },
+          { title: "Send it to John", detail: "The green button always shows the next step. Start with Email customer, or text him from More. He sees the estimate in his portal." },
+          { title: "John signs", detail: "He signs in the portal, or you sign with him here under Customer." },
           { title: "Invoice is created", detail: "Signing creates the invoice automatically, with the deposit as asked. If John just says yes, tap Create invoice yourself: that approves the estimate." },
         ],
         note: "Need a fix after signing? Just edit it. The signature stays. If the total changes, John approves the new total with one tap on his link, then the invoice updates.",
@@ -228,17 +228,17 @@ export const HOW_IT_WORKS = {
       {
         label: "Billing",
         steps: [
-          { title: "Send the invoice", detail: "Under Billing and costs, Send invoice emails John the link, marks it Sent and locks it." },
-          { title: "Record a payment", detail: "Tap Payment when John pays. Partial payments are fine." },
+          { title: "Send the invoice", detail: "Send invoice emails John the link, marks it Sent and locks it." },
+          { title: "Record a payment", detail: "Tap Record payment when John pays. Partial payments are fine." },
           { title: "Change orders", detail: "Extra work approved after the invoice was sent needs its own invoice." },
         ],
       },
       {
         label: "Crew and costs",
         steps: [
-          { title: "Assign the crew", detail: "Add Khuyn in the Employees panel and Rivera Gutters or Maria in the subs and agents tabs." },
-          { title: "Log expenses", detail: "Tap Expense to add the ABC Supply materials." },
-          { title: "Watch the profit", detail: "Job cost adds materials, approved labor, subs and commission, and shows the profit left." },
+          { title: "Assign the crew", detail: "Open Crew. Add Khuyn under Employees and Rivera Gutters or Maria under the subs and agents tabs." },
+          { title: "Log expenses", detail: "Tap Add, Expense to add the ABC Supply materials." },
+          { title: "Watch the profit", detail: "Job cost, under Money, adds materials, approved labor, subs and commission, and shows the profit left." },
         ],
       },
       {

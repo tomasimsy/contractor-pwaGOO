@@ -17,11 +17,8 @@ import { useEffect, useState, useCallback, useRef, type ReactNode } from "react"
 import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown,
-  Pencil, Trash2, GitPullRequest, Receipt, Wallet,
-  FolderOpen, Camera, History, User, Download, Share2, Home, CheckCircle2, Mail, MessageSquare, RotateCcw, Copy, Check, ExternalLink,
-  Archive, ArchiveRestore,
-} from "lucide-react";
+import { flushSync } from "react-dom";
+import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { CLOSABLE_ESTIMATE_STATUSES, isQuietEstimate, lineItemsToScopeLines } from "@/lib/services/estimateService";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
@@ -32,8 +29,7 @@ import {
   type EstimateEmailStatus,
 } from "@/lib/email/emailTracking";
 import { markEstimateSent } from "@/lib/services/estimateWorkflow";
-import { STATUS_LABEL, isUnsignedInvoiced, shownStatus } from "@/components/estimates/estimateStatus";
-import { EmailStatusChip } from "@/components/estimates/EmailStatusIndicator";
+import { STATUS_LABEL, STATUS_TEXT, isUnsignedInvoiced, shownStatus } from "@/components/estimates/estimateStatus";
 import { supabase } from "@/lib/supabase/client";
 import { shareReads } from "@/lib/supabase/dedupeFetch";
 import { resolvePortalOrigin, DEFAULT_ORIGIN } from "@/lib/portalDomain";
@@ -46,11 +42,14 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonLines } from "@/components/ui/Skeleton";
-import { WhenNear } from "@/components/ui/WhenNear";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
+import { ActionMenu, type MenuAction } from "@/components/ui/ActionMenu";
+import { useBeside } from "@/components/ui/Drawer";
+import { useDialog } from "@/components/ui/useDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
-import { DocPill, CompletedBanner, DOC_BUTTON, DOC_BUTTON_PRIMARY, DOC_BUTTON_TEAL, DOC_BUTTON_DANGER } from "@/components/ui/DocKit";
+import { CompletedBanner, DOC_BUTTON, DOC_BUTTON_TEAL } from "@/components/ui/DocKit";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { SignaturePad } from "@/components/estimates/SignaturePad";
 import { SharePortalPanel, normalizePhone, buildSmsHref } from "@/components/portal/SharePortalPanel";
@@ -59,18 +58,22 @@ import {
   type ProjectExpensesPanelRef,
 } from "@/components/expenses/ProjectExpensesPanel";
 import { liveInvoicesForEstimate } from "@/lib/services/ensureEstimateInvoice";
-import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
+import { estimateNextStep, owedInvoices, type NextStep } from "@/lib/services/estimateNextStep";
+import { isTotalPendingApproval } from "@/lib/services/totalApproval";
+import { EstimateInvoicePrompt, type EstimateInvoicePromptRef } from "@/components/estimates/EstimateInvoicePrompt";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
 import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSummaryCard";
-import { CARD, NEUTRAL_BTN_SM, PRIMARY_BTN, SM_BTN_BASE, SM_PRIMARY, TAB_ACTIVE, TAB_BASE, TAB_IDLE, TAG_PILL } from "@/components/estimates/cardTheme";
+import { NEUTRAL_BTN_SM, TAG_PILL } from "@/components/estimates/cardTheme";
 import { RoofAreaSummaryCard, ROOF_AREA_ROW_GRID } from "@/components/estimates/RoofAreaSummaryCard";
 import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estimates/SubAgentTabsPanel";
-import { FieldStatusLine } from "@/components/estimates/FieldStatusLine";
+import { FieldStatusLine, tapTime } from "@/components/estimates/FieldStatusLine";
+import { FIELD_STATUS_LABEL } from "@/lib/fieldJob";
+import { readEstimateGlance, type EstimateGlance } from "@/lib/estimateGlance";
 import { usePermission } from "@/lib/hooks/usePermission";
 import type { CompanySettings } from "@/lib/services/companyService";
 import { completeJob, reopenJob } from "@/lib/services/jobCompletion";
 import { latestTapsForEstimate, type FieldStatusTap } from "@/lib/fieldStatusReads";
-import { isJobComplete, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal } from "@/lib/services/financialCalculations";
+import { isJobComplete, calculateChangeOrderRevenue, calculateSubtotal, calculateLineItemTotal, calculateRevisedEstimateTotal } from "@/lib/services/financialCalculations";
 import type { Estimate, EstimateLineItem } from "@/lib/services/estimateService";
 import type { Project } from "@/lib/services/projectService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
@@ -83,20 +86,11 @@ import type { RoofingArea } from "@/lib/services/roofingAreaService";
 import type { EstimatePhoto } from "@/lib/services/estimatePhotoService";
 import { ROOFING_LINE_ITEMS_ENABLED } from "@/lib/featureFlags";
 import type { EstimateAreaLineItem } from "@/lib/services/estimateAreaLineItemService";
-import type { AuditLogEntry, EstimateStatus, ChangeOrderStatus, EstimateFinancials } from "@/lib/services";
+import type { AuditLogEntry, ChangeOrderStatus, EstimateFinancials } from "@/lib/services";
 import type { ScopeLine } from "@/lib/services/estimateService";
-import { HowItWorks } from "@/components/ui/HowItWorks";
+import { HowItWorksModal } from "@/components/ui/HowItWorks";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { displayDate, displayDateTime } from "@/lib/formatDate";
-
-const STATUS_TONE: Record<EstimateStatus, "neutral" | "success" | "warning" | "danger"> = {
-  draft: "neutral",
-  sent: "warning",
-  viewed: "warning",
-  approved: "success",
-  rejected: "danger",
-  converted_to_invoice: "success",
-};
 
 const CHANGE_ORDER_STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" | "warning" | "danger"> = {
   draft: "neutral",
@@ -106,19 +100,48 @@ const CHANGE_ORDER_STATUS_TONE: Record<ChangeOrderStatus, "neutral" | "success" 
   invoiced: "success",
 };
 
+/** Everything beside the estimate itself. Beside the page from 1280px, tabs
+ * next to "Estimate" below that. */
+const PANELS = [
+  { key: "customer", label: "Customer" },
+  { key: "crew", label: "Crew" },
+  { key: "money", label: "Money" },
+  { key: "notes", label: "Notes" },
+] as const;
+type PanelKey = (typeof PANELS)[number]["key"];
+const PAGE_TABS = [{ key: "estimate", label: "Estimate" }, ...PANELS] as const;
 
-/** Heading of a section that opens and closes: the whole line is the button. */
-function SectionToggle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+const MONEY_TABS = [
+  { key: "invoice", label: "Invoice & payments" },
+  { key: "expenses", label: "Expenses" },
+  { key: "jobcost", label: "Job cost" },
+] as const;
+
+const STEP_LABEL: Record<NextStep, string> = {
+  "confirm-complete": "Confirm complete",
+  email: "Email customer",
+  "create-invoice": "Create invoice",
+  "send-invoice": "Send invoice",
+  "record-payment": "Record payment",
+  "mark-complete": "Mark complete",
+};
+
+const SECTION_HEADING = "text-[15px] font-semibold text-[var(--doc-ink)]";
+const PANEL_HEADING = "text-sm font-semibold text-[var(--doc-ink)]";
+const TEXT_BUTTON = "inline-flex min-h-11 shrink-0 items-center text-[13px] font-medium hover:underline lg:min-h-7";
+
+/** The heading of a part of the estimate that can be hidden. */
+function SectionHead({ title, count, open, onToggle, children }: { title: string; count: number; open: boolean; onToggle: () => void; children?: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className="flex min-h-11 w-full items-center gap-2 text-left text-xs font-bold uppercase tracking-wider text-[var(--doc-ink)] lg:min-h-7"
-    >
-      <span className="flex min-w-0 items-center gap-2">{children}</span>
-      <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-[var(--doc-muted)] transition-transform ${open ? "rotate-180" : ""}`} />
-    </button>
+    <div className="flex items-center gap-5">
+      <h2 className={`min-w-0 flex-1 ${SECTION_HEADING}`}>
+        {title} <span className="font-normal text-[var(--doc-muted)]">{count}</span>
+      </h2>
+      <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${title.toLowerCase()}`} className={`${TEXT_BUTTON} text-[var(--doc-muted)]`}>
+        {open ? "Hide" : "Show"}
+      </button>
+      {children}
+    </div>
   );
 }
 
@@ -134,10 +157,32 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   useEffect(() => shareReads(), [estimateId]);
 
   const [isLineItemsOpen, setIsLineItemsOpen] = useState(true);
-const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
-const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
-  /** Which panel of the Money card is showing. Panels stay mounted (hidden, not unmounted) so their refs keep working. */
-  const [moneyTab, setMoneyTab] = useState<'invoice' | 'expenses' | 'jobcost'>('invoice');
+  const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
+  /** The open side panel, or null for the estimate on its own. */
+  const [panel, setPanel] = useState<PanelKey | null>(null);
+  // A panel loads its data the first time it is opened, then stays mounted
+  // (hidden) so its refs keep working and nothing half-typed is lost.
+  const [opened, setOpened] = useState<Partial<Record<PanelKey, true>>>({});
+  function showPanel(key: PanelKey | null) {
+    setPanel(key);
+    if (key) setOpened((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+    // Kept in the address so Back from an invoice returns to the same panel.
+    const url = new URL(window.location.href);
+    if (key) url.searchParams.set("panel", key);
+    else url.searchParams.delete("panel");
+    window.history.replaceState(null, "", url);
+  }
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("panel");
+    const found = PANELS.find((p) => p.key === asked);
+    // One-time read of the address, which the server render can't see.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (found) showPanel(found.key);
+  }, []);
+  const beside = useBeside();
+  const sidePanelRef = useDialog(panel !== null && beside, () => setPanel(null), { modal: false });
+  /** Which part of the Money panel is showing. */
+  const [moneyTab, setMoneyTab] = useState<(typeof MONEY_TABS)[number]["key"]>("invoice");
   // The Expenses and Job cost tabs load their figures the first time they are opened.
   const [openedTabs, setOpenedTabs] = useState({ expenses: false, jobcost: false });
   const jobCostOpened = openedTabs.jobcost;
@@ -145,20 +190,29 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     setMoneyTab(tab);
     if (tab !== "invoice") setOpenedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
   }
-  // Customer card: collapsed by default on phones; always open on desktop (lg+).
-  // Open by default: on phones the card starts expanded (lg: always shows it).
-  const [customerOpen, setCustomerOpen] = useState(true);
+  /** Opens Money on one tab, mounted and visible when this returns, so a
+   * dialog that lives in it can be opened next. */
+  function openMoney(tab: typeof moneyTab) {
+    flushSync(() => {
+      showPanel("money");
+      showMoneyTab(tab);
+    });
+  }
 
   const expensesPanelRef = useRef<ProjectExpensesPanelRef>(null);
-  /** The Expense button was pressed before its panel existed: open the form once it does. */
-  const openExpenseForm = useRef(false);
-  const attachExpensesPanel = useCallback((panel: ProjectExpensesPanelRef | null) => {
-    expensesPanelRef.current = panel;
-    if (panel && openExpenseForm.current) {
-      openExpenseForm.current = false;
-      panel.openNewExpense();
-    }
-  }, []);
+  const invoicePromptRef = useRef<EstimateInvoicePromptRef>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
+  const [showGuide, setShowGuide] = useState(false);
+  // Crew and note counts for the status lines, which only show beside the
+  // page. Read again when a panel closes, in case something changed in it.
+  const [glance, setGlance] = useState<EstimateGlance | null>(null);
+  const showGlance = beside && panel === null;
+  useEffect(() => {
+    if (!showGlance) return;
+    let cancelled = false;
+    readEstimateGlance(supabase, estimateId).then((g) => { if (!cancelled && g) setGlance(g); });
+    return () => { cancelled = true; };
+  }, [showGlance, estimateId]);
   const paymentsPanelRef = useRef<InvoicePaymentsPanelRef>(null);
   const subAgentTabsRef = useRef<SubAgentTabsPanelRef>(null);
   const [estimate, setEstimate] = useState<(Estimate & { lineItems: EstimateLineItem[] }) | null>(null);
@@ -290,10 +344,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [hasExpenses, setHasExpenses] = useState(false);
-  /** Why a dimmed toolbar button can't be used, shown when it is tapped:
-   * a hover hint can't be read on a phone. */
-  const [blocked, setBlocked] = useState<{ title: string; message: string } | null>(null);
-
   const [profitLoading, setProfitLoading] = useState(true);
   const loadProfit = useCallback(async () => {
     try {
@@ -356,9 +406,9 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
     };
   }, [estimateId, emailHistoryRefreshKey]);
 
+  // Called again after a save. What is on screen stays until the new figures
+  // arrive: blanking the page would close the panel the person is working in.
   const load = useCallback(async () => {
-    setLoading(true);
-    setPanelsLoading(true);
     setError(null);
     try {
       const e = await estimateService.getById(estimateId);
@@ -488,6 +538,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   // Sending the draft invoice: emails the customer its link and marks it
   // Sent, which locks it. Change orders approved after this need their own invoice.
   const canSendInvoice = usePermission("invoice", "update");
+  const canCreateInvoice = usePermission("invoice", "create");
   const draftInvoice = invoices.find((i) => i.lifecycleStatus === "draft") ?? null;
   /** Kept after sending, when it is no longer the draft, so the dialog can say it went out. */
   const [invoiceToSend, setInvoiceToSend] = useState<Invoice | null>(null);
@@ -681,7 +732,6 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   if (error && !estimate) return <PageContainer><div className="rounded-xl bg-danger/10 p-4 text-sm font-medium text-danger">{error}</div></PageContainer>;
   if (!estimate) return <PageContainer><EmptyState title="Estimate not found" description="It may have been deleted or the link is incorrect." /></PageContainer>;
 
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
   // Mirrors EstimateService.softDelete's own assertNoFinancialActivity
   // check — disables the Delete button (with a tooltip explaining why)
   // instead of letting the user click it and only then see a refusal.
@@ -697,26 +747,137 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
   const paymentBlockedReason = !canEditPayments
     ? "Your account can't record payments."
     : invoices.length === 0
-    ? "Payments go on an invoice, and this estimate has none yet. Create it under Invoice & payments."
+    ? "Payments go on an invoice, and this estimate has none yet. Create it under Money."
     : null;
 
-  // Totals for the Line Items block. Shown on their own for roofing estimates
-  // while the line item list is turned off (see lib/featureFlags.ts).
-  const totalsBlock = <EstimateTotals estimate={estimate} changeOrders={changeOrders} />;
+  const editHref = `${editBasePath}/${estimate.id}/edit`;
+  const newChangeOrderHref = `/change-orders/new?projectId=${estimate.projectId}&estimateId=${estimate.id}`;
+  const number = estimate.estimateNumber ?? estimate.id.slice(0, 8);
+  const statusText = shown && isUnsignedInvoiced(shown) ? "Invoiced, not signed" : STATUS_LABEL[status] === "Waiting" ? "Waiting for signature" : STATUS_LABEL[status];
+  const revisedTotal = calculateRevisedEstimateTotal(estimate.total, changeOrders);
+  const portalUrl = estimate.customerToken ? `${portalOrigin}/portal/${estimate.id}?token=${encodeURIComponent(estimate.customerToken)}` : null;
 
-  // Icon-only buttons in the phone toolbar.
-  const ICON_BUTTON = "max-sm:h-11 max-sm:w-10 max-sm:shrink-0 max-sm:px-0";
+  const liveInvoices = liveInvoicesForEstimate(invoices, estimate.id);
+  const owing = owedInvoices(invoices, paidTotalByInvoice, estimate.id);
+  const balanceOwed = owing.reduce((sum, { owed }) => sum + owed, 0);
+  /** Where a new payment goes: the oldest invoice still owed on. */
+  const payInvoiceId = (owing[0]?.invoice ?? liveInvoices[0] ?? invoices[0])?.id;
+
+  const nextStep = panelsLoading
+    ? null
+    : estimateNextStep({
+        estimate,
+        invoices,
+        paidByInvoice: paidTotalByInvoice,
+        canMarkComplete,
+        fieldSaysDone,
+        can: { createInvoice: canCreateInvoice, sendInvoice: canSendInvoice, recordPayment: canEditPayments },
+      });
+
+  function askComplete() {
+    setCompleteError(null);
+    setShowCompleteConfirm(true);
+  }
+  function sendInvoice() {
+    setInvoiceToSend(draftInvoice);
+    setInvoiceModalOpen(true);
+  }
+  function recordPayment() {
+    openMoney("invoice");
+    paymentsPanelRef.current?.openNewPayment();
+  }
+  const doStep: Record<NextStep, () => void> = {
+    "confirm-complete": askComplete,
+    "mark-complete": askComplete,
+    email: () => setEmailModalOpen(true),
+    "create-invoice": () => {
+      openMoney("invoice");
+      invoicePromptRef.current?.create();
+    },
+    "send-invoice": sendInvoice,
+    "record-payment": recordPayment,
+  };
+
+  // Same sms: link as the customer panel: it opens the staff member's own
+  // messaging app with the customer's number and the link filled in.
+  const smsPhone = normalizePhone(client?.phone);
+  const greeting = client?.name ? `Hi ${client.name.split(" ")[0]}, ` : "Hi, ";
+  const from = companySettings?.company_name ? ` from ${companySettings.company_name}` : "";
+  const textCustomer: MenuAction =
+    portalUrl && smsPhone
+      ? { label: "Text customer", href: buildSmsHref(smsPhone, `${greeting}here's your estimate${from}. You can review, approve, and download it here: ${portalUrl}`) }
+      : {
+          label: "Text customer",
+          disabled: true,
+          note: panelsLoading ? undefined : portalUrl ? "No phone number on file. Add one on the client page." : "No customer link yet. Open Edit and save to create one.",
+        };
+
+  const addActions: MenuAction[] = [
+    {
+      label: "Expense",
+      onSelect: () => {
+        openMoney("expenses");
+        expensesPanelRef.current?.openNewExpense();
+      },
+    },
+    { label: "Payment", onSelect: recordPayment, disabled: panelsLoading || !!paymentBlockedReason, note: panelsLoading ? undefined : paymentBlockedReason },
+    { label: "Change order", href: newChangeOrderHref },
+    { label: "Photos", href: editHref, note: "Added on the edit page" },
+    {
+      label: "Note",
+      onSelect: () => {
+        flushSync(() => showPanel("notes"));
+        notesRef.current?.querySelector("textarea")?.focus();
+      },
+    },
+  ];
+  const moreActions: MenuAction[] = [
+    { label: "Email customer", onSelect: () => setEmailModalOpen(true), note: emailStatus ? `Last email: ${EMAIL_STATUS_DOT_LABEL[emailStatus].toLowerCase()}` : undefined },
+    textCustomer,
+    { label: "Download PDF", onSelect: handleDownloadPdf },
+    ...(canMarkComplete ? [{ label: STEP_LABEL[fieldSaysDone ? "confirm-complete" : "mark-complete"], onSelect: askComplete, divider: true, note: fieldSaysDone ? "The field tapped Done" : undefined }] : []),
+    ...(jobDone ? [{ label: "Undo complete", onSelect: () => { setUndoError(null); setShowUndoConfirm(true); }, divider: true, note: "Reopens this job" }] : []),
+    ...(inactive || CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)
+      ? [{ label: inactive ? "Reopen" : "Close out", onSelect: handleCloseOut, divider: !canMarkComplete && !jobDone, note: inactive ? "Puts it back in the main list" : "Moves it to Done. Nothing is deleted." }]
+      : []),
+    { label: "Delete", onSelect: openDeleteConfirm, danger: true, divider: true, disabled: panelsLoading || !!deleteBlockedReason, note: panelsLoading ? undefined : deleteBlockedReason },
+    { label: "How this page works", onSelect: () => setShowGuide(true), divider: true },
+  ];
+
+  const signedOn = estimate.signature ? displayDate(estimate.signature.date) : null;
+  const statusRows: { key: PanelKey; value: string; note?: string | null }[] = [
+    {
+      key: "customer",
+      value: isTotalPendingApproval(estimate) ? "New total not approved" : signedOn ? `Signed ${signedOn}` : status === "draft" ? "Not sent" : status === "rejected" ? "Declined" : status === "sent" || status === "viewed" ? "Waiting for signature" : "Not signed",
+      note: emailStatus ? `Last email: ${EMAIL_STATUS_DOT_LABEL[emailStatus].toLowerCase()}` : "No email sent",
+    },
+    {
+      key: "crew",
+      value: !glance ? "Crew" : glance.people === 0 ? "Nobody assigned" : `${glance.people} ${glance.people === 1 ? "person" : "people"}`,
+      note: fieldTap ? `${FIELD_STATUS_LABEL[fieldTap.status]} ${tapTime(fieldTap.createdAt)}` : null,
+    },
+    {
+      key: "money",
+      value: liveInvoices.length === 0 ? "No invoice" : balanceOwed > 0 ? `${formatMoney(balanceOwed)} owed` : "Paid",
+      note: liveInvoices.map((i) => i.invoiceNumber).join(", ") + (draftInvoice ? ", not sent" : ""),
+    },
+    {
+      key: "notes",
+      value: !glance ? "Notes" : glance.notes === 0 ? "No notes" : `${glance.notes} ${glance.notes === 1 ? "note" : "notes"}`,
+      note: glance?.lastNoteAt ? `Last ${displayDate(glance.lastNoteAt)}` : null,
+    },
+  ];
+
+  const panelId = (key: string) => `estimate-panel-${key}`;
+  const BAR_BUTTON = "max-lg:h-11 max-sm:text-sm max-[359px]:px-2";
   const DIALOG_BUTTON = "max-lg:h-11 max-lg:px-4";
-  const BAR_BUTTON = "max-sm:h-auto max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:py-1.5 max-sm:text-xs max-sm:shadow-none";
   return (
-    <PageContainer className="font-[family-name:var(--font-doc-body)] pb-4 sm:px-0 sm:py-0 sm:pb-0 lg:px-0">
-      {/* Top Toolbar / Header — wraps to a second row on narrow screens
-          instead of squeezing six icon buttons into one, which is what
- "quick-access buttons aligned cleanly" actually requires on a
-          phone; `justify-between` alone only worked down to tablet
-          width. */}
-<div className="sticky top-14 z-30 -mx-4 mb-3 flex flex-nowrap items-center justify-between gap-1 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 py-1 sm:static sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+    <PageContainer className="font-[family-name:var(--font-doc-body)] sm:py-0">
+      {/* One bar that stays in view: which estimate, where it stands, what to
+          do. On phones the buttons sit at the bottom, above the app's menu.
+          Raised above everything while one of its menus is open. */}
+      <div className="sticky top-14 z-30 -mx-4 -mt-2 border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-4 has-[[aria-modal=true]]:z-50 sm:-mx-6 sm:-mt-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="flex h-11 items-center gap-3 sm:h-13">
           <Link
             href={editBasePath}
             aria-label="Back to estimates"
@@ -727,760 +888,418 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
               e.preventDefault();
               router.push(listHref(left.query));
             }}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--doc-muted)] hover:text-[var(--doc-ink)] max-sm:-ml-3 max-sm:size-11 max-sm:justify-center max-sm:text-lg">
-            ← <span className="hidden sm:inline">Estimates</span>
+            className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-[var(--doc-muted)] hover:text-[var(--doc-ink)] max-sm:-ml-3 max-sm:-mr-3 max-sm:size-11 max-sm:justify-center"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            <span className="max-sm:hidden">Estimates</span>
           </Link>
-          <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-[var(--doc-line)] sm:block" />
-          <div className="hidden truncate font-[family-name:var(--font-doc-display)] text-lg font-semibold tracking-tight text-[var(--doc-ink)] capitalize sm:block sm:text-lg">{client?.name ? <span className="hidden sm:inline">{`${client.name} - `}</span> : null}{estimate.title || "Untitled Estimate"}</div>
-          <Badge tone={STATUS_TONE[status]} className={`min-w-0 sm:shrink-0 ${jobDone ? "max-sm:hidden" : ""}`}><span className="truncate">{shown && isUnsignedInvoiced(shown) ? "Invoiced, not signed" : STATUS_LABEL[status] === "Waiting" ? "Waiting for signature" : STATUS_LABEL[status]}</span></Badge>
-          <span className="shrink-0 text-sm font-semibold text-[var(--doc-ink)] sm:hidden">{formatMoney(estimate.total)}</span>
-          {/* Project lifecycle status — a separate fact from the
-              estimate status badge above (see EstimateService.listPage's
-              doc comment: signed/invoiced describe the DOCUMENT,
-              completed/archived describe the JOB). Only shown once the
-              project has actually reached one of those two, so it
-              doesn't duplicate/clutter the common draft/active states. */}
-          {jobDone && <DocPill tone="done" className="shrink-0"><span className="sm:hidden">✓ Complete</span><span className="hidden sm:inline">✓ Job complete</span></DocPill>}
-          {project?.status === "archived" && <DocPill tone="neutral" className="shrink-0">Archived</DocPill>}
-          <span className="hidden md:inline text-xs text-muted-foreground truncate capitalize">· {project?.name} {estimate.estimateNumber ?? estimate.id.slice(0, 8)}</span>
-        </div>
-        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
-          <div className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-40 grid grid-cols-5 gap-1 border-t border-[var(--doc-line)] bg-[var(--doc-surface)] px-2 py-1.5 shadow-[0_-2px_10px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:flex sm:items-center sm:gap-1.5 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-          <button
-            type="button"
-            onClick={() => {
-              // The panel lives in the Expenses tab; show it so the dialog is visible.
-              showMoneyTab("expenses");
-              if (expensesPanelRef.current) expensesPanelRef.current.openNewExpense();
-              else openExpenseForm.current = true;
-            }}
-            className={`${DOC_BUTTON} ${BAR_BUTTON}`}
-            title="Expense"
-          >
-            <Receipt className="size-3.5" />
-            <span className="sm:inline">Expense</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (paymentBlockedReason) {
-                setBlocked({ title: "No payment can be recorded yet", message: paymentBlockedReason });
-                return;
-              }
-              // The panel lives in the Invoice tab; show it so the dialog is visible.
-              setMoneyTab("invoice");
-              paymentsPanelRef.current?.openNewPayment();
-            }}
-            disabled={panelsLoading}
-            aria-disabled={paymentBlockedReason ? true : undefined}
-            title={paymentBlockedReason ?? "Payment"}
-            className={`${DOC_BUTTON} ${BAR_BUTTON} aria-disabled:opacity-50`}
-          >
-            <Wallet className="size-3.5" />
-            <span className="sm:inline">Payment</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setEmailModalOpen(true)}
-            className={`relative ${DOC_BUTTON} ${BAR_BUTTON}`}
-            title={
-              emailStatus
-                ? `Email Customer — last send ${EMAIL_STATUS_DOT_LABEL[emailStatus]}`
-                : "Email Customer"
-            }
-          >
-            <Mail className="size-3.5" />
-            <span className="sm:inline">Email</span>
-            {/* The last send's status, as a word next to its colored dot: always
-                visible (the hover text above alone can't be seen on a phone). */}
-            {emailStatus && <EmailStatusChip status={emailStatus} className="max-sm:bg-transparent max-sm:px-0 max-sm:ring-0 max-sm:py-0 max-sm:text-[11px]" />}
-          </button>
-          {/* Same sms: URI approach as SharePortalPanel (see its header
-              comment for why: no SMS provider/credentials needed, opens
-              the staff member's own messaging app with the customer's
-              number and the portal link pre-filled, they hit send). Not
-              a duplicate implementation — normalizePhone/buildSmsHref
-              are imported from that same component. */}
-          {(() => {
-            const smsPhone = normalizePhone(client?.phone ?? null);
-            if (!estimate.customerToken || !smsPhone) {
-              const reason = !estimate.customerToken
-                ? "This estimate has no customer link yet. Open Edit and save it to create one."
-                : "This client has no phone number on file. Add one on the client page.";
-              return (
-                <button
-                  type="button"
-                  onClick={() => setBlocked({ title: "This estimate can't be texted yet", message: reason })}
-                  disabled={panelsLoading}
-                  aria-disabled="true"
-                  className={`${DOC_BUTTON} ${BAR_BUTTON} aria-disabled:opacity-50`}
-                  title={reason}
-                >
-                  <MessageSquare className="size-3.5" />
-                  <span className="sm:inline">SMS</span>
-                </button>
-              );
-            }
-            // Brand-resolved, not window.location.origin — see
-            // lib/portalDomain.ts's header. `origin` is only the
-            // fallback for a null/unrecognized profile.
-            const portalUrl = `${portalOrigin}/portal/${estimate.id}?token=${encodeURIComponent(estimate.customerToken)}`;
-            const greeting = client?.name ? `Hi ${client.name.split(" ")[0]}, ` : "Hi, ";
-            const from = companySettings?.company_name ? ` from ${companySettings.company_name}` : "";
-            const smsBody = `${greeting}here's your estimate${from}. You can review, approve, and download it here: ${portalUrl}`;
-            return (
-              <a
-                href={buildSmsHref(smsPhone, smsBody)}
-                className={`${DOC_BUTTON} ${BAR_BUTTON}`}
-                title="Text the estimate link to the customer"
-              >
-                <MessageSquare className="size-3.5" />
-                <span className="sm:inline">SMS</span>
-              </a>
-            );
-          })()}
-                    <Link href={`${editBasePath}/${estimate.id}/edit`} className={`${DOC_BUTTON} ${BAR_BUTTON}`} title="Edit">
-            <Pencil className="size-3.5" />
-            <span className="sm:inline">Edit</span>
-          </Link>
+          <div className="flex min-w-0 flex-1 items-baseline gap-x-3 text-sm">
+            <span className="shrink-0 font-semibold text-[var(--doc-ink)]">{number}</span>
+            <span className={`truncate font-medium ${STATUS_TEXT[status]} ${jobDone ? "max-sm:hidden" : ""}`}>{statusText}</span>
+            {jobDone && <span className="truncate font-medium text-success">Job complete</span>}
+            {project?.status === "archived" && <span className="shrink-0 text-[var(--doc-muted)]">Archived</span>}
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-             
-            className={`${DOC_BUTTON} ${ICON_BUTTON}`}
-            aria-label="PDF"
-            title="PDF"
-          >
-            <Download className="size-3.5" />
-            <span className="hidden sm:inline">PDF</span>
-          </button>
-          {/* Only the ONE legal direct transition (see
-              ValidationService's PROJECT_TRANSITIONS: in_progress ->
-              completed) shows this button — a project in draft/active/
-              on_hold has to move through in_progress first (normally
-              automatic now — see signEstimate's advanceProjectTowardInProgress).
-              Sits with Edit/Delete since it's a page-level action on the
-              job, not something scoped to one card. */}
-          {canMarkComplete && (
-            <button
-              type="button"
-              onClick={() => { setCompleteError(null); setShowCompleteConfirm(true); }}
-              className={`${fieldSaysDone ? DOC_BUTTON_TEAL : DOC_BUTTON} ${ICON_BUTTON}`}
-              aria-label={fieldSaysDone ? "Confirm complete" : "Mark complete"}
-              title={fieldSaysDone ? "The field tapped Done. Confirm the job is complete." : "Mark this job complete"}
-            >
-              <CheckCircle2 className="size-3.5" />
-              <span className="hidden sm:inline">{fieldSaysDone ? "Confirm complete" : "Mark complete"}</span>
-            </button>
-          )}
-
-          {/* Undo Complete — the one reverse transition off "completed"
-              besides archiving (see PROJECT_TRANSITIONS), for a job
-              marked done by mistake or reopened for more work. No
-              payment gate here — going BACK to in_progress is always
-              safe regardless of invoice status. */}
-          {jobDone && (
-            <button
-              type="button"
-              onClick={() => { setUndoError(null); setShowUndoConfirm(true); }}
-              className={`${DOC_BUTTON} ${ICON_BUTTON}`}
-              aria-label="Undo complete"
-            title="Undo complete: reopen this job"
-            >
-              <RotateCcw className="size-3.5" />
-              <span className="hidden sm:inline">Undo Complete</span>
-            </button>
-          )}
-
-          {(inactive || CLOSABLE_ESTIMATE_STATUSES.includes(estimate.status)) && (
-            <button
-              type="button"
-              onClick={handleCloseOut}
-              className={`${DOC_BUTTON} ${ICON_BUTTON}`}
-              aria-label={inactive ? "Reopen" : "Close out"}
-              title={
-                inactive
-                  ? "Reopen: put this estimate back in the main list"
-                  : "Close out: move this estimate to Done. Nothing is deleted."
-              }
-            >
-              {inactive ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
-              <span className="hidden sm:inline">{inactive ? "Reopen" : "Close out"}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => (deleteBlockedReason ? setBlocked({ title: "This estimate can't be deleted", message: deleteBlockedReason }) : openDeleteConfirm())}
-            disabled={panelsLoading}
-            aria-disabled={deleteBlockedReason ? true : undefined}
-            className={`${DOC_BUTTON_DANGER} ${ICON_BUTTON} aria-disabled:opacity-50`}
-            aria-label="Delete"
-            title={deleteBlockedReason ?? "Delete this estimate (requires a reason)"}
-          >
-            <Trash2 className="size-3.5" />
-            <span className="hidden sm:inline">Delete</span>
-          </button>
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--doc-ink)] sm:hidden">{formatMoney(revisedTotal)}</span>
+          <div className={`flex shrink-0 gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[calc(3rem+env(safe-area-inset-bottom))] max-sm:border-t max-sm:border-[var(--doc-line)] max-sm:bg-[var(--doc-surface)] max-sm:px-4 max-sm:py-2 max-[359px]:gap-1.5 ${nextStep ? "" : "max-sm:*:flex-1"}`}>
+            <Link href={editHref} className={buttonClass("secondary", BAR_BUTTON)}>Edit</Link>
+            <ActionMenu label="Add" title="Add to this job" actions={addActions} className={BAR_BUTTON} />
+            <ActionMenu label="More" title="More" actions={moreActions} className={BAR_BUTTON} />
+            {nextStep && (
+              <button type="button" onClick={doStep[nextStep]} className={buttonClass("primary", `${BAR_BUTTON} max-sm:flex-1`)}>
+                {STEP_LABEL[nextStep]}
+              </button>
+            )}
+          </div>
         </div>
+        <UnderlineTabs
+          label="Estimate page"
+          tabs={PAGE_TABS}
+          value={panel ?? "estimate"}
+          onChange={(key) => {
+            showPanel(key === "estimate" ? null : key);
+            window.scrollTo({ top: 0 });
+          }}
+          panelId={panelId}
+          className="-mb-px border-b-0 max-sm:justify-between sm:gap-6 xl:hidden"
+        />
       </div>
 
-      <HowItWorks guide={HOW_IT_WORKS.estimateDetail} className="-mt-1 mb-3 sm:-mt-2" />
-
-      {error && <div className="mb-4 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
-      {notice && <div className="mb-4 rounded-xl bg-[var(--doc-notice)] px-4 py-3 text-sm font-medium text-[var(--doc-notice-text)]">{notice}</div>}
-      {estimate.closedOutAt && (
-        <div className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-          Closed out {displayDate(estimate.closedOutAt)}
-          {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. It is under
-          Done on the Estimates list. Reopens on its own if the customer signs.
-        </div>
-      )}
-
-      {/* Main Grid Content — flattened (no left/right wrapper divs) so
-          every top-level section can carry its own `order` + explicit
- `lg:col-start`. On mobile (no lg: prefix) `order` alone
-          controls stacking, since grid-cols-1 has one column anyway.
-          On lg:+ each section's `lg:col-start`/`lg:col-span` pins it to
-          the left (1-8) or right (9-12) column regardless of order, and
- `lg:order` restores each column's original top-to-bottom
-          sequence — the standard "explicit column, ordered row"
-          CSS Grid technique. Only the Job Costing card has a mobile
-          order different from its desktop one (pushed to the very end
-          on mobile, since it's reference detail rather than a daily
-          action) — the Estimate/Project Details card stays FIRST at
-          every width; it's the main point of this page and must never
-          require scrolling past Invoices/Expenses to reach. Everything
-          else keeps the same relative order at every width. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-6 lg:gap-y-8">
-          <div className="contents lg:flex lg:flex-col lg:gap-6 lg:col-start-1 lg:row-start-1 lg:self-start">
-          {/* Consolidated Section Card: Project Info, Line Items, and Change Orders */}
-<section className="order-first lg:order-1 lg:col-start-1 space-y-4 rounded-xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-3 text-[var(--doc-ink)] shadow-md sm:space-y-6 sm:rounded-2xl sm:p-6 sm:shadow-sm">
-            
-            {/* Quick Info Bar / Project Details — Compact mobile layout with clear hierarchy */}
-            <div className="sm:-mx-6 sm:-mt-6 sm:rounded-t-2xl border-b border-[var(--doc-line)] bg-[var(--doc-surface)] px-0 py-2 sm:px-6 sm:py-4">
-  {/* Title row: estimate title on the left, number and date on the right */}
-  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--doc-line)] pb-3">
-    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-      <h1 className="min-w-0 font-[family-name:var(--font-doc-display)] text-base font-semibold leading-tight text-[var(--doc-ink)] sm:text-xl sm:text-[22px] break-words capitalize">
-        {estimate.title || "Untitled Estimate"}
-      </h1>
-      <DocPill tone="neutral" className="capitalize">{estimate.estimateType || "Standard"}</DocPill>
-    </div>
-    <div className="text-[11px] text-[var(--doc-muted)] sm:text-xs">
-      {estimate.estimateNumber ?? estimate.id.slice(0, 8)} · {displayDate(estimate.createdAt)}
-    </div>
-  </div>
-
-  {jobDone && estimate.jobCompletedAt && (
-    <div className="mt-3">
-      <CompletedBanner text={`Job complete on ${new Date(estimate.jobCompletedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Pay for this job is earned. Use Undo complete to reopen it.`} />
-    </div>
-  )}
-
-{/* Project + Client */}
-<div className="mt-3 min-w-0">
-
-{/* Info grid: client, estimate, project and type in four boxes, as in
-    the estimate design. Same values and links as the old text lines. */}
-<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px]">
-  <div className="flex flex-wrap items-baseline gap-x-2">
-    <span className="text-[var(--doc-muted)]">Client</span>
-    {client ? (
-      <Link href={`/clients/${client.id}`} className="font-semibold text-[var(--doc-ink)] hover:underline">
-        {client.name}
-      </Link>
-    ) : (
-      <span className="text-[var(--doc-muted)]">No client</span>
-    )}
-    {client?.phone && (
-      <a href={`tel:${client.phone}`} className="inline-flex min-h-6 items-center text-[var(--doc-muted)] hover:underline max-lg:min-h-11">
-        {client.phone}
-      </a>
-    )}
-  </div>
-  <div className="flex flex-wrap items-baseline gap-x-2">
-    <span className="text-[var(--doc-muted)]">Project</span>
-    {project ? (
-      <Link href={`/projects/${project.id}`} className="font-semibold text-[var(--doc-ink)] hover:underline">
-        {project.name}
-      </Link>
-    ) : (
-      <span className="text-[var(--doc-muted)]">No project</span>
-    )}
-  </div>
-</div>
-{(client?.address || property) && (
-  <div className="mt-0.5 text-xs text-[var(--doc-muted)]">
-    {property ? `Property: ${formatPropertyAddress(property)}` : client?.address?.replace(/\s*\n\s*/g, ", ")}
-  </div>
-)}
-
-
-</div>
-
- 
-
-  {/* Compact description */}
-{estimate.description && (
-  <div className="mt-2 border-t border-[var(--doc-line)] pt-2">
-    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--doc-muted)]">
-      Description
-    </div>
-
-    <div className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-[var(--doc-ink)]  break-words">
-      {estimate.description}
-    </div>
-  </div>
-)}
-</div>
-
-            {/* Roof Areas (If applicable): one table, each row expands to its detail */}
-            {estimate.estimateType === "roofing" && roofingAreas.length > 0 && (
-              <div>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <h2 className="font-[family-name:var(--font-doc-display)] text-base font-semibold text-[var(--doc-ink)]">
-                    Roof areas <span className="ml-1 font-sans text-xs font-normal text-[var(--doc-hint)]">{roofingAreas.length}</span>
-                  </h2>
-                </div>
-                <div className="overflow-hidden rounded-xl border border-[var(--doc-line)]">
-                  <div className={`${ROOF_AREA_ROW_GRID} bg-[var(--doc-tint)] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[var(--doc-muted)]`}>
-                    <span>No.</span>
-                    <span>Description</span>
-                    <span className="hidden text-right sm:block">Qty</span>
-                    <span className="text-right">Amount</span>
-                    <span aria-hidden="true" />
-                  </div>
-                  {roofingAreas.map((area, idx) => {
-                    const items = areaLineItems[area.id] ?? [];
-                    const areaSubtotal = calculateSubtotal(items.map((li) => ({ total: calculateLineItemTotal(li) })));
-                    return <RoofAreaSummaryCard key={area.id} area={area} index={idx} areaSubtotal={areaSubtotal} items={items} />;
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Line Items & Totals — was a card nested inside another
-                card (an outer "scope & pricing group" wrapper around
-                this AND Change Orders, each with their own background/
-                border/padding on top of that) — reported as visually
-                heavy and wasting space. Flattened to a plain divided
-                section, matching how Roof Areas above it already just
-                uses a top border, not its own box. */}
-  {(estimate.estimateType !== "roofing" || ROOFING_LINE_ITEMS_ENABLED) && (
-  <div className="pt-2 border-t border-[var(--doc-line)]">
-  {/* Header with toggle */}
-  <h2>
-    <SectionToggle open={isLineItemsOpen} onToggle={() => setIsLineItemsOpen((v) => !v)}>
-      Line Items <span className="font-normal text-[var(--doc-muted)]">({scopeLines.length})</span>
-    </SectionToggle>
-  </h2>
-
-  {/* Collapsible content */}
-  {isLineItemsOpen && (
-  <div className="mt-2">
-    {panelsLoading && scopeLines.length === 0 ? (
-      <SkeletonLines rows={3} className="py-2" />
-    ) : scopeLines.length === 0 ? (
-      <EmptyState title="No line items" description="Edit this estimate to add items." />
-    ) : (
-      <EstimateScopeLines lines={scopeLines} />
-    )}
-  </div>
-  )}
-</div>
-  )}
-
-            {/* Change Orders — same flattened treatment as Line Items above. */}
-<div className="pt-2 sm:border-t border-[var(--doc-line)]">
-  {/* Header – always visible, clickable toggle */}
-  <div className="flex items-center gap-3">
-    <h2 className="min-w-0 flex-1">
-      <SectionToggle open={changeOrdersOpen} onToggle={() => setChangeOrdersOpen((v) => !v)}>
-        <GitPullRequest className="size-4 text-[var(--doc-muted)]" />
-        Change Orders ({changeOrders.length})
-      </SectionToggle>
-    </h2>
-    <Link
-      href={`/change-orders/new?projectId=${estimate.projectId}&estimateId=${estimate.id}`}
-      className="inline-flex min-h-11 shrink-0 items-center text-xs font-semibold text-[var(--doc-accent-strong)] hover:underline lg:min-h-7"
-    >
-      + New change order
-    </Link>
-  </div>
-
-  {/* Collapsible content – the list or empty state */}
-  {changeOrdersOpen && (
-  <div className="mt-2">
-    {panelsLoading && changeOrders.length === 0 ? (
-      <SkeletonLines rows={2} className="py-1" />
-    ) : changeOrders.length === 0 ? (
-      <p className="text-xs text-[var(--doc-muted)]  italic py-1">No change orders recorded yet.</p>
-    ) : (
-      <ul className="divide-y divide-[var(--doc-line)]  rounded-lg border border-[var(--doc-line)]  bg-[var(--doc-surface)]  px-3">
-        {changeOrders.map((co) => (
-          <li key={co.id} className="flex items-center gap-2">
-            <Link
-              href={`/change-orders/${co.id}`}
-              className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 hover:text-[var(--doc-muted)]  transition-colors"
-            >
-              <div>
-                <div className="text-xs font-semibold text-[var(--doc-ink)]">
-                  {co.changeOrderNumber} - {co.title}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[var(--doc-ink)]">
-                  {formatMoney(calculateChangeOrderRevenue(co.totalAmount, co.tax))}
-                </span>
-                <Badge tone={CHANGE_ORDER_STATUS_TONE[co.status]}>{co.status}</Badge>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
-  )}
-</div>
-
-          {/* Totals sit below Change Orders, the last item of the contract. */}
-          {totalsBlock}
-          </section>
-          {/* Photos: secondary, compact */}
-            <section className="order-3 lg:col-start-1 rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="font-[family-name:var(--font-doc-display)] text-[15px] font-semibold text-[var(--doc-ink)]">Photos</h2>
-                <Link href={`${editBasePath}/${estimate.id}/edit`} className={buttonClass("secondary", "h-11 px-2.5 text-xs lg:h-7")}>
-                  Add photos
-                </Link>
-              </div>
-              {photoItems.length === 0 ? (
-                <p className="text-xs text-[var(--doc-hint)]">No attached photos.</p>
-              ) : (
-                <div className="space-y-3">
-                  {(["before", "after"] as const).map((type) => {
-                    const items = photoItems.filter((item) => item.photoType === type);
-                    if (items.length === 0) return null;
-                    return (
-                      <div key={type}>
-                        <div className="mb-1.5 text-xs font-medium text-[var(--doc-muted)]">
-                          {type === "before" ? "Before" : "After"} <span className="text-[var(--doc-hint)]">{items.length}</span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                          {items.map((item) => (
-                            <a key={item.key} href={item.url} target="_blank" rel="noreferrer" className="block min-w-0" title={`${item.label}, ${type}`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={item.url}
-                                alt={`${type} photo, ${item.label}`}
-                                loading="lazy"
-                                className="aspect-square w-full rounded-lg border border-[var(--doc-line)] object-cover"
-                              />
-                              <span className="mt-1 block truncate text-xs text-[var(--doc-hint)]">{item.label}</span>
-                            </a>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+      <div className="space-y-3 pt-4 empty:hidden sm:pt-5">
+        {error && <div role="alert" className="rounded-lg bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
+        {notice && <div role="status" className="rounded-lg bg-[var(--doc-notice)] px-4 py-3 text-sm font-medium text-[var(--doc-notice-text)]">{notice}</div>}
+        {estimate.closedOutAt && (
+          <div className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+            Closed out {displayDate(estimate.closedOutAt)}
+            {estimate.closedOutReason === "no_response" ? ", no reply to the last-chance email" : ""}. It is under
+            Done on the Estimates list. Reopens on its own if the customer signs.
           </div>
+        )}
+      </div>
 
-
-
-          {/* Side-by-Side Compact Cards for Invoices/Payments and Expenses — secondary, compact */}
-          
-
-
-          {/* Right column (desktop): one sticky stack in the order of the new
-              estimate view: customer, subs/agents, invoices and expenses, job
-              costing, notes, activity. Same panels as before, grouped. */}
-          <aside aria-label="Customer, crew and costs" className="order-2 lg:col-start-2 lg:sticky lg:top-6 lg:self-start flex flex-col gap-4">
-<hr className="border-t-2 border-[var(--doc-line)] lg:hidden" />
-<section className="max-lg:order-1 rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-4 shadow-sm">
-    <button type="button" onClick={() => setCustomerOpen((v) => !v)} aria-expanded={customerOpen}
-      className="flex min-h-11 w-full items-center justify-between gap-3 lg:hidden">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Share2 className="size-3 shrink-0 text-[var(--doc-muted)]" />
-        <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-[var(--doc-ink)]">Customer</span>
-        {client?.name && <span className="truncate text-xs font-medium text-[var(--doc-ink)]">· {client.name}</span>}
-      </span>
-      <span className="flex shrink-0 items-center gap-2">
-        <span className={`text-xs font-medium ${estimate.signature ? "text-[var(--doc-accent-strong)]" : "text-[var(--doc-hint)]"}`}>
-          {estimate.signature ? "Signed" : "Unsigned"}
-        </span>
-        <ChevronDown aria-hidden="true" className={`size-4 text-[var(--doc-muted)] transition-transform ${customerOpen ? "rotate-180" : ""}`} />
-      </span>
-    </button>
-    <div className={`${customerOpen ? "" : "hidden"} lg:block`}>
-    {/* Tab Navigation */}
-    <div className="flex gap-1 border-b border-[var(--doc-line)] pb-1.5">
-      <button
-        type="button"
-        onClick={() => setActiveTab('customer')}
-        className={`${TAB_BASE} flex-1 ${activeTab === 'customer' ? TAB_ACTIVE : TAB_IDLE}`}
-      >
-        <span className="flex items-center justify-center gap-1">
-          <Share2 className="size-3" /> Customer
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={() => setActiveTab('email')}
-        className={`${TAB_BASE} flex-1 ${activeTab === 'email' ? TAB_ACTIVE : TAB_IDLE}`}
-      >
-        <span className="flex items-center justify-center gap-1">
-          <Mail className="size-3" /> Email History
-        </span>
-      </button>
-    </div>
-
-    {/* Tab Content */}
-    <div className="pt-2">
-      {/* Tab 1: Customer Portal + Signature */}
-      {activeTab === 'customer' && (
-        <div className="space-y-2">
-          {/* Header with Send Email button */}
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1 text-xs font-semibold text-[var(--doc-ink)]">
-              <Share2 className="size-3 text-[var(--doc-muted)]" /> Share Portal
-            </h2>
-            <button
-              type="button"
-              onClick={() => setEmailModalOpen(true)}
-              className={`hidden sm:inline-flex ${SM_BTN_BASE} ${SM_PRIMARY}`}
-            >
-              <Mail className="size-3" /> Send Email
-            </button>
-          </div>
-
-          {estimate.customerToken ? (
-            <SharePortalPanel
-              portalUrl={`${portalOrigin}/portal/${estimate.id}?token=${encodeURIComponent(estimate.customerToken)}`}
-              clientName={client?.name ?? null}
-              clientPhone={client?.phone ?? null}
-              clientEmail={client?.email ?? null}
-              documentLabel="estimate"
-              phoneCompact
-            />
-          ) : (
-            <p className="text-xs text-[var(--doc-muted)] italic">
-              No portal link yet — re-save or migrate tokens to enable client view.
-            </p>
-          )}
-
-          {/* A text or a paper copy: the app can't see it arrive. */}
-          {status === "draft" && !panelsLoading && (
-            <div className="flex items-center justify-between gap-2 text-xs text-[var(--doc-muted)]">
-              <span>Texted it or handed it over?</span>
-              <button type="button" onClick={handleMarkSent} className={NEUTRAL_BTN_SM}>Mark as sent</button>
+      <div className={`pb-16 pt-4 sm:pb-0 sm:pt-6 xl:grid xl:items-start xl:gap-x-10 ${panel ? "xl:grid-cols-[minmax(0,1fr)_380px]" : "xl:grid-cols-[minmax(0,1fr)_230px]"}`}>
+        {/* The estimate itself, laid out like the document the customer gets. */}
+        <article id={panelId("estimate")} aria-label="Estimate" className={`min-w-0 max-w-[860px] text-[var(--doc-ink)] [&_:is(a,button)]:scroll-mt-32 max-sm:[&_:is(a,button)]:scroll-mb-32 ${panel ? "max-xl:hidden" : ""}`}>
+          <header>
+            <div className="flex items-start justify-between gap-6">
+              <h1 className="min-w-0 text-balance break-words text-xl font-semibold leading-tight tracking-tight first-letter:uppercase sm:text-2xl">
+                {estimate.title || "Untitled estimate"}
+              </h1>
+              <div className="shrink-0 text-right max-sm:hidden">
+                <div className="text-xs text-[var(--doc-muted)]">{revisedTotal !== estimate.total ? "Total with change orders" : "Total"}</div>
+                <div className="text-2xl font-semibold leading-tight tracking-tight tabular-nums">{formatMoney(revisedTotal)}</div>
+              </div>
             </div>
-          )}
-
-          {/* Editable PDF copy: a separate link from the portal. Whoever
-              opens it can change any text and save their own PDF; it can't
-              sign or approve, and edits never reach this estimate. */}
-          <div className="border-t border-[var(--doc-line)] pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-[var(--doc-ink)]">Editable PDF copy</h3>
-              <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  disabled={copyLinkState === "working"}
-                  onClick={async () => {
-                    setCopyLinkState("working");
-                    try {
-                      const res = await fetch(`/api/estimates/${estimate.id}/editable-link`, { method: "POST" });
-                      const body = await res.json();
-                      if (!res.ok || !body.path) throw new Error(body.error || "failed");
-                      const url = `${portalOrigin}${body.path}`;
-                      setCopyLinkUrl(url);
-                      try { await navigator.clipboard.writeText(url); } catch { /* link still shown below */ }
-                      setCopyLinkState("copied");
-                      window.setTimeout(() => setCopyLinkState((s) => (s === "copied" ? "idle" : s)), 2500);
-                    } catch {
-                      setCopyLinkState("error");
-                    }
-                  }}
-                  className={NEUTRAL_BTN_SM}
-                >
-                  {copyLinkState === "copied" ? <Check className="size-2.5" /> : <Copy className="size-2.5" />}
-                  <span>{copyLinkState === "working" ? "Creating…" : copyLinkState === "copied" ? "Copied" : "Copy link"}</span>
-                </button>
-                {copyLinkUrl && (
-                  <a href={copyLinkUrl} target="_blank" rel="noreferrer" className={NEUTRAL_BTN_SM}>
-                    <ExternalLink className="size-2.5" /> Open
-                  </a>
+            <div className="mt-2 space-y-0.5 text-[13px] leading-relaxed text-[var(--doc-muted)]">
+              <p className="break-words">
+                {client ? (
+                  <Link href={`/clients/${client.id}`} className="font-semibold text-[var(--doc-ink)] hover:underline max-lg:py-2">{client.name}</Link>
+                ) : (
+                  "No client"
                 )}
+                {client?.phone && <> · <a href={`tel:${client.phone}`} className="whitespace-nowrap underline underline-offset-2 max-lg:py-2">{client.phone}</a></>}
+                {(property || client?.address) && <> · {property ? formatPropertyAddress(property) : client?.address?.replace(/\s*\n\s*/g, ", ")}</>}
+              </p>
+              <p className="break-words">
+                {project ? (
+                  <>Project <Link href={`/projects/${project.id}`} className="font-medium text-[var(--doc-ink)] underline underline-offset-2 max-lg:py-2">{project.name}</Link></>
+                ) : (
+                  "No project"
+                )}
+                {" · "}<span className="capitalize">{estimate.estimateType || "standard"}</span> estimate · {displayDate(estimate.createdAt)}
+              </p>
+            </div>
+            {jobDone && estimate.jobCompletedAt && (
+              <div className="mt-4">
+                <CompletedBanner text={`Job complete on ${displayDate(estimate.jobCompletedAt)}. Pay for this job is earned. Use More, Undo complete to reopen it.`} />
               </div>
-            </div>
-            <p className="mt-1 text-[11px] leading-snug text-[var(--doc-muted)]">
-              {copyLinkState === "error"
-                ? <span className="text-[var(--doc-danger)]">Couldn&apos;t create the link. Try again.</span>
-                : "Anyone with this link can change names, phone, email or any text and save their own PDF. Can't sign. Your estimate stays as is. Expires in 30 days."}
-            </p>
-          </div>
-
-          {/* Client + signature — full name always visible */}
-          <div className="flex items-center justify-between gap-2 rounded bg-[var(--doc-tint)] px-2 py-1.5">
-            <div className="min-w-0 flex-1">
-              {client ? (
-                <div className="text-xs font-medium text-[var(--doc-ink)] whitespace-nowrap">
-                  {client.name}
-                </div>
-              ) : (
-                <div className="text-xs text-[var(--doc-muted)] italic">No client attached</div>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <CheckCircle2 className={`size-3.5 ${estimate.signature ? "text-[var(--doc-muted)]" : "text-[var(--doc-hint)]"}`} />
-              <span className={`text-xs font-medium ${estimate.signature ? "text-[var(--doc-muted)]" : "text-[var(--doc-hint)]"}`}>
-                {estimate.signature ? "Signed" : "Unsigned"}
-              </span>
-              <button
-                type="button"
-                onClick={() => { setSignatureNotice(null); setShowSignatureModal(!showSignatureModal); }}
-                className={NEUTRAL_BTN_SM}
-              >
-                {showSignatureModal ? "Close" : "Manage"}
-              </button>
-            </div>
-          </div>
-
-          {/* Signature modal */}
-          {showSignatureModal && (
-            <div className="border-t border-[var(--doc-line)] pt-2">
-              {signatureNotice && (
-                <div
-                  role="status"
-                  className={`mb-1.5 rounded px-2 py-1 text-xs ${
-                    signatureNotice.tone === "error"
-                      ? "bg-[var(--doc-danger-tint)] text-[var(--doc-danger)] border border-[var(--doc-danger)]/30"
-                      : "bg-[var(--doc-tint)] text-[var(--doc-muted)] border border-[var(--doc-line)]"
-                  }`}
-                >
-                  {signatureNotice.message}
-                </div>
-              )}
-              <div className={signatureBusy ? "pointer-events-none opacity-60" : ""}>
-                <SignaturePad
-                  existingSignature={estimate.signature}
-                  onSave={handleSignature}
-                  onRemove={handleRemoveSignature}
-                  resignBlockedReason={
-                    Object.values(paidTotalByInvoice).some((paid) => paid > 0)
-                      ? "A payment is recorded on this estimate's invoice, so the signature can't be replaced. Void or refund the payment first."
-                      : null
-                  }
-                  resignNote="Saving replaces the current signature. An unpaid invoice is archived and a new one is made from this estimate."
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: Email History */}
-      {activeTab === 'email' && (
-        <div>
-          <h3 className="flex items-center gap-1 text-xs font-semibold text-[var(--doc-ink)] mb-2">
-            <Mail className="size-3 text-[var(--doc-muted)]" /> Email History
-          </h3>
-          <div className="max-h-56 overflow-y-auto pr-1">
-            <EmailHistoryPanel key={emailHistoryRefreshKey} estimateId={estimate.id} />
-          </div>
-        </div>
-      )}
-    </div>
-    </div>
-  </section>
-
-<div className="max-lg:order-1">
-            <FieldStatusLine tap={fieldTap} />
-            {estimate.projectId && (
-              <WhenNear placeholder={<div className={`${CARD} min-h-40`}><SkeletonLines rows={3} /></div>}>
-              <SubAgentTabsPanel
-                ref={subAgentTabsRef}
-                companyId={estimate.companyId}
-                projectId={estimate.projectId}
-                // So a payment recorded here is tagged with THIS job and
-                // shows up in its expenses, like every other cost on it.
-                estimateId={estimate.id}
-                onChanged={async () => {
-                  await loadFinancials();
-                  await expensesPanelRef.current?.refresh();
-                }}
-              />
-              </WhenNear>
             )}
+            {estimate.description && <p className="mt-4 max-w-[70ch] whitespace-pre-wrap break-words text-sm leading-relaxed">{estimate.description}</p>}
+          </header>
+
+          {/* Roof areas: one table, each row opens to its detail */}
+          {estimate.estimateType === "roofing" && roofingAreas.length > 0 && (
+            <section className="mt-6 border-t border-[var(--doc-line)] pt-4">
+              <h2 className={`mb-2 ${SECTION_HEADING}`}>
+                Roof areas <span className="font-normal text-[var(--doc-muted)]">{roofingAreas.length}</span>
+              </h2>
+              <div>
+                <div className={`${ROOF_AREA_ROW_GRID} px-3 py-2 text-xs font-medium text-[var(--doc-muted)]`}>
+                  <span>No.</span>
+                  <span>Description</span>
+                  <span className="hidden text-right sm:block">Qty</span>
+                  <span className="text-right">Amount</span>
+                  <span aria-hidden="true" />
+                </div>
+                {roofingAreas.map((area, idx) => {
+                  const items = areaLineItems[area.id] ?? [];
+                  const areaSubtotal = calculateSubtotal(items.map((li) => ({ total: calculateLineItemTotal(li) })));
+                  return <RoofAreaSummaryCard key={area.id} area={area} index={idx} areaSubtotal={areaSubtotal} items={items} />;
+                })}
+              </div>
+            </section>
+          )}
+
+          {(estimate.estimateType !== "roofing" || ROOFING_LINE_ITEMS_ENABLED) && (
+            <section className="mt-6 border-t border-[var(--doc-line)] pt-4">
+              <SectionHead title="Line items" count={scopeLines.length} open={isLineItemsOpen} onToggle={() => setIsLineItemsOpen((v) => !v)} />
+              {isLineItemsOpen &&
+                (panelsLoading && scopeLines.length === 0 ? (
+                  <SkeletonLines rows={3} className="py-2" />
+                ) : scopeLines.length === 0 ? (
+                  <p className="py-2 text-[13px] text-[var(--doc-muted)]">No line items. Edit this estimate to add some.</p>
+                ) : (
+                  <EstimateScopeLines lines={scopeLines} />
+                ))}
+            </section>
+          )}
+
+          <section className="mt-6 border-t border-[var(--doc-line)] pt-4">
+            <SectionHead title="Change orders" count={changeOrders.length} open={changeOrdersOpen} onToggle={() => setChangeOrdersOpen((v) => !v)}>
+              <Link href={newChangeOrderHref} className={`${TEXT_BUTTON} text-[var(--doc-accent-strong)]`}>New change order</Link>
+            </SectionHead>
+            {changeOrdersOpen &&
+              (panelsLoading && changeOrders.length === 0 ? (
+                <SkeletonLines rows={2} className="py-1" />
+              ) : changeOrders.length === 0 ? (
+                <p className="py-1 text-[13px] text-[var(--doc-muted)]">No change orders yet.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--doc-line)]">
+                  {changeOrders.map((co) => (
+                    <li key={co.id}>
+                      <Link href={`/change-orders/${co.id}`} className="flex min-h-11 items-center justify-between gap-3 py-2 text-[13px] transition-colors hover:bg-[var(--doc-tint)]">
+                        <span className="min-w-0 break-words">
+                          <span className="font-semibold">{co.title}</span> <span className="text-[var(--doc-muted)]">{co.changeOrderNumber}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <Badge tone={CHANGE_ORDER_STATUS_TONE[co.status]} className="capitalize">{co.status}</Badge>
+                          <span className="font-semibold tabular-nums">{formatMoney(calculateChangeOrderRevenue(co.totalAmount, co.tax))}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </section>
+
+          {/* Totals sit below change orders, the last item of the contract. */}
+          <div className="mt-4 border-t-2 border-[var(--doc-ink)] pt-1">
+            <EstimateTotals estimate={estimate} changeOrders={changeOrders} />
           </div>
 
-{/* Billing & costs card: no header. Invoices & payments, expenses and job cost as tabs. */}
-<div className={`max-lg:order-2 ${CARD}`}>
-            <div role="tablist" aria-label="Billing and costs" className="mb-3 grid grid-cols-3 gap-1.5">
-              {([
-                ["invoice", "Invoice & payments"],
-                ["expenses", "Expenses"],
-                ["jobcost", "Job cost"],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={moneyTab === key}
-                  onClick={() => showMoneyTab(key)}
-                  className={`flex min-h-11 items-center justify-center rounded-md border px-2 py-1 text-center text-xs leading-tight transition-colors lg:min-h-[34px] ${
-                    moneyTab === key ? TAB_ACTIVE : TAB_IDLE
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+          <section className="mt-6 border-t border-[var(--doc-line)] pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className={SECTION_HEADING}>Photos <span className="font-normal text-[var(--doc-muted)]">{photoItems.length}</span></h2>
+              <Link href={editHref} className={`${TEXT_BUTTON} text-[var(--doc-accent-strong)]`}>Add photos</Link>
             </div>
+            {photoItems.length === 0 ? (
+              <p className="py-1 text-[13px] text-[var(--doc-muted)]">No photos attached.</p>
+            ) : (
+              <div className="mt-2 space-y-4">
+                {(["before", "after"] as const).map((type) => {
+                  const items = photoItems.filter((item) => item.photoType === type);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={type}>
+                      <h3 className="mb-1.5 text-xs font-medium text-[var(--doc-muted)]">{type === "before" ? "Before" : "After"} {items.length}</h3>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                        {items.map((item) => (
+                          <a key={item.key} href={item.url} target="_blank" rel="noreferrer" className="block min-w-0" title={`${item.label}, ${type}`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.url}
+                              alt={`${type} photo, ${item.label}`}
+                              loading="lazy"
+                              className="aspect-square w-full rounded-md border border-[var(--doc-line)] object-cover text-xs text-[var(--doc-muted)]"
+                            />
+                            <span className="mt-1 block truncate text-xs text-[var(--doc-muted)]">{item.label}</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </article>
 
-            <div className={moneyTab === "invoice" ? "" : "hidden"}>
-            {/* Invoice & Payments Feed Card */}
-            <section className="flex flex-col justify-between">
-              <div>
-                {canSendInvoice && draftInvoice && (
+        {/* Beside the page: four lines that say where the job stands, or the one
+            panel that is open. A sticky box hides its dialogs behind the bar
+            above it, hence the raise while one is open. */}
+        <aside
+          ref={sidePanelRef}
+          tabIndex={-1}
+          aria-label="Customer, crew, money and notes"
+          className={`min-w-0 outline-none has-[[aria-modal=true]]:z-50 xl:sticky xl:top-[calc(3.5rem+3.25rem+1.5rem)] ${panel ? "xl:max-h-[calc(100dvh-8.25rem)] xl:overflow-y-auto xl:overscroll-contain xl:border-l xl:border-[var(--doc-line)] xl:pl-6 xl:pr-1" : "max-xl:hidden"}`}
+        >
+          <ul className={`border-t border-[var(--doc-line)] max-xl:hidden ${panel ? "hidden" : ""}`}>
+            {statusRows.map((row) => (
+              <li key={row.key} className="border-b border-[var(--doc-line)]">
+                <button type="button" onClick={() => showPanel(row.key)} className="group block w-full py-3 text-left">
+                  <span className="flex items-center justify-between text-xs text-[var(--doc-muted)]">
+                    {PANELS.find((p) => p.key === row.key)?.label}
+                    <ChevronRight aria-hidden="true" className="size-4 group-hover:text-[var(--doc-ink)]" />
+                  </span>
+                  {panelsLoading ? (
+                    <SkeletonLines rows={2} className="pt-1.5" />
+                  ) : (
+                    <>
+                      <span className="block text-sm font-semibold tabular-nums text-[var(--doc-ink)] group-hover:underline">{row.value}</span>
+                      {row.note && <span className="block truncate text-xs text-[var(--doc-muted)]">{row.note}</span>}
+                    </>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className={`sticky top-0 z-10 flex items-center gap-4 border-b border-[var(--doc-line)] bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))] max-xl:hidden ${panel ? "" : "hidden"}`}>
+            <UnderlineTabs label="Job details" tabs={PANELS} value={panel ?? "customer"} onChange={showPanel} panelId={panelId} className="-mb-px flex-1 border-b-0" />
+            <button type="button" onClick={() => setPanel(null)} className={`${TEXT_BUTTON} text-[var(--doc-accent-strong)]`}>Close</button>
+          </div>
+
+          {opened.customer && (
+            <div id={panelId("customer")} role="tabpanel" aria-label="Customer" className={`divide-y divide-[var(--doc-line)] *:py-4 *:first:pt-0 xl:*:first:pt-4 ${panel === "customer" ? "" : "hidden"}`}>
+              <section>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className={`break-words ${PANEL_HEADING}`}>{client?.name ?? "No client attached"}</h2>
+                    <p className="text-xs text-[var(--doc-muted)]">{signedOn ? `Signed ${signedOn}` : "Not signed"}</p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => { setInvoiceToSend(draftInvoice); setInvoiceModalOpen(true); }}
-                    title="Email this invoice to the customer"
-                    className={`mb-3 ${PRIMARY_BTN}`}
+                    aria-expanded={showSignatureModal}
+                    onClick={() => { setSignatureNotice(null); setShowSignatureModal(!showSignatureModal); }}
+                    className={NEUTRAL_BTN_SM}
                   >
+                    {showSignatureModal ? "Close" : estimate.signature ? "Manage signature" : "Sign here"}
+                  </button>
+                </div>
+                {showSignatureModal && (
+                  <div className="mt-3">
+                    {signatureNotice && (
+                      <div
+                        role="status"
+                        className={`mb-2 rounded border px-2 py-1 text-xs ${
+                          signatureNotice.tone === "error"
+                            ? "border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] text-[var(--doc-danger)]"
+                            : "border-[var(--doc-line)] bg-[var(--doc-tint)] text-[var(--doc-muted)]"
+                        }`}
+                      >
+                        {signatureNotice.message}
+                      </div>
+                    )}
+                    <div className={signatureBusy ? "pointer-events-none opacity-60" : ""}>
+                      <SignaturePad
+                        existingSignature={estimate.signature}
+                        onSave={handleSignature}
+                        onRemove={handleRemoveSignature}
+                        resignBlockedReason={
+                          Object.values(paidTotalByInvoice).some((paid) => paid > 0)
+                            ? "A payment is recorded on this estimate's invoice, so the signature can't be replaced. Void or refund the payment first."
+                            : null
+                        }
+                        resignNote="Saving replaces the current signature. An unpaid invoice is archived and a new one is made from this estimate."
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h2 className={`mb-2 ${PANEL_HEADING}`}>Customer link</h2>
+                {portalUrl ? (
+                  <SharePortalPanel
+                    portalUrl={portalUrl}
+                    clientName={client?.name ?? null}
+                    clientPhone={client?.phone ?? null}
+                    clientEmail={client?.email ?? null}
+                    documentLabel="estimate"
+                    onEmail={() => setEmailModalOpen(true)}
+                  />
+                ) : (
+                  <p className="text-xs text-[var(--doc-muted)]">No customer link yet. Open Edit and save to create one.</p>
+                )}
+                {/* A text or a paper copy: the app can't see it arrive. */}
+                {status === "draft" && !panelsLoading && (
+                  <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[var(--doc-muted)]">
+                    <span>Texted it or handed it over?</span>
+                    <button type="button" onClick={handleMarkSent} className={NEUTRAL_BTN_SM}>Mark as sent</button>
+                  </div>
+                )}
+              </section>
+
+              {/* Editable PDF copy: a separate link from the portal. Whoever
+                  opens it can change any text and save their own PDF; it can't
+                  sign or approve, and edits never reach this estimate. */}
+              <section>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className={PANEL_HEADING}>Editable PDF copy</h2>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      disabled={copyLinkState === "working"}
+                      onClick={async () => {
+                        setCopyLinkState("working");
+                        try {
+                          const res = await fetch(`/api/estimates/${estimate.id}/editable-link`, { method: "POST" });
+                          const body = await res.json();
+                          if (!res.ok || !body.path) throw new Error(body.error || "failed");
+                          const url = `${portalOrigin}${body.path}`;
+                          setCopyLinkUrl(url);
+                          try { await navigator.clipboard.writeText(url); } catch { /* link still shown below */ }
+                          setCopyLinkState("copied");
+                          window.setTimeout(() => setCopyLinkState((s) => (s === "copied" ? "idle" : s)), 2500);
+                        } catch {
+                          setCopyLinkState("error");
+                        }
+                      }}
+                      className={NEUTRAL_BTN_SM}
+                    >
+                      {copyLinkState === "copied" ? <Check className="size-2.5" /> : <Copy className="size-2.5" />}
+                      <span>{copyLinkState === "working" ? "Creating…" : copyLinkState === "copied" ? "Copied" : "Copy link"}</span>
+                    </button>
+                    {copyLinkUrl && (
+                      <a href={copyLinkUrl} target="_blank" rel="noreferrer" className={NEUTRAL_BTN_SM}>
+                        <ExternalLink className="size-2.5" /> Open
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-1.5 text-xs leading-snug text-[var(--doc-muted)]">
+                  {copyLinkState === "error"
+                    ? <span className="text-[var(--doc-danger)]">Couldn&apos;t create the link. Try again.</span>
+                    : "Anyone with this link can change names, phone, email or any text and save their own PDF. Can't sign. Your estimate stays as is. Expires in 30 days."}
+                </p>
+              </section>
+
+              <section>
+                <h2 className={`mb-2 ${PANEL_HEADING}`}>Emails sent</h2>
+                <EmailHistoryPanel key={emailHistoryRefreshKey} estimateId={estimate.id} />
+              </section>
+            </div>
+          )}
+
+          {opened.crew && (
+            <div id={panelId("crew")} role="tabpanel" aria-label="Crew" className={`xl:pt-4 ${panel === "crew" ? "" : "hidden"}`}>
+              <FieldStatusLine tap={fieldTap} />
+              {estimate.projectId && (
+                <SubAgentTabsPanel
+                  ref={subAgentTabsRef}
+                  companyId={estimate.companyId}
+                  projectId={estimate.projectId}
+                  // So a payment recorded here is tagged with THIS job and
+                  // shows up in its expenses, like every other cost on it.
+                  estimateId={estimate.id}
+                  onChanged={async () => {
+                    await loadFinancials();
+                    await expensesPanelRef.current?.refresh();
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {opened.money && (
+            <div id={panelId("money")} role="tabpanel" aria-label="Money" className={`[&_ul]:max-h-none max-xl:-mt-3 xl:pt-1 ${panel === "money" ? "" : "hidden"}`}>
+              <UnderlineTabs label="Money" tabs={MONEY_TABS} value={moneyTab} onChange={showMoneyTab} panelId={(key) => `estimate-money-${key}`} className="mb-4" />
+
+              <div id="estimate-money-invoice" role="tabpanel" aria-label="Invoice and payments" className={moneyTab === "invoice" ? "" : "hidden"}>
+                {liveInvoices.length > 0 && (
+                  <div className="mb-3">
+                    <div className="text-xs text-[var(--doc-muted)]">Balance owed</div>
+                    <div className="text-2xl font-semibold tracking-tight tabular-nums text-[var(--doc-ink)]">{formatMoney(balanceOwed)}</div>
+                  </div>
+                )}
+                {canSendInvoice && draftInvoice && (
+                  <button type="button" onClick={sendInvoice} title="Email this invoice to the customer" className={buttonClass("primary", "mb-3 w-full max-lg:h-11")}>
                     Send invoice {draftInvoice.invoiceNumber}
                   </button>
                 )}
                 {panelsLoading && invoices.length === 0 ? (
                   <SkeletonLines rows={2} className="py-1" />
                 ) : (
-                  <EstimateInvoicePrompt estimate={estimate} invoices={invoices} onCreated={handleInvoiceCreated} />
+                  <EstimateInvoicePrompt ref={invoicePromptRef} estimate={estimate} invoices={invoices} onCreated={handleInvoiceCreated} />
                 )}
                 {invoices.length > 0 && (
                   <div className="space-y-3">
-                    <ul className="divide-y divide-[var(--doc-line)] overflow-hidden rounded-md border border-[var(--doc-line)] bg-[var(--doc-surface)]">
+                    <ul className="divide-y divide-[var(--doc-line)] border-y border-[var(--doc-line)]">
                       {invoices.map((inv) => (
                         <li key={inv.id}>
-                          <Link href={`/invoices/${inv.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-[var(--doc-notice)]">
-                            <div className="flex min-w-0 items-center gap-2">
+                          <Link href={`/invoices/${inv.id}`} className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm transition-colors hover:bg-[var(--doc-tint)]">
+                            <span className="flex min-w-0 items-center gap-2">
                               <span className="truncate font-medium text-[var(--doc-ink)]">{inv.invoiceNumber}</span>
-                              <span className={`${TAG_PILL} capitalize`}>
-                                {inv.status.replace(/_/g, " ")}
-                              </span>
-                            </div>
+                              <span className={`${TAG_PILL} capitalize`}>{inv.status.replace(/_/g, " ")}</span>
+                            </span>
                             <span className="shrink-0 font-semibold tabular-nums text-[var(--doc-ink)]">{formatMoney(inv.total)}</span>
                           </Link>
                         </li>
                       ))}
                     </ul>
-                    {invoices.map((inv, idx) => (
+                    {invoices.map((inv) => (
                       <InvoicePaymentsPanel
                         key={inv.id}
-                        ref={idx === 0 ? paymentsPanelRef : undefined}
+                        ref={inv.id === payInvoiceId ? paymentsPanelRef : undefined}
                         invoiceId={inv.id}
                         companyId={estimate.companyId}
                         invoiceTotal={inv.total}
@@ -1497,28 +1316,20 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   </div>
                 )}
               </div>
-            </section>
 
-            </div>
-
-            <div className={moneyTab === "expenses" ? "" : "hidden"}>
-            {/* Expenses Card */}
-            <section className="flex flex-col justify-between">
-              <div>
+              <div id="estimate-money-expenses" role="tabpanel" aria-label="Expenses" className={moneyTab === "expenses" ? "" : "hidden"}>
                 {estimate.projectId && openedTabs.expenses && (
                   <ProjectExpensesPanel
-                    ref={attachExpensesPanel}
+                    ref={expensesPanelRef}
                     companyId={estimate.companyId}
                     projectId={estimate.projectId}
                     estimateId={estimate.id}
                     canEdit={canEditExpenses}
                     compact
                     onChanged={async () => {
-                      // An expense recorded/edited/deleted/marked
-                      // reimbursed here can change an agent's
-                      // reimbursement balance (paidByType: "agent") —
-                      // refresh the Agent panel immediately, not just
-                      // this page's own financial summary.
+                      // An expense recorded/edited/deleted/marked reimbursed
+                      // here can change an agent's reimbursement balance
+                      // (paidByType: "agent"): refresh the Agent panel too.
                       await Promise.all([
                         loadFinancials(),
                         expenseService.listForEstimate(estimate.id).then((rows) => setHasExpenses(rows.length > 0)).catch(() => {}),
@@ -1528,94 +1339,48 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
                   />
                 )}
               </div>
-            </section>
-            </div>
 
-            <div className={moneyTab === "jobcost" ? "" : "hidden"}>
-              {jobCostOpened && profitLoading && !financials ? (
-                <SkeletonLines rows={4} className="py-1" />
-              ) : (
-                <EstimateProfitSummaryCard financials={financials} laborLines={laborLines} />
-              )}
-            </div>
-          </div>
-
-<div className="max-lg:order-4">
-            <WhenNear placeholder={<div className="min-h-16" />}>
-            <EstimateNotesPanel
-              companyId={estimate.companyId}
-              estimateId={estimate.id}
-              currentUserId={profile?.userId ?? null}
-              currentUserLabel={profile?.fullName || user?.email || null}
-            />
-            </WhenNear>
-          </div>
-
-<details className="max-lg:order-5 group rounded-2xl border border-[var(--doc-line)] bg-[var(--doc-surface)] p-5 shadow-sm">
-            <summary className="-my-3 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              <span className="flex items-center gap-2">
-                <History className="size-4 text-[var(--doc-accent-strong)]" /> Activity Timeline
-                {activity.length > 0 && (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold normal-case text-foreground">{activity.length}</span>
+              <div id="estimate-money-jobcost" role="tabpanel" aria-label="Job cost" className={moneyTab === "jobcost" ? "" : "hidden"}>
+                {jobCostOpened && profitLoading && !financials ? (
+                  <SkeletonLines rows={4} className="py-1" />
+                ) : (
+                  <EstimateProfitSummaryCard financials={financials} laborLines={laborLines} />
                 )}
-              </span>
-              <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-180">▾</span>
-            </summary>
-            <div className="mt-3">
-              {panelsLoading && activity.length === 0 ? (
-                <SkeletonLines rows={3} />
-              ) : activity.length === 0 ? (
-                <p className="text-xs text-muted-foreground italic">No recent activity.</p>
-              ) : (
-                <div role="region" aria-label="Activity Timeline" tabIndex={0} className="max-h-80 overflow-y-auto pl-2 pr-1">
-                  <ol className="space-y-3 border-l-2 border-border/80 pl-3.5">
+              </div>
+            </div>
+          )}
+
+          {opened.notes && (
+            <div id={panelId("notes")} ref={notesRef} role="tabpanel" aria-label="Notes" className={`xl:pt-4 ${panel === "notes" ? "" : "hidden"}`}>
+              <EstimateNotesPanel
+                companyId={estimate.companyId}
+                estimateId={estimate.id}
+                currentUserId={profile?.userId ?? null}
+                currentUserLabel={profile?.fullName || user?.email || null}
+              />
+              <details className="group mt-6 border-t border-[var(--doc-line)] pt-2">
+                <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between ${PANEL_HEADING}`}>
+                  <span>Activity <span className="font-normal text-[var(--doc-muted)]">{activity.length}</span></span>
+                  <span className="text-[13px] font-medium text-[var(--doc-muted)]"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
+                </summary>
+                {panelsLoading && activity.length === 0 ? (
+                  <SkeletonLines rows={3} />
+                ) : activity.length === 0 ? (
+                  <p className="text-xs text-[var(--doc-muted)]">No recent activity.</p>
+                ) : (
+                  <ol className="divide-y divide-[var(--doc-line)] text-[13px]">
                     {activity.map((entry) => (
-                      <li key={entry.id} className="relative">
-                        <span className="absolute -left-[19px] top-1 size-2.5 rounded-full bg-[var(--doc-accent)] ring-4 ring-card" />
-                        <div className="text-xs font-semibold capitalize text-foreground">
-                          {entry.action.replace(/_/g, " ")}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {displayDateTime(entry.occurredAt)}
-                        </div>
+                      <li key={entry.id} className="flex items-baseline justify-between gap-3 py-2">
+                        <span className="font-medium text-[var(--doc-ink)] first-letter:uppercase">{entry.action.replace(/_/g, " ")}</span>
+                        <span className="shrink-0 text-xs text-[var(--doc-muted)]">{displayDateTime(entry.occurredAt)}</span>
                       </li>
                     ))}
                   </ol>
-                </div>
-              )}
+                )}
+              </details>
             </div>
-          </details>
-          </aside>
-
-
-             
-          
-
-          {/* Right Sidebar (Sub/Agent, Portal, Client & Signature, Activity Timeline) */}
-          {/* Kept at the top of the sidebar (not the bottom of the left
-              column) so assigning/paying a subcontractor or agent never
-              requires scrolling past Roof Areas/Line Items/Financial
-              Summary first — same panels, just tabbed instead of
-              stacked (see SubAgentTabsPanel). */}
-          {/* Subcontractor/agent payments are their own domain models,
-              but they DO appear in the unified Costs list above (via
-              FinancialEngine.getEstimateCostEntries) — so refresh that
-              list too, not just the profit figures, whenever one is
-              recorded. */}
-          
-
-          {/* Combined card — Customer Portal + Client Details &
-              Signature merged into one flat block (no sub-headers/tabs)
-              per request: the previous tabbed version still spent a
-              full header + divider on each of two closely related
-              things. Email History moved to a collapsed <details> at
-              the bottom — present, but not taking space by default. */}
-
-
-
-          
-
-          
+          )}
+        </aside>
       </div>
 
       <EmailCustomerModal
@@ -1769,12 +1534,7 @@ const [activeTab, setActiveTab] = useState<'customer' | 'email'>('customer');
           </div>
         </div>
       </Modal>
-      <Modal open={blocked !== null} onClose={() => setBlocked(null)} title={blocked?.title}>
-        <p className="text-sm text-foreground">{blocked?.message}</p>
-        <div className="mt-4 flex justify-end">
-          <button type="button" onClick={() => setBlocked(null)} className={`${DOC_BUTTON} ${DIALOG_BUTTON}`}>OK</button>
-        </div>
-      </Modal>
+      {showGuide && <HowItWorksModal guide={HOW_IT_WORKS.estimateDetail} onClose={() => setShowGuide(false)} />}
     </PageContainer>
   );
 }

@@ -12,7 +12,8 @@ import { supabase } from "@/lib/supabase/client";
 import { FIELD_STATUS_LABEL } from "@/lib/fieldJob";
 import type { FieldStatusTap } from "@/lib/fieldStatusReads";
 
-function stamp(iso: string): string {
+/** "2:55 PM today" or "Dec 3, 2:55 PM". */
+export function tapTime(iso: string): string {
   const d = new Date(iso);
   const sameDay = d.toLocaleDateString("en-CA") === new Date().toLocaleDateString("en-CA");
   const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -34,10 +35,10 @@ export function FieldStatusLine({ tap }: { tap: FieldStatusTap | null }) {
 
   if (!tap) return null;
   return (
-    <div className="mb-2 flex items-baseline gap-2 rounded-[10px] border border-[var(--doc-line)] bg-[var(--doc-tint)] px-3 py-2 text-[13px] text-[var(--doc-ink)]">
-      <span className="shrink-0 whitespace-nowrap text-xs font-semibold uppercase tracking-[0.06em] text-[var(--doc-muted)]">In the field</span>
+    <div className="mb-3 flex items-baseline gap-2 text-[13px] text-[var(--doc-ink)]">
+      <span className="shrink-0 text-[var(--doc-muted)]">In the field</span>
       <span className="min-w-0 truncate">
-        <b className="font-semibold">{FIELD_STATUS_LABEL[tap.status]}</b> {stamp(tap.createdAt)}
+        <b className="font-semibold">{FIELD_STATUS_LABEL[tap.status]}</b> {tapTime(tap.createdAt)}
         {who ? ` by ${who}` : ""}
       </span>
     </div>

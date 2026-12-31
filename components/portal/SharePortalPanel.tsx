@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Check, MessageSquare, ExternalLink } from "lucide-react";
-import { NEUTRAL_BTN_SM, SM_BTN_BASE, SM_PRIMARY } from "@/components/estimates/cardTheme";
+import { Copy, Check, Mail, MessageSquare, ExternalLink } from "lucide-react";
+import { NEUTRAL_BTN_SM, PRIMARY_BTN_SM, SM_BTN_BASE } from "@/components/estimates/cardTheme";
 
 // Exported so other "text the customer a link" spots (e.g. EstimateDetail's
 // header toolbar SMS button) build the exact same sms: URI instead of a
@@ -37,7 +37,7 @@ export function SharePortalPanel({
   clientEmail,
   documentLabel,
   companyName,
-  phoneCompact = false,
+  onEmail,
 }: {
   portalUrl: string;
   clientName: string | null;
@@ -45,8 +45,8 @@ export function SharePortalPanel({
   clientEmail: string | null;
   documentLabel: string;
   companyName?: string | null;
-  /** Phones: hide SMS here (it is in the estimate's bottom action bar). */
-  phoneCompact?: boolean;
+  /** Adds an Email button first, as the main one. */
+  onEmail?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +70,12 @@ export function SharePortalPanel({
   return (
     <div className="space-y-1.5">
       {/* Action buttons - super compact */}
-      <div className={`grid gap-1 ${phoneCompact ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3"}`}>
+      <div className={`grid gap-1 ${onEmail ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+        {onEmail && (
+          <button type="button" onClick={onEmail} className={PRIMARY_BTN_SM}>
+            <Mail className="size-2.5" /> Email
+          </button>
+        )}
         <button
           type="button"
           onClick={copy}
@@ -83,13 +88,13 @@ export function SharePortalPanel({
         {phone ? (
           <a
             href={buildSmsHref(phone, smsBody)}
-            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} ${SM_BTN_BASE} ${SM_PRIMARY}`}
+            className={onEmail ? NEUTRAL_BTN_SM : PRIMARY_BTN_SM}
           >
             <MessageSquare className="size-2.5" /> SMS
           </a>
         ) : (
           <span
-            className={`${phoneCompact ? "hidden sm:inline-flex" : "inline-flex"} ${SM_BTN_BASE} cursor-not-allowed border-[var(--doc-line)] bg-[var(--doc-tint)] font-medium text-[var(--doc-hint)]`}
+            className={`inline-flex ${SM_BTN_BASE} cursor-not-allowed border-[var(--doc-line)] bg-[var(--doc-tint)] font-medium text-[var(--doc-hint)]`}
             title="No phone number on file"
           >
             <MessageSquare className="size-2.5" /> SMS

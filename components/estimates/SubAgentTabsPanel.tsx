@@ -18,14 +18,7 @@ import { SubcontractorAssignmentPanel } from "@/components/subcontractors/Subcon
 import { AgentAssignmentPanel, type AgentAssignmentPanelRef } from "@/components/agents/AgentAssignmentPanel";
 import { TeamMembersPanel, type TeamMembersPanelRef } from "@/components/estimates/TeamMembersPanel";
 import type { AssignmentSummary, ClearableRef } from "@/components/estimates/AssignmentTab";
-import {
-  CARD,
-  COUNT_BADGE,
-  COUNT_BADGE_ACTIVE,
-  TAB_ACTIVE,
-  TAB_BASE,
-  TAB_IDLE,
-} from "@/components/estimates/cardTheme";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 
 export interface SubAgentTabsPanelRef {
   /** Refreshes the Agent panel's roster/assignments/balances/pending
@@ -92,30 +85,18 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
   }), []);
 
   return (
-    <div className={`@container ${CARD}`}>
-      {/* One row of tabs at every width. */}
-      <div role="tablist" aria-label="People on this job" className="grid grid-cols-4 gap-1">
-          {TABS.map((t) => {
-            const active = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(t.key)}
-                className={`${TAB_BASE} ${active ? TAB_ACTIVE : TAB_IDLE}`}
-              >
-                {/* Two-word names wrap to two lines rather than cut off in a narrow card. */}
-                <span className={t.label.includes(" ") ? "min-w-0 whitespace-normal text-center leading-[1.1]" : "truncate"}>{t.label}</span>
-                <span className={active ? COUNT_BADGE_ACTIVE : COUNT_BADGE}>{summary[t.key].count}</span>
-              </button>
-            );
-          })}
-      </div>
+    <div className="@container">
+      <UnderlineTabs
+        label="People on this job"
+        tabs={TABS.map((t) => ({ ...t, count: summary[t.key].count }))}
+        value={tab}
+        onChange={setTab}
+        panelId={(key) => `estimate-crew-${key}`}
+        className="max-sm:justify-between max-sm:gap-2"
+      />
 
-      <div className="mt-3">
-        <div className={tab === "subcontractors" ? "" : "hidden"}>
+      <div className="mt-4">
+        <div id="estimate-crew-subcontractors" role="tabpanel" aria-label="Subs" className={tab === "subcontractors" ? "" : "hidden"}>
           <SubcontractorAssignmentPanel
             ref={subPanelRef}
             companyId={companyId}
@@ -125,7 +106,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
             onSummaryChange={onSummary.subcontractors}
           />
         </div>
-        <div className={tab === "agents" ? "" : "hidden"}>
+        <div id="estimate-crew-agents" role="tabpanel" aria-label="Sales agents" className={tab === "agents" ? "" : "hidden"}>
           <AgentAssignmentPanel
             ref={agentPanelRef}
             companyId={companyId}
@@ -135,7 +116,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
             onSummaryChange={onSummary.agents}
           />
         </div>
-        <div className={tab === "team" ? "" : "hidden"}>
+        <div id="estimate-crew-team" role="tabpanel" aria-label="Field agents" className={tab === "team" ? "" : "hidden"}>
           {estimateId ? (
             <TeamMembersPanel
               ref={teamPanelRef}
@@ -149,7 +130,7 @@ export const SubAgentTabsPanel = forwardRef<SubAgentTabsPanelRef, {
             <p className="text-sm text-[var(--doc-muted)]">Team assignments require an estimate.</p>
           )}
         </div>
-        <div className={tab === "employees" ? "" : "hidden"}>
+        <div id="estimate-crew-employees" role="tabpanel" aria-label="Employees" className={tab === "employees" ? "" : "hidden"}>
           {estimateId ? (
             <EstimateEmployeesPanel
               ref={employeePanelRef}
