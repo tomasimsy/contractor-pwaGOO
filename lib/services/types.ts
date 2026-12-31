@@ -133,6 +133,9 @@ export interface ProjectFinancials {
   /** Approved time-entry labor (hours × rate). Counted once, in totalExpenses. */
   laborCost: number;
   totalExpenses: number;
+  /** totalExpenses split by what it was for; the parts add up to it. Each
+   * includes what is promised but not paid yet. */
+  costBreakdown: { labor: number; materials: number; subcontractors: number; commissions: number; other: number };
   grossProfit: number; // revisedTotal - (subcontractorCosts + agentCosts)
   netProfit: number; // revisedTotal - totalExpenses
   profitMargin: number; // percent

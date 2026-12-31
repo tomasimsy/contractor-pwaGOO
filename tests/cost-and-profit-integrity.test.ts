@@ -239,6 +239,21 @@ describe("Subcontractor integrity: assigned -> paid -> remaining owed", () => {
   });
 });
 
+describe("Cost breakdown", () => {
+  test("the parts add up to the total cost, counting what is promised and not paid", async () => {
+    const { project } = await seedProjectWithRevenue();
+    await services.subcontractorService.assignToProject({ companyId: COMPANY_ID, projectId: project.id, subcontractorId: "sub-1", contractedAmount: 3000 });
+    await payPayee(project.id, "subcontractor", "sub-1", 1000, "2026-01-10");
+    await services.agentCommissionService.assignToProject({ companyId: COMPANY_ID, projectId: project.id, agentId: "agent-1", assignedAmount: 800 });
+    for (const [expenseType, amount] of [["materials", 450.25], ["labor", 200], ["permit", 75.5]] as const) {
+      await services.expenseService.create({ companyId: COMPANY_ID, projectId: project.id, expenseType, amount, expenseDate: "2026-01-11" });
+    }
+    const f = await services.financialEngine.getProjectFinancials(project.id);
+    expect(f.costBreakdown).toEqual({ labor: 200, materials: 450.25, subcontractors: 3000, commissions: 800, other: 75.5 });
+    expect(Object.values(f.costBreakdown).reduce((a, b) => a + b, 0)).toBeCloseTo(f.totalExpenses, 2);
+  });
+});
+
 describe("Agent commission integrity: earned -> paid -> remaining", () => {
   test("commission balance is derived from active payment records", async () => {
     const { project } = await seedProjectWithRevenue();

@@ -66,6 +66,24 @@ export const HOW_IT_WORKS = {
     ],
   },
 
+  records: {
+    title: "All records",
+    example: SMITH,
+    sections: [
+      {
+        label: "All records",
+        steps: [
+          { title: "Pick what to look at", detail: "Jobs, estimates, invoices, payments, expenses, bills, hours, clients and more open in the same table." },
+          { title: "Find it", detail: "Search John Smith, pick a status or choose dates. The total at the bottom counts only what matches." },
+          { title: "Sort", detail: "Tap a column heading to sort by it, and again to reverse it. Tap Profit on Jobs to put the worst or best job first." },
+          { title: "Choose columns", detail: "Tap Columns to show or hide them. This device remembers your choice for each table." },
+          { title: "Open the record", detail: "Tap the name on the left to open the Smith job, invoice or client." },
+        ],
+      },
+    ],
+    note: "Job money matches the project page: income is what you invoiced without sales tax, and costs include what you still owe.",
+  },
+
   clientDetail: {
     title: "the client page",
     example: SMITH,
