@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     } = await callerSupabase.auth.getUser();
     if (!caller) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
-    const { data: callerProfile } = await callerSupabase.from("profiles").select("company_id, role").eq("id", caller.id).single();
+    const { data: callerProfile } = await callerSupabase.from("profiles").select("company_id, role").eq("id", caller.id).is("disabled_at", null).maybeSingle();
     const companyId = callerProfile?.company_id as string | undefined;
     const callerRole = callerProfile?.role as Role | undefined;
     if (!companyId || !callerRole) return NextResponse.json({ ok: false, error: "User has no company." }, { status: 400 });

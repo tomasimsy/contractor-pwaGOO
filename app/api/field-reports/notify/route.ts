@@ -29,7 +29,7 @@ type Event = "submitted" | "sent_back" | "defect_removed";
 
 /** Every login that can edit estimates. */
 async function officeLogins(admin: SupabaseClient, companyId: string): Promise<string[]> {
-  const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", companyId);
+  const { data: people } = await admin.from("profiles").select("id, role").eq("company_id", companyId).is("disabled_at", null);
   return (people ?? [])
     .filter((p: { role: string }) => (ROLES as string[]).includes(p.role) && hasPermission(p.role as Role, "estimate", "update"))
     .map((p: { id: string }) => p.id);
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     const admin = createServiceRoleClient();
     if (!admin) return NextResponse.json({ error: "Server setup is incomplete" }, { status: 503 });
 
-    const { data: me } = await admin.from("profiles").select("company_id, role, full_name").eq("id", user.id).single();
+    const { data: me } = await admin.from("profiles").select("company_id, role, full_name").eq("id", user.id).is("disabled_at", null).maybeSingle();
     const myRole = me?.role as Role | undefined;
     if (!me?.company_id || !myRole || !(ROLES as string[]).includes(myRole)) {
       return NextResponse.json({ error: "Not allowed" }, { status: 403 });

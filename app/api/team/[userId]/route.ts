@@ -45,7 +45,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     } = await callerSupabase.auth.getUser();
     if (!caller) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
-    const { data: callerProfile } = await callerSupabase.from("profiles").select("company_id, role").eq("id", caller.id).single();
+    const { data: callerProfile } = await callerSupabase.from("profiles").select("company_id, role").eq("id", caller.id).is("disabled_at", null).maybeSingle();
     const companyId = callerProfile?.company_id as string | undefined;
     const callerRole = callerProfile?.role as Role | undefined;
     if (!companyId || !callerRole) return NextResponse.json({ ok: false, error: "User has no company." }, { status: 400 });
@@ -76,6 +76,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { error } = await adminSupabase.from("profiles").update(payload).eq("id", userId);
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+
+    // Turning a login off also ends its sign-in. The database already refuses
+    // a turned-off login, so a failure here is logged, not shown.
+    if (disabled !== undefined) {
+      const { error: banError } = await adminSupabase.auth.admin.updateUserById(userId, { ban_duration: disabled ? "876000h" : "none" });
+      if (banError) console.error("Sign-in block not updated:", banError.message);
+    }
 
     return NextResponse.json({ ok: true });
   } catch (error) {

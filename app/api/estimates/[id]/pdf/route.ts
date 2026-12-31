@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createCustomerPageClient } from "@/lib/supabase/serviceRole";
 import { pdfDocument } from "@/lib/pdf/pdfLayout";
 import { loadEstimateProposalData, renderEstimateProposalHtml } from "@/lib/pdf/estimateProposal";
 
@@ -21,13 +21,13 @@ export async function GET(
     const customerToken = request.nextUrl.searchParams.get("customerToken");
 
     // Two auth modes. The login token is never accepted in the URL.
-    //  - customerToken -> anon client, scoped to exactly one estimate by
-    //    the query filter inside loadEstimateProposalData (public,
-    //    no-login customer download).
+    //  - customerToken -> server client, scoped to exactly one estimate by
+    //    get_portal_estimate_pdf_data inside loadEstimateProposalData
+    //    (public, no-login customer download).
     //  - neither -> cookie-based server client (the staff "Save as PDF"
     //    button, same-origin, so the session cookie is sent).
     const supabase = customerToken
-      ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+      ? createCustomerPageClient()
       : await createServerSupabaseClient();
 
     const data = await loadEstimateProposalData(supabase, id, { customerToken, origin: request.nextUrl.origin });
