@@ -640,6 +640,10 @@ function EstimatesListContent() {
     onPrev={canPrev ? () => step(-1) : null}
     onNext={canNext ? () => step(1) : null}
     onInvoiced={(id) => refreshRow(id, { invoiced: true })}
+    onChanged={async (id) => {
+      const facts = (await estimateService.factsFor([id]).catch(() => null))?.get(id);
+      await refreshRow(id, { ...facts, closedOutAt: null, closedOutReason: null });
+    }}
     onEmailed={(id) => {
       refreshRow(id, { emailed: true, closedOutAt: null, closedOutReason: null });
       getEmailStatusesForEstimates(supabase, [id]).then((got) => setEmailStatusById((prev) => ({ ...prev, ...got }))).catch(() => {});

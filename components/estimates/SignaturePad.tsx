@@ -33,6 +33,8 @@ interface SignaturePadProps {
   resignBlockedReason?: string | null;
   /** What replacing the current signature does, shown before it is saved. */
   resignNote?: string;
+  /** Show the pad at once: the button that led here already said "Sign". */
+  startOpen?: boolean;
 }
 
 const BRAND_GREEN = "#16794f";
@@ -45,8 +47,9 @@ export function SignaturePad({
   showRemoveButton = true,
   resignBlockedReason = null,
   resignNote,
+  startOpen = false,
 }: SignaturePadProps) {
-  const [showModal, setShowModal] = useState(false);
+  const [showModal, setShowModal] = useState(startOpen);
   const [signatureType, setSignatureType] = useState<"type" | "draw">("type");
   const [typedName, setTypedName] = useState("");
   const [isDrawing, setIsDrawing] = useState(false);
@@ -261,6 +264,7 @@ export function SignaturePad({
               onClick={() => setShowRemoveConfirm(true)}
               className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground hover:bg-muted/70"
               title="Remove signature"
+              aria-label="Remove signature"
             >
               ✕
             </button>

@@ -16,11 +16,13 @@
  * flow, just with an actual send button instead of a mail client
  * hand-off.
  */
+import { NEUTRAL_BTN_SM } from "@/components/estimates/cardTheme";
 import { useDialog } from "@/components/ui/useDialog";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SkeletonLines } from "@/components/ui/Skeleton";
 import { defaultInvoiceMessage } from "@/lib/email/invoiceEmail";
+import { REWORD_STYLES, type RewordStyle } from "@/lib/email/rewordStyles";
 import type { EstimateMessage, EstimateMessageKind } from "@/lib/email/estimateMessage";
 import { X, Mail, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 
@@ -97,6 +99,11 @@ function EmailDialog({
   const [state, setState] = useState<SendState>({ status: "idle" });
   // What was sent stays on screen: sending changes which message fits next.
   const [sent, setSent] = useState<Draft | null>(null);
+  const [rewording, setRewording] = useState<RewordStyle | null>(null);
+  const [rewordError, setRewordError] = useState<string | null>(null);
+  /** The message before the AI touched it, until staff type or switch type. */
+  const [beforeAi, setBeforeAi] = useState<string | null>(null);
+  const styleRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useDialog(true, onClose);
 
   const choice = messages?.find((m) => m.kind === picked) ?? messages?.[0] ?? null;
@@ -111,7 +118,29 @@ function EmailDialog({
   const done = state.status === "success";
 
   const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
-  const canSend = emailLooksValid && subject.trim().length > 0 && message.trim().length > 0 && !loading && hasPortalLink && state.status !== "sending";
+  const canSend = emailLooksValid && subject.trim().length > 0 && message.trim().length > 0 && !loading && !rewording && hasPortalLink && state.status !== "sending";
+
+  async function reword(style: RewordStyle) {
+    if (rewording || !message.trim()) return;
+    setRewording(style);
+    setRewordError(null);
+    try {
+      const res = await fetch(`/api/estimates/${estimateId}/reword-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // From the words before the first tap, so trying all three never drifts.
+        body: JSON.stringify({ message: beforeAi ?? message, style }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.message !== "string") throw new Error(data.error);
+      setBeforeAi(beforeAi ?? message);
+      edit({ message: data.message });
+    } catch (err) {
+      setRewordError((err instanceof Error && err.message) || "Couldn't reword that. Your message is unchanged.");
+    } finally {
+      setRewording(null);
+    }
+  }
 
   async function handleSend() {
     setState({ status: "sending" });
@@ -191,7 +220,12 @@ function EmailDialog({
               <select
                 id="email-kind"
                 value={choice.kind}
-                onChange={(e) => setPicked(e.target.value as EstimateMessageKind)}
+                disabled={!!rewording}
+                onChange={(e) => {
+                  setPicked(e.target.value as EstimateMessageKind);
+                  setBeforeAi(null);
+                  setRewordError(null);
+                }}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
               >
                 {messages.map((m) => (
@@ -223,11 +257,42 @@ function EmailDialog({
             <textarea
               id="email-message"
               value={message}
-              readOnly={done}
-              onChange={(e) => edit({ message: e.target.value })}
+              readOnly={done || !!rewording}
+              aria-busy={!!rewording}
+              onChange={(e) => {
+                edit({ message: e.target.value });
+                setBeforeAi(null);
+              }}
               rows={invoice ? 7 : 11}
               className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
+            {process.env.WRITE_UP_ON && !done && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="mr-0.5 max-sm:w-full">Reword with AI</span>
+                {(Object.keys(REWORD_STYLES) as RewordStyle[]).map((style, i) => (
+                  // aria-disabled, not disabled: that would drop keyboard focus while it works.
+                  <button key={style} ref={i === 0 ? styleRef : undefined} type="button" aria-disabled={!!rewording || !message.trim()} onClick={() => reword(style)} className={`${NEUTRAL_BTN_SM} aria-disabled:cursor-not-allowed aria-disabled:opacity-45`}>
+                    {rewording === style ? "Rewording…" : REWORD_STYLES[style]}
+                  </button>
+                ))}
+                {beforeAi !== null && !rewording && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      edit({ message: beforeAi });
+                      setBeforeAi(null);
+                      styleRef.current?.focus();
+                    }}
+                    className="px-2 font-medium text-foreground hover:underline max-lg:min-h-11"
+                  >
+                    Undo
+                  </button>
+                )}
+                <p role="status" className={rewordError ? "w-full text-destructive" : "sr-only"}>
+                  {rewordError ?? (beforeAi !== null ? "Message reworded. Read it before you send." : "")}
+                </p>
+              </div>
+            )}
             <p className="mt-1 text-xs text-muted-foreground">
               {invoice
                 ? "A link to the invoice is added below your message. Sending locks the invoice, so change orders approved after this need a new one."
