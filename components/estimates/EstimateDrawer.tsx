@@ -2,8 +2,8 @@
 
 /**
  * Quick review of one estimate, over the Estimates list. For triage: read it,
- * leave a note, create a missing invoice, step to the next one. Pricing,
- * sending, signing, payments and deleting stay on the full page.
+ * leave a note, email the customer, create a missing invoice, step to the next
+ * one. Pricing, signing, payments and deleting stay on the full page.
  *
  * READING CHANGES NOTHING: opening an estimate here never calls
  * EstimateService.getById, which rewrites a stale total. Stepping through a
@@ -14,9 +14,10 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
 import { SkeletonLines } from "@/components/ui/Skeleton";
-import { buttonClass } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
@@ -25,6 +26,9 @@ import { EstimateTotals } from "@/components/estimates/EstimateTotals";
 import { RoofAreaSummaryCard } from "@/components/estimates/RoofAreaSummaryCard";
 import { statusNote, statusWord } from "@/components/estimates/estimateStatus";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
+import { getCompanyProfileById } from "@/lib/company";
+import { listEmailsForEstimate } from "@/lib/email/emailTracking";
+import { estimateMessages } from "@/lib/email/estimateMessage";
 import { formatMoney } from "@/lib/format";
 import { displayDate, displayDateTime } from "@/lib/formatDate";
 import { estimateHref } from "@/lib/estimateListUrl";
@@ -32,6 +36,7 @@ import { calculateRevisedEstimateTotal } from "@/lib/services/financialCalculati
 import { agreedTotal, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { lineItemsToScopeLines, type Estimate, type EstimateFacts, type ScopeLine } from "@/lib/services/estimateService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
+import { supabase } from "@/lib/supabase/client";
 import type { AuditLogEntry } from "@/lib/services";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import type { Client } from "@/lib/services/clientService";
@@ -238,7 +243,7 @@ interface Billing {
   summaries: Record<string, { totalPaid: number; remainingBalance: number }>;
 }
 
-function PaymentsAndDocs({ estimate, onInvoiced }: { estimate: Estimate; onInvoiced: () => void }) {
+function PaymentsAndDocs({ estimate, emailsSent, onInvoiced }: { estimate: Estimate; emailsSent: number; onInvoiced: () => void }) {
   const { invoiceService, paymentService } = useServices();
   const [version, setVersion] = useState(0);
   const billing = useLoad<Billing>(async () => {
@@ -304,17 +309,74 @@ function PaymentsAndDocs({ estimate, onInvoiced }: { estimate: Estimate; onInvoi
         </a>
       </Section>
       <Section title="Emails to the customer">
-        <EmailHistoryPanel estimateId={estimate.id} />
+        <EmailHistoryPanel key={emailsSent} estimateId={estimate.id} />
       </Section>
     </>
   );
 }
 
+/** The full page's "Email customer", opened here. What only the email needs is
+ * read when it opens, not for every estimate someone steps through. */
+function EmailFromDrawer({ estimate: shown, facts, client, property, changeOrders, lines, areas, onSent, onClose }: Loaded & { onSent: () => void; onClose: () => void }) {
+  const { companyService, estimateService } = useServices();
+  const load = useLoad(async () => {
+    const [fresh, company, profile, emails] = await Promise.all([
+      // Unlike reading the drawer, this corrects a stale total first, so the
+      // message and the attached PDF can't name different prices.
+      estimateService.getById(shown.id),
+      companyService.getByCompanyId(shown.companyId, shown.profileId),
+      getCompanyProfileById(supabase, shown.profileId).catch(() => null),
+      listEmailsForEstimate(supabase, shown.id),
+    ]);
+    if (!fresh) throw new Error("Estimate not found. It may have been deleted.");
+    return { fresh, company, emails, template: profile?.emailMessageTemplate ?? null };
+  });
+  const extra = load.state === "ready" ? load.data : null;
+  const estimate = extra?.fresh ?? shown;
+  const companyName = extra?.company?.company_name ?? "Your Company";
+  return (
+    <EmailCustomerModal
+      open
+      onClose={onClose}
+      onSent={onSent}
+      estimateId={estimate.id}
+      clientName={client?.name ?? ""}
+      clientEmail={client?.email ?? null}
+      companyName={companyName}
+      fromEmail={extra?.company?.company_email ?? null}
+      hasPortalLink={!!estimate.customerToken}
+      loadError={load.state === "error" ? load.message : null}
+      messages={
+        extra && estimateMessages({
+          estimate,
+          invoiced: facts.invoiced,
+          clientName: client?.name ?? null,
+          companyName,
+          address: property ? formatPropertyAddress(property) : client?.address ?? null,
+          lines,
+          areas,
+          changeOrders,
+          emails: extra.emails,
+          template: extra.template,
+        })
+      }
+    />
+  );
+}
+
 /** Everything under the tabs for one estimate. Keyed by estimate id. */
-function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: TabKey; onInvoiced: () => void }) {
+function DrawerBody({ estimateId, tab, emailing, onEmailed, onEmailClose, onInvoiced }: {
+  estimateId: string;
+  tab: TabKey;
+  emailing: boolean;
+  onEmailed: () => void;
+  onEmailClose: () => void;
+  onInvoiced: () => void;
+}) {
   const { estimateService, clientService, projectService, propertyService, changeOrderService, roofingAreaService } = useServices();
   // Creating an invoice re-prices a stale estimate, so its total can change too.
   const [version, setVersion] = useState(0);
+  const [emailsSent, setEmailsSent] = useState(0);
   const load = useLoad<Loaded>(async () => {
     const [estimate] = await estimateService.listByIds([estimateId]);
     if (!estimate) throw new Error("Estimate not found. It may have been deleted.");
@@ -349,6 +411,7 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
     payments: (
       <PaymentsAndDocs
         estimate={load.data.estimate}
+        emailsSent={emailsSent}
         onInvoiced={() => {
           setVersion((v) => v + 1);
           onInvoiced();
@@ -356,11 +419,26 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
       />
     ),
   };
-  return opened.map((key) => (
-    <div key={key} role="tabpanel" id={`estimate-panel-${key}`} aria-labelledby={`estimate-tab-${key}`} hidden={key !== tab}>
-      {panels[key]}
-    </div>
-  ));
+  return (
+    <>
+      {opened.map((key) => (
+        <div key={key} role="tabpanel" id={`estimate-panel-${key}`} aria-labelledby={`estimate-tab-${key}`} hidden={key !== tab}>
+          {panels[key]}
+        </div>
+      ))}
+      {emailing && (
+        <EmailFromDrawer
+          {...load.data}
+          onClose={onEmailClose}
+          onSent={() => {
+            setVersion((v) => v + 1);
+            setEmailsSent((n) => n + 1);
+            onEmailed();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 /** What the header shows. The list row has it, so it is there before anything loads. */
@@ -373,6 +451,7 @@ export function EstimateDrawer({
   onPrev,
   onNext,
   onInvoiced,
+  onEmailed,
   onClose,
 }: {
   estimateId: string;
@@ -384,10 +463,14 @@ export function EstimateDrawer({
   onNext: (() => void) | null;
   /** An invoice was created, which moves an approved estimate to Invoiced. */
   onInvoiced: (estimateId: string) => void;
+  /** The customer was emailed, which marks a draft as sent. */
+  onEmailed: (estimateId: string) => void;
   onClose: () => void;
 }) {
   const { estimateService, clientService } = useServices();
   const [tab, setTab] = useState<TabKey>("overview");
+  // The estimate the email is open for, so stepping to another closes it.
+  const [emailingId, setEmailingId] = useState<string | null>(null);
 
   // Opened from a link to an estimate that is not in the current list.
   const [fetched, setFetched] = useState<DrawerRow | null>(null);
@@ -482,8 +565,9 @@ export function EstimateDrawer({
       footer={
         href && (
           <div className="flex gap-2 px-4 py-2.5 sm:justify-end sm:px-5">
-            <Link href={href} className={buttonClass("primary", "flex-1 sm:hidden")}>Open full page</Link>
-            <Link href={`${href}/edit`} className={buttonClass("secondary", "max-sm:flex-1")}>Edit estimate</Link>
+            <Link href={href} className={buttonClass("secondary", "sm:hidden")}>Full page</Link>
+            <Link href={`${href}/edit`} className={buttonClass("secondary")}><span className="sm:hidden">Edit</span><span className="max-sm:hidden">Edit estimate</span></Link>
+            <Button variant="primary" onClick={() => setEmailingId(estimateId)} className="max-sm:flex-1">Email customer</Button>
           </div>
         )
       }
@@ -492,6 +576,12 @@ export function EstimateDrawer({
         key={estimateId}
         estimateId={estimateId}
         tab={tab}
+        emailing={emailingId === estimateId}
+        onEmailClose={() => setEmailingId(null)}
+        onEmailed={() => {
+          setFetched((prev) => prev && { ...prev, emailed: true, status: prev.status === "draft" ? "sent" : prev.status });
+          onEmailed(estimateId);
+        }}
         onInvoiced={() => {
           setFetched((prev) => prev && { ...prev, invoiced: true, status: "converted_to_invoice" });
           onInvoiced(estimateId);

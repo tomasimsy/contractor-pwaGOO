@@ -21,12 +21,13 @@ import { flushSync } from "react-dom";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { CLOSABLE_ESTIMATE_STATUSES, isQuietEstimate, lineItemsToScopeLines } from "@/lib/services/estimateService";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
+import { estimateMessages } from "@/lib/email/estimateMessage";
 import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
 import {
   listEmailsForEstimate,
   getBestEmailStatus,
   EMAIL_STATUS_DOT_LABEL,
-  type EstimateEmailStatus,
+  type EstimateEmailRecord,
 } from "@/lib/email/emailTracking";
 import { markEstimateSent } from "@/lib/services/estimateWorkflow";
 import { STATUS_LABEL, STATUS_TEXT, isUnsignedInvoiced, shownStatus } from "@/components/estimates/estimateStatus";
@@ -239,7 +240,8 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   /** Furthest-along status across every email sent for this estimate —
    * drives the color-coded dot on the header's Email button. Null
    * means nothing sent yet (no dot). See getBestEmailStatus. */
-  const [emailStatus, setEmailStatus] = useState<EstimateEmailStatus | null>(null);
+  const [emails, setEmails] = useState<EstimateEmailRecord[]>([]);
+  const emailStatus = getBestEmailStatus(emails);
   /** For resolving this company's own override of the estimate's
    * Terms & Conditions template (lib/estimateTerms.ts). Null until
    * loaded; the Terms section falls back to the built-in default in
@@ -409,7 +411,7 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   useEffect(() => {
     let cancelled = false;
     listEmailsForEstimate(supabase, estimateId).then((rows) => {
-      if (!cancelled) setEmailStatus(getBestEmailStatus(rows));
+      if (!cancelled) setEmails(rows);
     });
     return () => {
       cancelled = true;
@@ -1406,13 +1408,27 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
           setEstimate((prev) => (prev ? { ...prev, status: prev.status === "draft" ? "sent" : prev.status, updatedAt: new Date().toISOString(), closedOutAt: null, closedOutReason: null } : prev));
         }}
         estimateId={estimate.id}
-        estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
         clientName={client?.name ?? ""}
         clientEmail={client?.email ?? null}
         companyName={companySettings?.company_name ?? "Your Company"}
         fromEmail={companySettings?.company_email ?? null}
         hasPortalLink={!!estimate.customerToken}
-        messageTemplate={emailMessageTemplate}
+        messages={
+          !emailModalOpen || panelsLoading
+            ? null
+            : estimateMessages({
+                estimate,
+                invoiced: liveInvoices.length > 0,
+                clientName: client?.name ?? null,
+                companyName: companySettings?.company_name ?? "Your Company",
+                address: property ? formatPropertyAddress(property) : client?.address ?? null,
+                lines: scopeLines,
+                areas: roofingAreas,
+                changeOrders,
+                emails,
+                template: emailMessageTemplate,
+              })
+        }
       />
 
       {invoiceToSend && (
@@ -1427,7 +1443,6 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
             }).catch(() => {});
           }}
           estimateId={estimate.id}
-          estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
           clientName={client?.name ?? ""}
           clientEmail={client?.email ?? null}
           companyName={companySettings?.company_name ?? "Your Company"}

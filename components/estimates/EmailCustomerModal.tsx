@@ -17,8 +17,11 @@
  * hand-off.
  */
 import { useDialog } from "@/components/ui/useDialog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { SkeletonLines } from "@/components/ui/Skeleton";
 import { defaultInvoiceMessage } from "@/lib/email/invoiceEmail";
+import type { EstimateMessage, EstimateMessageKind } from "@/lib/email/estimateMessage";
 import { X, Mail, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 
 export interface EmailCustomerModalProps {
@@ -29,7 +32,6 @@ export interface EmailCustomerModalProps {
    * exists. */
   onSent?: () => void;
   estimateId: string;
-  estimateNumber: string;
   clientName: string;
   clientEmail: string | null;
   companyName: string;
@@ -43,9 +45,11 @@ export interface EmailCustomerModalProps {
    * when a company has more than one Business Profile. */
   fromEmail: string | null;
   hasPortalLink: boolean;
-  /** This estimate's resolved Business Profile message override, if
-   * any — see buildDefaultMessage above. */
-  messageTemplate?: string | null;
+  /** The messages that fit this estimate, best first (lib/email/estimateMessage.ts).
+   * Null while what they are written from is still loading. Not used for an invoice. */
+  messages?: EstimateMessage[] | null;
+  /** Shown instead of the form when those details could not be read. */
+  loadError?: string | null;
   /** Send this invoice instead of the proposal. `due` is ready to display. */
   invoice?: { id: string; number: string; total: string; due: string | null } | null;
 }
@@ -58,64 +62,56 @@ function realFromEmail(value: string | null): string | null {
   return value && !value.startsWith("Add your") ? value : null;
 }
 
-/** `messageTemplate` is a Business Profile's own override (Settings →
- * Business Profiles → Email Message Template), with `{clientName}`/
- * `{companyName}` placeholders substituted — falls back to this
- * built-in default when the profile has none set. */
-export function buildDefaultMessage(clientName: string, companyName: string, messageTemplate?: string | null): string {
-  const name = clientName || "there";
-  if (messageTemplate && messageTemplate.trim()) {
-    return messageTemplate.replaceAll("{clientName}", name).replaceAll("{companyName}", companyName);
-  }
-  return `Hi ${name},\n\nThank you for the opportunity to work with you. Please find your proposal attached, and you can also view it online using the button in this email.\n\nIf you have any questions or would like to move forward, just sign the proposal by clicking the link.\n\nBest regards,\n${companyName}`;
-}
-
 type SendState =
   | { status: "idle" }
   | { status: "sending" }
   | { status: "success"; note?: string }
   | { status: "error"; message: string };
 
-export function EmailCustomerModal({
-  open,
+export function EmailCustomerModal({ open, ...props }: EmailCustomerModalProps) {
+  // Mounted only while open, so each opening starts fresh. On the body, so a
+  // panel it was opened from can't clip or cover it.
+  return open ? createPortal(<EmailDialog {...props} />, document.body) : null;
+}
+
+type Draft = { subject: string; message: string };
+
+function EmailDialog({
   onClose,
   onSent,
   estimateId,
-  estimateNumber,
   clientName,
   clientEmail,
   companyName,
   fromEmail,
   hasPortalLink,
-  messageTemplate,
+  messages = null,
+  loadError = null,
   invoice = null,
-}: EmailCustomerModalProps) {
-  const defaultSubject = invoice ? `Invoice ${invoice.number} from ${companyName}` : `Your Proposal from ${companyName} — #${estimateNumber}`;
-  const defaultMessage = invoice
-    ? defaultInvoiceMessage(clientName, companyName, invoice.total, invoice.due)
-    : buildDefaultMessage(clientName, companyName, messageTemplate);
-  const [to, setTo] = useState(clientEmail ?? "");
-  const [subject, setSubject] = useState(defaultSubject);
-  const [message, setMessage] = useState(defaultMessage);
+}: Omit<EmailCustomerModalProps, "open">) {
+  // Null until staff type or choose, so details that load late still fill in.
+  const [typedTo, setTo] = useState<string | null>(null);
+  const [picked, setPicked] = useState<EstimateMessageKind | null>(null);
+  // Kept per message type: switching away and back loses nothing.
+  const [edits, setEdits] = useState<Partial<Record<EstimateMessageKind | "invoice", Partial<Draft>>>>({});
   const [state, setState] = useState<SendState>({ status: "idle" });
-  const dialogRef = useDialog(open, onClose);
+  // What was sent stays on screen: sending changes which message fits next.
+  const [sent, setSent] = useState<Draft | null>(null);
+  const dialogRef = useDialog(true, onClose);
 
-  // Reset to fresh defaults every time the modal is (re)opened, so a
-  // previous send's success/error state never lingers into the next one.
-  useEffect(() => {
-    if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTo(clientEmail ?? "");
-      setSubject(defaultSubject);
-      setMessage(defaultMessage);
-      setState({ status: "idle" });
-    }
-  }, [open, clientEmail, defaultSubject, defaultMessage]);
-
-  if (!open) return null;
+  const choice = messages?.find((m) => m.kind === picked) ?? messages?.[0] ?? null;
+  const loading = !invoice && !choice;
+  const draftKey = invoice ? "invoice" : choice?.kind ?? "proposal";
+  const written: Draft = invoice
+    ? { subject: `Invoice ${invoice.number} from ${companyName}`, message: defaultInvoiceMessage(clientName, companyName, invoice.total, invoice.due) }
+    : { subject: choice?.subject ?? "", message: choice?.message ?? "" };
+  const { subject, message } = sent ?? { ...written, ...edits[draftKey] };
+  const edit = (change: Partial<Draft>) => setEdits((prev) => ({ ...prev, [draftKey]: { ...prev[draftKey], ...change } }));
+  const to = typedTo ?? clientEmail ?? "";
+  const done = state.status === "success";
 
   const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
-  const canSend = emailLooksValid && subject.trim().length > 0 && message.trim().length > 0 && hasPortalLink && state.status !== "sending";
+  const canSend = emailLooksValid && subject.trim().length > 0 && message.trim().length > 0 && !loading && hasPortalLink && state.status !== "sending";
 
   async function handleSend() {
     setState({ status: "sending" });
@@ -130,6 +126,7 @@ export function EmailCustomerModal({
         setState({ status: "error", message: data.error || "Failed to send the email." });
         return;
       }
+      setSent({ subject, message });
       setState({ status: "success", note: typeof data.message === "string" ? data.message : undefined });
       onSent?.();
     } catch {
@@ -139,8 +136,8 @@ export function EmailCustomerModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={invoice ? "Send invoice" : "Email customer"} tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-y-auto rounded-xl bg-card shadow-xl outline-none">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={invoice ? "Send invoice" : "Email customer"} tabIndex={-1} className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-card shadow-xl outline-none">
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4 max-sm:py-3">
           <div className="flex items-center gap-2">
             <Mail className="size-4 text-primary" />
             <h2 className="text-sm font-semibold text-foreground">{invoice ? `Send invoice ${invoice.number}` : "Email Customer"}</h2>
@@ -150,7 +147,7 @@ export function EmailCustomerModal({
           </button>
         </div>
 
-        <div className="space-y-3 px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
           {!hasPortalLink && (
             <div className="flex items-start gap-2 rounded-lg border border-[var(--doc-notice-line)] bg-[var(--doc-notice)] p-3 text-xs text-[var(--doc-notice-text)]">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -166,6 +163,10 @@ export function EmailCustomerModal({
             </span>
           </div>
 
+          {loading ? (
+            loadError ? <p role="alert" className="text-sm text-destructive">{loadError}</p> : <SkeletonLines rows={6} />
+          ) : (
+          <>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="email-to">
               To
@@ -174,12 +175,32 @@ export function EmailCustomerModal({
               id="email-to"
               type="email"
               value={to}
+              readOnly={done}
               onChange={(e) => setTo(e.target.value)}
               placeholder="customer@example.com"
               className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
             {!clientEmail && <p className="mt-1 text-xs text-muted-foreground">No email on file for this client — enter one manually.</p>}
           </div>
+
+          {!done && messages && choice && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="email-kind">
+                Message type
+              </label>
+              <select
+                id="email-kind"
+                value={choice.kind}
+                onChange={(e) => setPicked(e.target.value as EstimateMessageKind)}
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+              >
+                {messages.map((m) => (
+                  <option key={m.kind} value={m.kind}>{m.label}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-muted-foreground">{choice.why}</p>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="email-subject">
@@ -189,7 +210,8 @@ export function EmailCustomerModal({
               id="email-subject"
               type="text"
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              readOnly={done}
+              onChange={(e) => edit({ subject: e.target.value })}
               className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
@@ -201,8 +223,9 @@ export function EmailCustomerModal({
             <textarea
               id="email-message"
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={7}
+              readOnly={done}
+              onChange={(e) => edit({ message: e.target.value })}
+              rows={invoice ? 7 : 11}
               className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
             <p className="mt-1 text-xs text-muted-foreground">
@@ -211,7 +234,12 @@ export function EmailCustomerModal({
                 : "The proposal PDF is attached automatically, and a link to view it online is added below your message."}
             </p>
           </div>
+          </>
+          )}
+        </div>
 
+        {/* Below the scrolling part with the buttons, so the result and Send are always in view. */}
+        <div className="shrink-0 space-y-3 border-t border-border px-5 py-4 max-sm:py-3">
           {state.status === "error" && (
             <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -227,9 +255,7 @@ export function EmailCustomerModal({
               </div>
             </div>
           )}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-4">
+          <div className="flex items-center justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-input px-3 py-1.5 max-lg:min-h-11 text-xs font-medium text-foreground hover:bg-muted">
             {state.status === "success" ? "Close" : "Cancel"}
           </button>
@@ -244,6 +270,7 @@ export function EmailCustomerModal({
               {state.status === "sending" ? "Sending…" : invoice ? "Send invoice" : "Send Email"}
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>
