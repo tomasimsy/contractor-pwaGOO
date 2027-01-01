@@ -45,7 +45,6 @@ import { SkeletonLines } from "@/components/ui/Skeleton";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { ActionMenu, type MenuAction } from "@/components/ui/ActionMenu";
 import { useBeside } from "@/components/ui/Drawer";
-import { useDialog } from "@/components/ui/useDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
@@ -158,14 +157,17 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
 
   const [isLineItemsOpen, setIsLineItemsOpen] = useState(true);
   const [changeOrdersOpen, setChangeOrdersOpen] = useState(true);
-  /** The open side panel, or null for the estimate on its own. */
-  const [panel, setPanel] = useState<PanelKey | null>(null);
+  const beside = useBeside();
+  /** The panel the person picked, null once they close it. Until they pick,
+   * Customer is open beside the page; a narrow screen shows the estimate. */
+  const [picked, setPicked] = useState<PanelKey | null>();
+  const panel = picked === undefined && beside ? "customer" : (picked ?? null);
   // A panel loads its data the first time it is opened, then stays mounted
   // (hidden) so its refs keep working and nothing half-typed is lost.
   const [opened, setOpened] = useState<Partial<Record<PanelKey, true>>>({});
-  function showPanel(key: PanelKey | null) {
-    setPanel(key);
-    if (key) setOpened((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  function showPanel(key: PanelKey | null | undefined) {
+    setPicked(key);
+    setOpened((prev) => ({ ...prev, ...(panel && { [panel]: true }), ...(key && { [key]: true }) }));
     // Kept in the address so Back from an invoice returns to the same panel.
     const url = new URL(window.location.href);
     if (key) url.searchParams.set("panel", key);
@@ -175,12 +177,20 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search).get("panel");
     const found = PANELS.find((p) => p.key === asked);
+    if (!found) return;
     // One-time read of the address, which the server render can't see.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (found) showPanel(found.key);
+    setPicked(found.key);
+    setOpened({ [found.key]: true });
   }, []);
-  const beside = useBeside();
-  const sidePanelRef = useDialog(panel !== null && beside, () => setPanel(null), { modal: false });
+  const sidePanelRef = useRef<HTMLElement>(null);
+  /** Folds the side panel into its four lines, or opens it from one of them.
+   * The button just used is gone afterwards, so focus moves along. */
+  function foldPanel(key: PanelKey | null) {
+    const from = panel;
+    flushSync(() => showPanel(key));
+    sidePanelRef.current?.querySelector<HTMLElement>(key ? '[role="tab"][aria-selected="true"]' : `[data-row="${from}"]`)?.focus({ preventScroll: true });
+  }
   /** Which part of the Money panel is showing. */
   const [moneyTab, setMoneyTab] = useState<(typeof MONEY_TABS)[number]["key"]>("invoice");
   // The Expenses and Job cost tabs load their figures the first time they are opened.
@@ -916,7 +926,7 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
           tabs={PAGE_TABS}
           value={panel ?? "estimate"}
           onChange={(key) => {
-            showPanel(key === "estimate" ? null : key);
+            showPanel(key === "estimate" ? undefined : key);
             window.scrollTo({ top: 0 });
           }}
           panelId={panelId}
@@ -1088,14 +1098,13 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
             above it, hence the raise while one is open. */}
         <aside
           ref={sidePanelRef}
-          tabIndex={-1}
           aria-label="Customer, crew, money and notes"
-          className={`min-w-0 outline-none has-[[aria-modal=true]]:z-50 xl:sticky xl:top-[calc(3.5rem+3.25rem+1.5rem)] ${panel ? "xl:max-h-[calc(100dvh-8.25rem)] xl:overflow-y-auto xl:overscroll-contain xl:border-l xl:border-[var(--doc-line)] xl:pl-6 xl:pr-1" : "max-xl:hidden"}`}
+          className={`min-w-0 has-[[aria-modal=true]]:z-50 xl:sticky xl:top-[calc(3.5rem+3.25rem+1.5rem)] ${panel ? "xl:max-h-[calc(100dvh-8.25rem)] xl:overflow-y-auto xl:overscroll-contain xl:border-l xl:border-[var(--doc-line)] xl:pl-6 xl:pr-1" : "max-xl:hidden"}`}
         >
           <ul className={`border-t border-[var(--doc-line)] max-xl:hidden ${panel ? "hidden" : ""}`}>
             {statusRows.map((row) => (
               <li key={row.key} className="border-b border-[var(--doc-line)]">
-                <button type="button" onClick={() => showPanel(row.key)} className="group block w-full py-3 text-left">
+                <button type="button" data-row={row.key} onClick={() => foldPanel(row.key)} className="group block w-full py-3 text-left">
                   <span className="flex items-center justify-between text-xs text-[var(--doc-muted)]">
                     {PANELS.find((p) => p.key === row.key)?.label}
                     <ChevronRight aria-hidden="true" className="size-4 group-hover:text-[var(--doc-ink)]" />
@@ -1115,10 +1124,10 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
 
           <div className={`sticky top-0 z-10 flex items-center gap-4 border-b border-[var(--doc-line)] bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))] max-xl:hidden ${panel ? "" : "hidden"}`}>
             <UnderlineTabs label="Job details" tabs={PANELS} value={panel ?? "customer"} onChange={showPanel} panelId={panelId} className="-mb-px flex-1 border-b-0" />
-            <button type="button" onClick={() => setPanel(null)} className={`${TEXT_BUTTON} text-[var(--doc-accent-strong)]`}>Close</button>
+            <button type="button" onClick={() => foldPanel(null)} className={`${TEXT_BUTTON} text-[var(--doc-accent-strong)]`}>Close</button>
           </div>
 
-          {opened.customer && (
+          {(opened.customer || panel === "customer") && (
             <div id={panelId("customer")} role="tabpanel" aria-label="Customer" className={`divide-y divide-[var(--doc-line)] *:py-4 *:first:pt-0 xl:*:first:pt-4 ${panel === "customer" ? "" : "hidden"}`}>
               <section>
                 <div className="flex items-center justify-between gap-3">
@@ -1129,7 +1138,12 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
                   <button
                     type="button"
                     aria-expanded={showSignatureModal}
-                    onClick={() => { setSignatureNotice(null); setShowSignatureModal(!showSignatureModal); }}
+                    onClick={() => {
+                      // Picked from here on, so turning a tablet mid-signature keeps the pad.
+                      showPanel("customer");
+                      setSignatureNotice(null);
+                      setShowSignatureModal(!showSignatureModal);
+                    }}
                     className={NEUTRAL_BTN_SM}
                   >
                     {showSignatureModal ? "Close" : estimate.signature ? "Manage signature" : "Sign here"}
