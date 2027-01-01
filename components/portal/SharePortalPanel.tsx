@@ -45,7 +45,8 @@ export function SharePortalPanel({
   clientEmail: string | null;
   documentLabel: string;
   companyName?: string | null;
-  /** Adds an Email button first, as the main one. */
+  /** Adds an Email button first. Every button is plain then: the page that
+   * passes this already has its one green button. */
   onEmail?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -72,7 +73,7 @@ export function SharePortalPanel({
       {/* Action buttons - super compact */}
       <div className={`grid gap-1 ${onEmail ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
         {onEmail && (
-          <button type="button" onClick={onEmail} className={PRIMARY_BTN_SM}>
+          <button type="button" onClick={onEmail} className={NEUTRAL_BTN_SM}>
             <Mail className="size-2.5" /> Email
           </button>
         )}
