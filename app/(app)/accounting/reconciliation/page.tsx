@@ -1,6 +1,9 @@
 "use client";
 
 /**
+ * Bank reconciliation. First the quick way: type the bank balance, get
+ * Match or Off by $X (BankBalanceCheck). Below it, the detailed way:
+ *
  * Bank statement CSV reconciliation — upload a CSV export (no bank
  * connection required), confirm/correct which columns are Date/
  * Description/Amount (or Debit+Credit), then match it against real
@@ -15,14 +18,15 @@
  * reconcile()'s own unmatched output — lib/bankReconciliationReview.ts
  * — it never changes what reconcile() decided was a match.
  *
- * Nothing here is persisted: no new table, no "cleared" flag saved
+ * Nothing in the CSV part is persisted: no new table, no "cleared" flag saved
  * anywhere. Each run is a fresh comparison against the live register,
  * same as the /accounting page's own numbers.
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Upload, CheckCircle2, AlertTriangle, XCircle, FileWarning } from "lucide-react";
+import { ArrowLeft, CheckCircle2, AlertTriangle, XCircle, FileWarning } from "lucide-react";
 import { PageContainer } from "@/components/ui/PageContainer";
+import { BankBalanceCheck } from "@/components/accounting/BankBalanceCheck";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { HOW_IT_WORKS } from "@/lib/howItWorks";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -142,7 +146,7 @@ function ReconciliationContent() {
     <PageContainer>
       <PageHeader
         title="Bank Reconciliation"
-        description="Upload a bank statement CSV and match it against your recorded payments and expenses. No bank account connection required."
+        description="Type your bank balance and see if it matches the app."
         howItWorks={HOW_IT_WORKS.reconciliation}
         actions={
           <div className="flex items-center gap-3">
@@ -153,10 +157,11 @@ function ReconciliationContent() {
         }
       />
 
+      {step === "upload" && companyId && <BankBalanceCheck companyId={companyId} />}
+
       {step === "upload" && (
-        <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
-          <Upload className="mx-auto size-8 text-muted-foreground" />
-          <h2 className="mt-3 text-sm font-semibold text-foreground">Upload a bank statement CSV</h2>
+        <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center sm:p-8">
+          <h2 className="text-sm font-semibold text-foreground">Or compare every line with a bank file</h2>
           <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
             Export a CSV from your bank&apos;s website (checking/savings account activity) and upload it here. Nothing is
             uploaded to a server or saved — it&apos;s read in your browser only.

@@ -27,6 +27,8 @@ import { createSupabaseCompanyProfileService } from "@/lib/services/supabase/com
 import { createSupabaseEmailAutomationService } from "@/lib/services/supabase/emailAutomationService";
 import { createCpaPackageService } from "@/lib/services/cpaPackageService";
 import { createReconciliationCashFlowAdapter } from "@/lib/services/reconciliationCashFlowAdapter";
+import { createSupabaseBankBalanceService } from "@/lib/services/supabase/bankBalanceService";
+import type { BankBalanceService } from "@/lib/services/bankBalance";
 import { createBankReconciliationService } from "@/lib/services/bankReconciliationService";
 import { createFinancialEngine } from "@/lib/services";
 import type { ClientService } from "@/lib/services/clientService";
@@ -129,6 +131,7 @@ export interface AppServices {
    * never the abandoned in-memory ledger stack — see that adapter's
    * header. The matching algorithm itself is untouched. */
   bankReconciliationService: BankReconciliationService;
+  bankBalanceService: BankBalanceService;
   auditService: AuditService;
   /** Staff devices subscribed to Web Push — see lib/push/sendPush.ts
    * (the "estimate signed" notification) and the enable/disable toggle
@@ -268,7 +271,8 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     // FinancialEngine's committed-cost model into a report a CPA relies
     // on for what was actually paid.
     const cpaPackageService = createCpaPackageService({ expenseService, paymentService, invoiceService, projectService, clientService, listEmployeeWages, changeOrderService });
-    const reconciliationCashFlowAdapter = createReconciliationCashFlowAdapter({ paymentService, expenseService });
+    const bankBalanceService = createSupabaseBankBalanceService(supabase);
+    const reconciliationCashFlowAdapter = createReconciliationCashFlowAdapter({ bankBalanceService });
     const bankReconciliationService = createBankReconciliationService({ financialStatementsService: reconciliationCashFlowAdapter });
 
     return {
@@ -304,6 +308,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
       companyProfileService,
       emailAutomationService,
       cpaPackageService,
+      bankBalanceService,
       bankReconciliationService,
       pushSubscriptionService,
       estimateWorkflow,

@@ -404,6 +404,11 @@ function AccountingContent() {
         ))}
       </div>
 
+      <p className="-mt-2 mb-5 text-xs text-muted-foreground">
+        Does your bank agree?{" "}
+        <Link href="/accounting/reconciliation" className="tap-area font-medium text-primary hover:underline">Check my bank balance</Link>
+      </p>
+
       {/* ---------- 2. TRANSACTIONS ---------- */}
       <Section
         title="Transactions"
