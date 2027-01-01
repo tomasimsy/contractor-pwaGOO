@@ -24,9 +24,9 @@ export function createSupabaseBankBalanceService(supabase: SupabaseClient): Bank
       return data ? toPoint(data) : null;
     },
 
-    async save(companyId, balance) {
+    async save(companyId, balance, asOf = businessDateString()) {
       const { data, error } = await supabase
-        .from("bank_balance_checks").insert({ company_id: companyId, balance, as_of: businessDateString() }).select(POINT).single();
+        .from("bank_balance_checks").insert({ company_id: companyId, balance, as_of: asOf }).select(POINT).single();
       if (error) throw new Error(`Couldn't save your bank balance: ${error.message}`);
       return toPoint(data);
     },

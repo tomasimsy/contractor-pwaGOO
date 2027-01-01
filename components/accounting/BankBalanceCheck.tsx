@@ -28,6 +28,8 @@ export function BankBalanceCheck({ companyId }: { companyId: string }) {
   // undefined = still loading, null = never saved one.
   const [start, setStart] = useState<BankBalancePoint | null | undefined>(undefined);
   const [text, setText] = useState("");
+  // First balance only: the day it is for, so a year can start from Dec 31.
+  const [day, setDay] = useState(() => businessDateString());
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [saved, setSaved] = useState<BankBalancePoint | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,9 +57,9 @@ export function BankBalanceCheck({ companyId }: { companyId: string }) {
     }
   }
 
-  const startFrom = (balance: number) =>
+  const startFrom = (balance: number, asOf?: string) =>
     run(async () => {
-      const point = await bankBalanceService.save(companyId, balance);
+      const point = await bankBalanceService.save(companyId, balance, asOf);
       setStart(point);
       setAnswer(null);
       setSaved(point);
@@ -69,7 +71,10 @@ export function BankBalanceCheck({ companyId }: { companyId: string }) {
     const typed = parseBalance(text);
     if (typed === null) return setError("Type your balance as a number, like 12450.75.");
     setSaved(null);
-    if (start === null) return void startFrom(typed);
+    if (start === null) {
+      if (!day || day > businessDateString()) return setError("Pick today or an earlier day.");
+      return void startFrom(typed, day);
+    }
     void run(async () => {
       const moves = await bankBalanceService.listMoves(
         companyId,
@@ -89,10 +94,10 @@ export function BankBalanceCheck({ companyId }: { companyId: string }) {
   return (
     <section className="mb-6 rounded-xl border border-border bg-card p-4 sm:p-5">
       <form onSubmit={check}>
-        <label htmlFor="bank-balance" className="text-sm font-semibold text-foreground">What does your bank show today?</label>
+        <label htmlFor="bank-balance" className="text-sm font-semibold text-foreground">{start === null ? "What is your starting bank balance?" : "What does your bank show today?"}</label>
         <p className="mt-1 text-xs text-muted-foreground">
           {start === undefined ? (error ? "Your last balance didn't load." : "Loading your last balance…")
-            : start === null ? "First time: this number is your starting point. Matching begins with the next one."
+            : start === null ? "To start the new year, use the ending balance from your Dec 31 statement and pick Dec 31."
             : `Counting from ${money(start.balance)} on ${displayDate(start.asOf)}.`}
         </p>
         <div className="mt-3 flex max-w-md gap-2">
@@ -116,13 +121,25 @@ export function BankBalanceCheck({ companyId }: { companyId: string }) {
             </Button>
           )}
         </div>
+        {start === null && (
+          <label className="mt-3 flex max-w-md items-center gap-3 text-sm text-muted-foreground">
+            Balance at the end of
+            <input
+              type="date"
+              value={day}
+              max={businessDateString()}
+              onChange={(e) => { setDay(e.target.value); setError(null); }}
+              className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+            />
+          </label>
+        )}
       </form>
 
       <div aria-live="polite">
         {error && <p className="mt-3 text-xs text-danger">{error}</p>}
         {saved && (
           <p className="mt-4 text-sm text-foreground">
-            <span className="font-semibold text-success">Saved.</span> Next time, type your balance and the app tells you if it matches.
+            <span className="font-semibold text-success">Saved.</span> Next time, type today&apos;s balance and the app tells you if it matches.
           </p>
         )}
         {answer && (

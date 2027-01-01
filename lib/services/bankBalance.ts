@@ -24,7 +24,7 @@ export interface BankMove {
 /** A bank balance the app and the owner agreed on. The newest is where counting starts. */
 export interface BankBalancePoint {
   balance: number;
-  /** Business day it was typed. */
+  /** Business day the balance is for. Earlier than savedAt = that day's ending balance. */
   asOf: string;
   savedAt: string;
 }
@@ -42,7 +42,8 @@ export interface BankBalanceResult {
 
 export interface BankBalanceService {
   latest(companyId: string): Promise<BankBalancePoint | null>;
-  save(companyId: string, balance: number): Promise<BankBalancePoint>;
+  /** `asOf` is a past day for a statement's ending balance; today when left out. */
+  save(companyId: string, balance: number, asOf?: string): Promise<BankBalancePoint>;
   /** Everything that moved the bank account from `from` to `to`, both inclusive. */
   listMoves(companyId: string, from: string, to: string): Promise<BankMove[]>;
 }
@@ -104,7 +105,9 @@ export function toBankMoves(rows: { payments: PaymentMoveRow[]; expenses: Expens
 /** `moves` may reach back before the start: those are only used for the clue. */
 export function compareBalance(start: BankBalancePoint, moves: BankMove[], typed: number): BankBalanceResult {
   const savedAt = Date.parse(instant(start.savedAt));
-  const counts = (m: BankMove) => m.date > start.asOf || (m.date === start.asOf && Date.parse(m.enteredAt) > savedAt);
+  // A past day's ending balance already holds everything from that day.
+  const typedSameDay = businessDateString(new Date(savedAt)) === start.asOf;
+  const counts = (m: BankMove) => m.date > start.asOf || (typedSameDay && m.date === start.asOf && Date.parse(m.enteredAt) > savedAt);
   const counted = moves.filter(counts);
   const moneyIn = cents(counted.reduce((s, m) => s + Math.max(m.amount, 0), 0));
   const moneyOut = cents(counted.reduce((s, m) => s + Math.max(-m.amount, 0), 0));

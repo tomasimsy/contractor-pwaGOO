@@ -48,6 +48,11 @@ describe("compareBalance", () => {
     const r = compareBalance(start, [mv(-20, "2026-12-10", "2026-12-10T14:00:00Z"), mv(-30, "2026-12-10", "2026-12-10T16:00:00+00:00"), mv(-99, "2026-12-09")], 970);
     expect(r.matches).toBe(true);
   });
+  test("a past day's ending balance already holds that whole day", () => {
+    const yearEnd = { balance: 1000, asOf: "2026-12-31", savedAt: "2027-01-04T15:00:00Z" };
+    const r = compareBalance(yearEnd, [mv(-40, "2026-12-31", "2027-01-05T12:00:00Z"), mv(-60, "2027-01-01"), mv(500, "2027-01-02")], 1440);
+    expect(r).toMatchObject({ matches: true, moneyIn: 500, moneyOut: 60 });
+  });
   test("names the one record that hasn't reached the bank", () => {
     const r = compareBalance(start, [mv(-86.4, "2026-12-12"), mv(200, "2026-12-11")], 1200);
     expect(r.difference).toBe(86.4);

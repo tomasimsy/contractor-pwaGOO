@@ -496,7 +496,7 @@ export const HOW_IT_WORKS = {
       {
         label: "Bank balance",
         steps: [
-          { title: "First time", detail: "Type what your bank shows today. That is your starting point." },
+          { title: "First time", detail: "Type your starting balance and its date. For a new year, that is the ending balance on your Dec 31 statement." },
           { title: "Next time", detail: "Type the new balance. The app adds money in, takes off money out, and says Match or Off by how much." },
           { title: "If it's off", detail: "Find what is missing, or start fresh from your number. Checks not cashed yet, cash and bank fees can cause it." },
         ],
