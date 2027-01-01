@@ -12,7 +12,7 @@
  * the same sms: link as the main app's SMS button.
  */
 import { useEffect, useState } from "react";
-import { buildDefaultMessage } from "@/components/estimates/EmailCustomerModal";
+import { buildDefaultMessage } from "@/lib/email/estimateMessage";
 import { normalizePhone, buildSmsHref } from "@/components/portal/SharePortalPanel";
 import { useEstimateContext, portalUrlFor, smsBodyFor } from "./useEstimateContext";
 import { money, PILL_DARK } from "./fieldUi";

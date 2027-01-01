@@ -18,15 +18,16 @@ import { formatMoney } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
-import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { CLOSABLE_ESTIMATE_STATUSES, isQuietEstimate, lineItemsToScopeLines } from "@/lib/services/estimateService";
+import { EstimateCustomerPanel, type SignatureNotice } from "@/components/estimates/EstimateCustomerPanel";
 import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
-import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
+import { estimateMessages } from "@/lib/email/estimateMessage";
 import {
   listEmailsForEstimate,
   getBestEmailStatus,
   EMAIL_STATUS_DOT_LABEL,
-  type EstimateEmailStatus,
+  type EstimateEmailRecord,
 } from "@/lib/email/emailTracking";
 import { markEstimateSent } from "@/lib/services/estimateWorkflow";
 import { STATUS_LABEL, STATUS_TEXT, isUnsignedInvoiced, shownStatus } from "@/components/estimates/estimateStatus";
@@ -50,8 +51,7 @@ import { Modal } from "@/components/ui/Modal";
 import { buttonClass } from "@/components/ui/Button";
 import { CompletedBanner, DOC_BUTTON, DOC_BUTTON_TEAL } from "@/components/ui/DocKit";
 import { useServices } from "@/components/providers/ServicesProvider";
-import { SignaturePad } from "@/components/estimates/SignaturePad";
-import { SharePortalPanel, normalizePhone, buildSmsHref } from "@/components/portal/SharePortalPanel";
+import { normalizePhone, buildSmsHref } from "@/components/portal/SharePortalPanel";
 import {
   ProjectExpensesPanel,
   type ProjectExpensesPanelRef,
@@ -62,7 +62,7 @@ import { isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { EstimateInvoicePrompt, type EstimateInvoicePromptRef } from "@/components/estimates/EstimateInvoicePrompt";
 import { InvoicePaymentsPanel, type InvoicePaymentsPanelRef } from "@/components/payments/InvoicePaymentsPanel";
 import { EstimateProfitSummaryCard } from "@/components/shared/EstimateProfitSummaryCard";
-import { NEUTRAL_BTN_SM, TAG_PILL } from "@/components/estimates/cardTheme";
+import { TAG_PILL } from "@/components/estimates/cardTheme";
 import { RoofAreaSummaryCard, ROOF_AREA_ROW_GRID } from "@/components/estimates/RoofAreaSummaryCard";
 import { SubAgentTabsPanel, type SubAgentTabsPanelRef } from "@/components/estimates/SubAgentTabsPanel";
 import { FieldStatusLine, tapTime } from "@/components/estimates/FieldStatusLine";
@@ -239,7 +239,8 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   /** Furthest-along status across every email sent for this estimate —
    * drives the color-coded dot on the header's Email button. Null
    * means nothing sent yet (no dot). See getBestEmailStatus. */
-  const [emailStatus, setEmailStatus] = useState<EstimateEmailStatus | null>(null);
+  const [emails, setEmails] = useState<EstimateEmailRecord[]>([]);
+  const emailStatus = getBestEmailStatus(emails);
   /** For resolving this company's own override of the estimate's
    * Terms & Conditions template (lib/estimateTerms.ts). Null until
    * loaded; the Terms section falls back to the built-in default in
@@ -310,8 +311,6 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   // "Editable PDF copy" share link (app/estimate-copy/[token]): minted on
   // demand, never stored. The recipient edits text in their own browser
   // and saves a PDF; nothing is written back to this estimate.
-  const [copyLinkState, setCopyLinkState] = useState<"idle" | "working" | "copied" | "error">("idle");
-  const [copyLinkUrl, setCopyLinkUrl] = useState<string | null>(null);
   /** "Mark Project Complete" — confirm-then-call-changeStatus, same
    * shape as the Archive action on the Project detail page. Never
    * fires automatically from a signature or invoice event; the whole
@@ -340,7 +339,7 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
    * refusing to remove a signature put its explanation ~2,600px above
    * the user's viewport, so clicking "Remove signature" looked like it
    * silently did nothing. Measured live, not guessed. */
-  const [signatureNotice, setSignatureNotice] = useState<{ tone: "error" | "success"; message: string } | null>(null);
+  const [signatureNotice, setSignatureNotice] = useState<SignatureNotice | null>(null);
   const [signatureBusy, setSignatureBusy] = useState(false);
 
   /** Delete confirmation — replaces window.prompt, which some browsers
@@ -409,7 +408,7 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
   useEffect(() => {
     let cancelled = false;
     listEmailsForEstimate(supabase, estimateId).then((rows) => {
-      if (!cancelled) setEmailStatus(getBestEmailStatus(rows));
+      if (!cancelled) setEmails(rows);
     });
     return () => {
       cancelled = true;
@@ -1129,128 +1128,27 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
 
           {(opened.customer || panel === "customer") && (
             <div id={panelId("customer")} role="tabpanel" aria-label="Customer" className={`divide-y divide-[var(--doc-line)] *:py-4 *:first:pt-0 xl:*:first:pt-4 ${panel === "customer" ? "" : "hidden"}`}>
-              <section>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className={`break-words ${PANEL_HEADING}`}>{client?.name ?? "No client attached"}</h2>
-                    <p className="text-xs text-[var(--doc-muted)]">{signedOn ? `Signed ${signedOn}` : "Not signed"}</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-expanded={showSignatureModal}
-                    onClick={() => {
-                      // Picked from here on, so turning a tablet mid-signature keeps the pad.
-                      showPanel("customer");
-                      setSignatureNotice(null);
-                      setShowSignatureModal(!showSignatureModal);
-                    }}
-                    className={NEUTRAL_BTN_SM}
-                  >
-                    {showSignatureModal ? "Close" : estimate.signature ? "Manage signature" : "Sign here"}
-                  </button>
-                </div>
-                {showSignatureModal && (
-                  <div className="mt-3">
-                    {signatureNotice && (
-                      <div
-                        role="status"
-                        className={`mb-2 rounded border px-2 py-1 text-xs ${
-                          signatureNotice.tone === "error"
-                            ? "border-[var(--doc-danger)]/30 bg-[var(--doc-danger-tint)] text-[var(--doc-danger)]"
-                            : "border-[var(--doc-line)] bg-[var(--doc-tint)] text-[var(--doc-muted)]"
-                        }`}
-                      >
-                        {signatureNotice.message}
-                      </div>
-                    )}
-                    <div className={signatureBusy ? "pointer-events-none opacity-60" : ""}>
-                      <SignaturePad
-                        existingSignature={estimate.signature}
-                        onSave={handleSignature}
-                        onRemove={handleRemoveSignature}
-                        resignBlockedReason={
-                          Object.values(paidTotalByInvoice).some((paid) => paid > 0)
-                            ? "A payment is recorded on this estimate's invoice, so the signature can't be replaced. Void or refund the payment first."
-                            : null
-                        }
-                        resignNote="Saving replaces the current signature. An unpaid invoice is archived and a new one is made from this estimate."
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <section>
-                <h2 className={`mb-2 ${PANEL_HEADING}`}>Customer link</h2>
-                {portalUrl ? (
-                  <SharePortalPanel
-                    portalUrl={portalUrl}
-                    clientName={client?.name ?? null}
-                    clientPhone={client?.phone ?? null}
-                    clientEmail={client?.email ?? null}
-                    documentLabel="estimate"
-                    onEmail={() => setEmailModalOpen(true)}
-                  />
-                ) : (
-                  <p className="text-xs text-[var(--doc-muted)]">No customer link yet. Open Edit and save to create one.</p>
-                )}
-                {/* A text or a paper copy: the app can't see it arrive. */}
-                {status === "draft" && !panelsLoading && (
-                  <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[var(--doc-muted)]">
-                    <span>Texted it or handed it over?</span>
-                    <button type="button" onClick={handleMarkSent} className={NEUTRAL_BTN_SM}>Mark as sent</button>
-                  </div>
-                )}
-              </section>
-
-              {/* Editable PDF copy: a separate link from the portal. Whoever
-                  opens it can change any text and save their own PDF; it can't
-                  sign or approve, and edits never reach this estimate. */}
-              <section>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className={PANEL_HEADING}>Editable PDF copy</h2>
-                  <div className="flex shrink-0 gap-1">
-                    <button
-                      type="button"
-                      disabled={copyLinkState === "working"}
-                      onClick={async () => {
-                        setCopyLinkState("working");
-                        try {
-                          const res = await fetch(`/api/estimates/${estimate.id}/editable-link`, { method: "POST" });
-                          const body = await res.json();
-                          if (!res.ok || !body.path) throw new Error(body.error || "failed");
-                          const url = `${portalOrigin}${body.path}`;
-                          setCopyLinkUrl(url);
-                          try { await navigator.clipboard.writeText(url); } catch { /* link still shown below */ }
-                          setCopyLinkState("copied");
-                          window.setTimeout(() => setCopyLinkState((s) => (s === "copied" ? "idle" : s)), 2500);
-                        } catch {
-                          setCopyLinkState("error");
-                        }
-                      }}
-                      className={NEUTRAL_BTN_SM}
-                    >
-                      {copyLinkState === "copied" ? <Check className="size-2.5" /> : <Copy className="size-2.5" />}
-                      <span>{copyLinkState === "working" ? "Creating…" : copyLinkState === "copied" ? "Copied" : "Copy link"}</span>
-                    </button>
-                    {copyLinkUrl && (
-                      <a href={copyLinkUrl} target="_blank" rel="noreferrer" className={NEUTRAL_BTN_SM}>
-                        <ExternalLink className="size-2.5" /> Open
-                      </a>
-                    )}
-                  </div>
-                </div>
-                <p className="mt-1.5 text-xs leading-snug text-[var(--doc-muted)]">
-                  {copyLinkState === "error"
-                    ? <span className="text-[var(--doc-danger)]">Couldn&apos;t create the link. Try again.</span>
-                    : "Anyone with this link can change names, phone, email or any text and save their own PDF. Can't sign. Your estimate stays as is. Expires in 30 days."}
-                </p>
-              </section>
-
-              <section>
-                <h2 className={`mb-2 ${PANEL_HEADING}`}>Emails sent</h2>
-                <EmailHistoryPanel key={emailHistoryRefreshKey} estimateId={estimate.id} />
-              </section>
+              <EstimateCustomerPanel
+                estimate={estimate}
+                client={client}
+                portalOrigin={portalOrigin}
+                canMarkSent={status === "draft" && !panelsLoading}
+                emailsKey={emailHistoryRefreshKey}
+                signing={showSignatureModal}
+                onSigningChange={(open) => {
+                  // Picked from here on, so turning a tablet mid-signature keeps the pad.
+                  showPanel("customer");
+                  setSignatureNotice(null);
+                  setShowSignatureModal(open);
+                }}
+                signatureBusy={signatureBusy}
+                signatureNotice={signatureNotice}
+                paid={Object.values(paidTotalByInvoice).some((paid) => paid > 0)}
+                onSign={handleSignature}
+                onRemoveSignature={handleRemoveSignature}
+                onEmail={() => setEmailModalOpen(true)}
+                onMarkSent={handleMarkSent}
+              />
             </div>
           )}
 
@@ -1406,13 +1304,27 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
           setEstimate((prev) => (prev ? { ...prev, status: prev.status === "draft" ? "sent" : prev.status, updatedAt: new Date().toISOString(), closedOutAt: null, closedOutReason: null } : prev));
         }}
         estimateId={estimate.id}
-        estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
         clientName={client?.name ?? ""}
         clientEmail={client?.email ?? null}
         companyName={companySettings?.company_name ?? "Your Company"}
         fromEmail={companySettings?.company_email ?? null}
         hasPortalLink={!!estimate.customerToken}
-        messageTemplate={emailMessageTemplate}
+        messages={
+          !emailModalOpen || panelsLoading
+            ? null
+            : estimateMessages({
+                estimate,
+                invoiced: liveInvoices.length > 0,
+                clientName: client?.name ?? null,
+                companyName: companySettings?.company_name ?? "Your Company",
+                address: property ? formatPropertyAddress(property) : client?.address ?? null,
+                lines: scopeLines,
+                areas: roofingAreas,
+                changeOrders,
+                emails,
+                template: emailMessageTemplate,
+              })
+        }
       />
 
       {invoiceToSend && (
@@ -1427,7 +1339,6 @@ export function EstimateDetail({ estimateId, editBasePath = "/estimates" }: { es
             }).catch(() => {});
           }}
           estimateId={estimate.id}
-          estimateNumber={estimate.estimateNumber ?? estimate.id.slice(0, 8)}
           clientName={client?.name ?? ""}
           clientEmail={client?.email ?? null}
           companyName={companySettings?.company_name ?? "Your Company"}

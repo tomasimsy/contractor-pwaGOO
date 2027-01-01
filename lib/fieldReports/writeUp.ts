@@ -87,8 +87,14 @@ export function checkDraft(input: DefectText, raw: unknown, service: boolean, re
   return out;
 }
 
-export async function writeUp(input: DefectText, service: boolean, apiKey: string, ctx: WriteUpContext = NO_CONTEXT, fetcher: typeof fetch = fetch): Promise<WriteUpResult> {
-  const refs = references(input, ctx.roof?.group);
+export type GroqAnswer = { ok: true; value: unknown } | { ok: false; reason: "limit" | "failed" };
+
+/** One question to Groq, answered as an object with these text fields. Every AI feature shares the free plan's daily limit. */
+export async function askGroq(
+  ask: { name: string; system: string; user: string; fields: string[]; temperature?: number },
+  apiKey: string,
+  fetcher: typeof fetch = fetch,
+): Promise<GroqAnswer> {
   try {
     const res = await fetcher("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -96,21 +102,21 @@ export async function writeUp(input: DefectText, service: boolean, apiKey: strin
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
         model: MODEL,
-        temperature: 0.2,
+        temperature: ask.temperature ?? 0.2,
         reasoning_effort: "low",
         messages: [
-          { role: "system", content: systemPrompt(service, refs, ctx) },
-          { role: "user", content: JSON.stringify(input) },
+          { role: "system", content: ask.system },
+          { role: "user", content: ask.user },
         ],
         response_format: {
           type: "json_schema",
           json_schema: {
-            name: "defect",
+            name: ask.name,
             strict: true,
             schema: {
               type: "object",
-              properties: { title: { type: "string" }, found: { type: "string" }, corrected: { type: "string" } },
-              required: ["title", "found", "corrected"],
+              properties: Object.fromEntries(ask.fields.map((f) => [f, { type: "string" }])),
+              required: ask.fields,
               additionalProperties: false,
             },
           },
@@ -119,14 +125,21 @@ export async function writeUp(input: DefectText, service: boolean, apiKey: strin
     });
     if (res.status === 429) return { ok: false, reason: "limit" };
     if (!res.ok) {
-      console.error("write-up: Groq answered", res.status);
+      console.error(`${ask.name}: Groq answered`, res.status);
       return { ok: false, reason: "failed" };
     }
     const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = checkDraft(input, JSON.parse(body.choices?.[0]?.message?.content ?? "null"), service, refs);
-    return text ? { ok: true, text } : { ok: false, reason: "failed" };
+    return { ok: true, value: JSON.parse(body.choices?.[0]?.message?.content ?? "null") };
   } catch (err) {
-    console.error("write-up failed", err instanceof Error ? err.message : err);
+    console.error(`${ask.name} failed`, err instanceof Error ? err.message : err);
     return { ok: false, reason: "failed" };
   }
+}
+
+export async function writeUp(input: DefectText, service: boolean, apiKey: string, ctx: WriteUpContext = NO_CONTEXT, fetcher: typeof fetch = fetch): Promise<WriteUpResult> {
+  const refs = references(input, ctx.roof?.group);
+  const answer = await askGroq({ name: "defect", system: systemPrompt(service, refs, ctx), user: JSON.stringify(input), fields: ["title", "found", "corrected"] }, apiKey, fetcher);
+  if (!answer.ok) return answer;
+  const text = checkDraft(input, answer.value, service, refs);
+  return text ? { ok: true, text } : { ok: false, reason: "failed" };
 }

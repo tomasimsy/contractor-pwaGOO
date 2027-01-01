@@ -269,12 +269,12 @@ function EstimatesListContent() {
     loadCounts();
   }, [loadCounts]);
 
-  /** Re-reads one row after the drawer invoiced it, without reloading the list. */
-  async function refreshRow(id: string) {
+  /** Re-reads one row after the drawer invoiced or emailed it, without reloading the list. */
+  async function refreshRow(id: string, now: Partial<Row>) {
     forgetKept("estimates");
     loadCounts();
     const [e] = await estimateService.listByIds([id]).catch(() => []);
-    if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total, invoiced: true } : r)));
+    if (e) setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: e.status, total: e.total, ...now } : r)));
   }
 
   // Leaving for an estimate's full page: note where the list was, for the way back.
@@ -639,7 +639,15 @@ function EstimatesListContent() {
     position={openIndex >= 0 ? `${from + openIndex} of ${total}` : null}
     onPrev={canPrev ? () => step(-1) : null}
     onNext={canNext ? () => step(1) : null}
-    onInvoiced={refreshRow}
+    onInvoiced={(id) => refreshRow(id, { invoiced: true })}
+    onChanged={async (id) => {
+      const facts = (await estimateService.factsFor([id]).catch(() => null))?.get(id);
+      await refreshRow(id, { ...facts, closedOutAt: null, closedOutReason: null });
+    }}
+    onEmailed={(id) => {
+      refreshRow(id, { emailed: true, closedOutAt: null, closedOutReason: null });
+      getEmailStatusesForEstimates(supabase, [id]).then((got) => setEmailStatusById((prev) => ({ ...prev, ...got }))).catch(() => {});
+    }}
     onClose={closeDrawer}
   />
 )}

@@ -2,8 +2,9 @@
 
 /**
  * Quick review of one estimate, over the Estimates list. For triage: read it,
- * leave a note, create a missing invoice, step to the next one. Pricing,
- * sending, signing, payments and deleting stay on the full page.
+ * leave a note, deal with the customer (email, text, sign), create a missing
+ * invoice, step to the next one. Pricing, payments and deleting stay on the
+ * full page.
  *
  * READING CHANGES NOTHING: opening an estimate here never calls
  * EstimateService.getById, which rewrites a stale total. Stepping through a
@@ -14,17 +15,23 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
 import { SkeletonLines } from "@/components/ui/Skeleton";
-import { buttonClass } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { useServices } from "@/components/providers/ServicesProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { EmailHistoryPanel } from "@/components/estimates/EmailHistoryPanel";
+import { EmailCustomerModal } from "@/components/estimates/EmailCustomerModal";
+import { EstimateCustomerPanel, type SignatureNotice } from "@/components/estimates/EstimateCustomerPanel";
 import { EstimateInvoicePrompt } from "@/components/estimates/EstimateInvoicePrompt";
 import { EstimateNotesPanel } from "@/components/estimates/EstimateNotesPanel";
 import { EstimateScopeLines } from "@/components/estimates/EstimateScopeLines";
 import { EstimateTotals } from "@/components/estimates/EstimateTotals";
 import { RoofAreaSummaryCard } from "@/components/estimates/RoofAreaSummaryCard";
-import { statusNote, statusWord } from "@/components/estimates/estimateStatus";
+import { shownStatus, statusNote, statusWord } from "@/components/estimates/estimateStatus";
 import { formatPaymentMethod } from "@/components/payments/paymentMethods";
+import { getCompanyProfileById } from "@/lib/company";
+import { DEFAULT_ORIGIN, resolvePortalOrigin } from "@/lib/portalDomain";
+import { markEstimateSent } from "@/lib/services/estimateWorkflow";
+import { listEmailsForEstimate } from "@/lib/email/emailTracking";
+import { estimateMessages } from "@/lib/email/estimateMessage";
 import { formatMoney } from "@/lib/format";
 import { displayDate, displayDateTime } from "@/lib/formatDate";
 import { estimateHref } from "@/lib/estimateListUrl";
@@ -32,6 +39,7 @@ import { calculateRevisedEstimateTotal } from "@/lib/services/financialCalculati
 import { agreedTotal, isTotalPendingApproval } from "@/lib/services/totalApproval";
 import { lineItemsToScopeLines, type Estimate, type EstimateFacts, type ScopeLine } from "@/lib/services/estimateService";
 import { formatPropertyAddress, type Property } from "@/lib/services/propertyService";
+import { supabase } from "@/lib/supabase/client";
 import type { AuditLogEntry } from "@/lib/services";
 import type { ChangeOrder } from "@/lib/services/changeOrderService";
 import type { Client } from "@/lib/services/clientService";
@@ -42,6 +50,7 @@ import type { RoofingArea } from "@/lib/services/roofingAreaService";
 
 const TABS = [
   { key: "overview", label: "Overview", more: "" },
+  { key: "customer", label: "Customer", more: "" },
   { key: "scope", label: "Scope", more: "" },
   { key: "notes", label: "Notes", more: " & Activity" },
   { key: "payments", label: "Payments", more: " & Docs" },
@@ -303,18 +312,161 @@ function PaymentsAndDocs({ estimate, onInvoiced }: { estimate: Estimate; onInvoi
           Open estimate PDF
         </a>
       </Section>
-      <Section title="Emails to the customer">
-        <EmailHistoryPanel estimateId={estimate.id} />
-      </Section>
     </>
   );
 }
 
+/** The full page's Customer panel. */
+function Customer({ estimate, facts, client, emailsSent, onEmail, onChanged }: Loaded & { emailsSent: number; onEmail: () => void; onChanged: () => void }) {
+  const { estimateService, estimateWorkflow } = useServices();
+  const origin = useLoad(() => resolvePortalOrigin(supabase, estimate.profileId));
+  const [signing, setSigning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<SignatureNotice | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // The button that was tapped is often gone by then, so keyboard focus moves to the result.
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message) messageRef.current?.focus();
+  }, [message]);
+
+  async function sign(signature: NonNullable<Estimate["signature"]>) {
+    setMessage(null);
+    try {
+      const result = await (estimate.signature ? estimateWorkflow.resignEstimate : estimateWorkflow.signEstimate)(estimate.id, signature);
+      // Even a refusal can have removed the old signature first.
+      if (result.estimate) onChanged();
+      if (!result.ok) return { ok: false, message: result.message ?? "Failed to save signature." };
+      setSigning(false);
+      setMessage({ ok: true, text: result.message ?? "Signed." });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : "Failed to save signature." };
+    }
+  }
+
+  async function removeSignature() {
+    setNotice(null);
+    setMessage(null);
+    setBusy(true);
+    try {
+      const result = await estimateWorkflow.unsignEstimate(estimate.id);
+      if (!result.ok) return setNotice({ tone: "error", message: result.message ?? "Failed to remove signature." });
+      onChanged();
+      setNotice({ tone: "success", message: "Signature removed. This estimate is back to draft and can be signed again." });
+    } catch (err) {
+      setNotice({ tone: "error", message: err instanceof Error ? err.message : "Failed to remove signature." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markSent() {
+    setMessage(null);
+    try {
+      await markEstimateSent(estimateService, estimate.id);
+      onChanged();
+      setMessage({ ok: true, text: "Marked as sent. It is now under Waiting." });
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof Error ? err.message : "Failed to update the estimate." });
+    }
+  }
+
+  // The link must carry the right brand's address, so it waits for it.
+  if (origin.state === "loading") return <Section><SkeletonLines rows={4} /></Section>;
+  return (
+    <div className="divide-y divide-[var(--doc-line)] px-4 *:py-4 sm:px-5">
+      {message && <p ref={messageRef} tabIndex={-1} role={message.ok ? "status" : "alert"} className={`text-[13px] font-medium outline-none ${message.ok ? "text-success" : "text-danger"}`}>{message.text}</p>}
+      <EstimateCustomerPanel
+        estimate={estimate}
+        client={client}
+        portalOrigin={origin.state === "ready" ? origin.data : DEFAULT_ORIGIN}
+        canMarkSent={shownStatus({ ...estimate, ...facts }) === "draft"}
+        emailsKey={emailsSent}
+        signing={signing}
+        onSigningChange={(open) => {
+          setNotice(null);
+          setMessage(null);
+          setSigning(open);
+        }}
+        signatureBusy={busy}
+        signatureNotice={notice}
+        // Not read here: the workflow itself refuses once a payment is recorded.
+        paid={false}
+        onSign={sign}
+        onRemoveSignature={removeSignature}
+        onEmail={onEmail}
+        onMarkSent={markSent}
+      />
+    </div>
+  );
+}
+
+/** The full page's "Email customer", opened here. What only the email needs is
+ * read when it opens, not for every estimate someone steps through. */
+function EmailFromDrawer({ estimate: shown, facts, client, property, changeOrders, lines, areas, onSent, onClose }: Loaded & { onSent: () => void; onClose: () => void }) {
+  const { companyService, estimateService } = useServices();
+  const load = useLoad(async () => {
+    const [fresh, company, profile, emails] = await Promise.all([
+      // Unlike reading the drawer, this corrects a stale total first, so the
+      // message and the attached PDF can't name different prices.
+      estimateService.getById(shown.id),
+      companyService.getByCompanyId(shown.companyId, shown.profileId),
+      getCompanyProfileById(supabase, shown.profileId).catch(() => null),
+      listEmailsForEstimate(supabase, shown.id),
+    ]);
+    if (!fresh) throw new Error("Estimate not found. It may have been deleted.");
+    return { fresh, company, emails, template: profile?.emailMessageTemplate ?? null };
+  });
+  const extra = load.state === "ready" ? load.data : null;
+  const estimate = extra?.fresh ?? shown;
+  const companyName = extra?.company?.company_name ?? "Your Company";
+  return (
+    <EmailCustomerModal
+      open
+      onClose={onClose}
+      onSent={onSent}
+      estimateId={estimate.id}
+      clientName={client?.name ?? ""}
+      clientEmail={client?.email ?? null}
+      companyName={companyName}
+      fromEmail={extra?.company?.company_email ?? null}
+      hasPortalLink={!!estimate.customerToken}
+      loadError={load.state === "error" ? load.message : null}
+      messages={
+        extra && estimateMessages({
+          estimate,
+          invoiced: facts.invoiced,
+          clientName: client?.name ?? null,
+          companyName,
+          address: property ? formatPropertyAddress(property) : client?.address ?? null,
+          lines,
+          areas,
+          changeOrders,
+          emails: extra.emails,
+          template: extra.template,
+        })
+      }
+    />
+  );
+}
+
 /** Everything under the tabs for one estimate. Keyed by estimate id. */
-function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: TabKey; onInvoiced: () => void }) {
+function DrawerBody({ estimateId, tab, emailing, onEmail, onEmailed, onEmailClose, onChanged, onInvoiced }: {
+  estimateId: string;
+  tab: TabKey;
+  emailing: boolean;
+  onEmail: () => void;
+  onEmailed: () => void;
+  onEmailClose: () => void;
+  /** Signed, unsigned or marked as sent. */
+  onChanged: () => void;
+  onInvoiced: () => void;
+}) {
   const { estimateService, clientService, projectService, propertyService, changeOrderService, roofingAreaService } = useServices();
   // Creating an invoice re-prices a stale estimate, so its total can change too.
   const [version, setVersion] = useState(0);
+  const [emailsSent, setEmailsSent] = useState(0);
   const load = useLoad<Loaded>(async () => {
     const [estimate] = await estimateService.listByIds([estimateId]);
     if (!estimate) throw new Error("Estimate not found. It may have been deleted.");
@@ -344,6 +496,17 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
 
   const panels: Record<TabKey, ReactNode> = {
     overview: <Overview {...load.data} />,
+    customer: (
+      <Customer
+        {...load.data}
+        emailsSent={emailsSent}
+        onEmail={onEmail}
+        onChanged={() => {
+          setVersion((v) => v + 1);
+          onChanged();
+        }}
+      />
+    ),
     scope: <Scope {...load.data} />,
     notes: <NotesAndActivity estimate={load.data.estimate} />,
     payments: (
@@ -356,11 +519,26 @@ function DrawerBody({ estimateId, tab, onInvoiced }: { estimateId: string; tab: 
       />
     ),
   };
-  return opened.map((key) => (
-    <div key={key} role="tabpanel" id={`estimate-panel-${key}`} aria-labelledby={`estimate-tab-${key}`} hidden={key !== tab}>
-      {panels[key]}
-    </div>
-  ));
+  return (
+    <>
+      {opened.map((key) => (
+        <div key={key} role="tabpanel" id={`estimate-panel-${key}`} aria-labelledby={`estimate-tab-${key}`} hidden={key !== tab}>
+          {panels[key]}
+        </div>
+      ))}
+      {emailing && (
+        <EmailFromDrawer
+          {...load.data}
+          onClose={onEmailClose}
+          onSent={() => {
+            setVersion((v) => v + 1);
+            setEmailsSent((n) => n + 1);
+            onEmailed();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 /** What the header shows. The list row has it, so it is there before anything loads. */
@@ -373,6 +551,8 @@ export function EstimateDrawer({
   onPrev,
   onNext,
   onInvoiced,
+  onEmailed,
+  onChanged,
   onClose,
 }: {
   estimateId: string;
@@ -384,10 +564,16 @@ export function EstimateDrawer({
   onNext: (() => void) | null;
   /** An invoice was created, which moves an approved estimate to Invoiced. */
   onInvoiced: (estimateId: string) => void;
+  /** The customer was emailed, which marks a draft as sent. */
+  onEmailed: (estimateId: string) => void;
+  /** Signed, unsigned or marked as sent: its status and invoice may differ now. */
+  onChanged: (estimateId: string) => void;
   onClose: () => void;
 }) {
   const { estimateService, clientService } = useServices();
   const [tab, setTab] = useState<TabKey>("overview");
+  // The estimate the email is open for, so stepping to another closes it.
+  const [emailingId, setEmailingId] = useState<string | null>(null);
 
   // Opened from a link to an estimate that is not in the current list.
   const [fetched, setFetched] = useState<DrawerRow | null>(null);
@@ -458,7 +644,7 @@ export function EstimateDrawer({
               </>
             )}
           </div>
-          <div role="tablist" aria-label="Estimate details" onKeyDown={onTabKey} className="mt-1 flex gap-5">
+          <div role="tablist" aria-label="Estimate details" onKeyDown={onTabKey} className="mt-1 flex justify-between sm:justify-start sm:gap-5">
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -482,8 +668,9 @@ export function EstimateDrawer({
       footer={
         href && (
           <div className="flex gap-2 px-4 py-2.5 sm:justify-end sm:px-5">
-            <Link href={href} className={buttonClass("primary", "flex-1 sm:hidden")}>Open full page</Link>
-            <Link href={`${href}/edit`} className={buttonClass("secondary", "max-sm:flex-1")}>Edit estimate</Link>
+            <Link href={href} className={buttonClass("secondary", "sm:hidden")}>Full page</Link>
+            <Link href={`${href}/edit`} className={buttonClass("secondary")}><span className="sm:hidden">Edit</span><span className="max-sm:hidden">Edit estimate</span></Link>
+            <Button variant="primary" onClick={() => setEmailingId(estimateId)} className="max-sm:flex-1">Email customer</Button>
           </div>
         )
       }
@@ -492,6 +679,17 @@ export function EstimateDrawer({
         key={estimateId}
         estimateId={estimateId}
         tab={tab}
+        emailing={emailingId === estimateId}
+        onEmail={() => setEmailingId(estimateId)}
+        onChanged={() => {
+          setFetched(null); // read again below
+          onChanged(estimateId);
+        }}
+        onEmailClose={() => setEmailingId(null)}
+        onEmailed={() => {
+          setFetched((prev) => prev && { ...prev, emailed: true, status: prev.status === "draft" ? "sent" : prev.status });
+          onEmailed(estimateId);
+        }}
         onInvoiced={() => {
           setFetched((prev) => prev && { ...prev, invoiced: true, status: "converted_to_invoice" });
           onInvoiced(estimateId);

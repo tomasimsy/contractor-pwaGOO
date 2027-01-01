@@ -58,7 +58,7 @@ export function Drawer({
         aria-modal={!beside}
         aria-label={label}
         tabIndex={-1}
-        className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] shadow-xl outline-none transition-[translate,opacity] duration-200 ease-out starting:translate-x-8 starting:opacity-0 motion-reduce:transition-none sm:w-[480px] sm:border-l xl:top-14 xl:z-20"
+        className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-[var(--doc-line)] bg-[var(--doc-surface)] text-[var(--doc-ink)] shadow-xl outline-none transition-[translate,opacity] duration-200 ease-out starting:translate-x-8 starting:opacity-0 motion-reduce:transition-none sm:w-[480px] sm:border-l xl:top-14 xl:z-20 xl:has-[[aria-modal=true]]:z-50"
       >
         <div className="shrink-0 border-b border-[var(--doc-line)] pt-[env(safe-area-inset-top)]">{header}</div>
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">{children}</div>
