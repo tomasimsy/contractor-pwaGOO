@@ -484,7 +484,7 @@ export const HOW_IT_WORKS = {
         label: "Payables",
         steps: [
           { title: "Who you owe", detail: "Subs, agents and team members you owe, as on Payroll." },
-          { title: "Bank reconciliation", detail: "Open it from here to check your bank statement against the app." },
+          { title: "Bank reconciliation", detail: "Open it from here, type your bank balance, and see if it matches." },
         ],
       },
     ],
@@ -494,7 +494,16 @@ export const HOW_IT_WORKS = {
     title: "Bank Reconciliation",
     sections: [
       {
-        label: "Reconcile",
+        label: "Bank balance",
+        steps: [
+          { title: "First time", detail: "Type what your bank shows today. That is your starting point." },
+          { title: "Next time", detail: "Type the new balance. The app adds money in, takes off money out, and says Match or Off by how much." },
+          { title: "If it's off", detail: "Find what is missing, or start fresh from your number. Checks not cashed yet, cash and bank fees can cause it." },
+        ],
+        note: "Unpaid bills and expenses someone else paid for are not counted.",
+      },
+      {
+        label: "Bank file",
         steps: [
           { title: "Export a CSV from your bank", detail: "Download your account activity as a CSV from your bank's website. The app never connects to your bank." },
           { title: "Upload it here", detail: "The file is read in your browser and never saved anywhere." },
