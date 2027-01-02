@@ -148,6 +148,7 @@ export function DefectScreen({
   const [writeError, setWriteError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const tag = useRef<PhotoTag>("before");
+  const ignoreTapsUntil = useRef(0);
   // draft.id, not defect.id: a new defect gets its id when its first photo is added.
   const mine = draft.id ? photos.filter((p) => p.defectId === draft.id) : [];
   const dirty = !defect || wording(draft) !== wording(saved);
@@ -178,6 +179,12 @@ export function DefectScreen({
   function applySaved(w: SavedWording) {
     setShowSaved(false);
     edit({ title: w.title, found: w.found, ...(isService || draft.corrected.trim() ? {} : { corrected: recommendedText(w) }) });
+  }
+
+  // The buttons below move up when this one goes away, so a double tap would hit one of them.
+  function addSavedFix() {
+    edit({ corrected: savedFix });
+    ignoreTapsUntil.current = performance.now() + 500;
   }
 
   async function write() {
@@ -236,6 +243,12 @@ export function DefectScreen({
     <form
       className="space-y-4"
       aria-busy={writing}
+      onClickCapture={(e) => {
+        if (performance.now() < ignoreTapsUntil.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         if (!draft.title.trim()) return;
@@ -281,9 +294,12 @@ export function DefectScreen({
               {offers.map((w, i) => (
                 <li key={w.title} className="border-t border-[var(--doc-line)] first:border-t-0">
                   {showSaved && w.group !== offers[i - 1]?.group && <h2 className={`${LABEL} px-1 pb-1 pt-4`}>{w.group}</h2>}
-                  <button type="button" onClick={() => applySaved(w)} className="block min-h-12 w-full px-1 py-2 text-left hover:bg-[var(--doc-tint)]">
-                    <span className="block text-[14.5px] font-semibold text-[var(--doc-ink)]">{w.title}</span>
-                    <span className="line-clamp-2 text-[13px] leading-snug text-[var(--doc-muted)]">{w.found}</span>
+                  <button type="button" onClick={() => applySaved(w)} className="flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left hover:bg-[var(--doc-tint)] active:bg-[var(--doc-tint)]">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-semibold text-[var(--doc-ink)]">{w.title}</span>
+                      <span className="line-clamp-2 text-[13px] leading-snug text-[var(--doc-muted)]">{w.found}</span>
+                    </span>
+                    <span className="shrink-0 text-[14px] font-bold text-[var(--doc-accent-strong)]">Use</span>
                   </button>
                 </li>
               ))}
@@ -308,9 +324,13 @@ export function DefectScreen({
         />
       </label>
       {savedFix && (
-        <button type="button" onClick={() => edit({ corrected: savedFix })} className="-mt-3 block min-h-11 w-full py-1.5 text-left text-[13px] leading-snug text-[var(--doc-muted)]">
-          <b className="font-semibold text-[var(--doc-accent-strong)]">Repair done? Tap to add:</b> {savedFix}
-        </button>
+        <div className="-mt-1 rounded-lg bg-[var(--doc-tint)] p-3">
+          <p className="text-[13px] font-semibold text-[var(--doc-label)]">Already fixed it?</p>
+          <p id="saved-fix" className="mt-0.5 text-[15px] leading-snug text-[var(--doc-ink)]">{savedFix}</p>
+          <button type="button" aria-describedby="saved-fix" onClick={addSavedFix} className="mt-2.5 min-h-12 w-full rounded-[10px] border border-[var(--doc-accent)] bg-[var(--doc-surface)] px-4 text-[15px] font-bold text-[var(--doc-accent-strong)] active:bg-[var(--doc-accent-tint)] sm:w-auto">
+            + Add to Corrected
+          </button>
+        </div>
       )}
 
       {onWriteUp && (
